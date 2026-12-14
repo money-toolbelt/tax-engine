@@ -10,6 +10,7 @@
 //! - [`engine`] — pure functions from (params, scenario) to an [`Estimate`].
 
 pub mod account_tax;
+pub mod after_tax;
 pub mod amortization;
 pub mod amount;
 pub mod amt;
@@ -22,15 +23,24 @@ pub mod engine;
 pub mod foreign_tax;
 pub mod form_4797;
 pub mod form_8606;
+pub mod fund_catalog;
+pub mod holdings;
+pub mod investment_income;
 pub mod next_dollar;
 pub mod optimize;
 pub mod ownership;
 pub mod params;
+pub mod private_activity;
 pub mod pub15t;
+pub mod rental_projection;
 pub mod retirement;
+pub mod savings;
 pub mod scenario;
 pub mod schedule_e;
+pub mod spending;
 pub mod split;
+pub mod state_character;
+pub mod state_ma;
 pub mod withholding;
 
 pub use engine::{compute, compute_as, Cheaper, Estimate};
