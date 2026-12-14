@@ -24,7 +24,9 @@ tax-core reads the data root's files by their schema names, unchanged from
 the predecessor: `estimate-scenario/v1` (the year's scenario),
 `tax-facts/v1`, `tax-entities/v1`, `tax-checklist-records/v1`, and the
 capture schemas the readers name. The scenario, facts, registry and
-checklist readers refuse a file that declares another schema version.
+checklist readers refuse a file that declares another schema version. The
+capture readers name such a file as unreadable (torn) rather than skip it,
+so a collector a version ahead never leaves a provider out unnamed.
 
 One reading differs from the predecessor's. The predecessor's positions
 registry read one mortgage servicer's loan as a rental property's. Here a

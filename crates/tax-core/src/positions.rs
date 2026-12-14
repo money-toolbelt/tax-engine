@@ -548,7 +548,7 @@ pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError
                     }
                     None => {
                         if let Some(note) = unkeyed_mortgage(entities, &provider) {
-                            store.note(note);
+                            row["interest_treatment_note"] = Value::String(note);
                         }
                     }
                 }
@@ -1832,21 +1832,29 @@ pub fn treatment_for(entities: &[Entity], provider: &str) -> Option<InterestTrea
     source_for(provider).and_then(|s| s.interest_treatment)
 }
 
-/// Why a mortgage servicer's loan reads as non-deductible: an open
-/// `mortgage-servicer` entity is linked to `provider` and none names a rental
-/// property. A rental's mortgage needs the key ([`Entity::property`]); the
+/// Why a debt reads as non-deductible when the registry leaves its
+/// treatment to the household (a mortgage servicer's) and no open entity
+/// linked to `provider` names a rental property: the sentence the debt row
+/// carries as `interest_treatment_note` and [`DebtPosition::treatment_note`]
+/// passes on. A rental's mortgage needs the key ([`Entity::property`]); the
 /// predecessor's registry assumed it for one servicer, and a household that
-/// relied on that sees this note until the entity has it.
+/// relied on that sees this until the entity has it. `None` for a provider
+/// whose registry row names a treatment, or that is not a debt source.
 fn unkeyed_mortgage(entities: &[Entity], provider: &str) -> Option<String> {
-    let servicer = entities.iter().find(|e| {
-        e.linked_cli() == Some(provider)
-            && e.kind == "mortgage-servicer"
-            && e.lifecycle() != crate::store::EntityStatus::Closed
-    })?;
+    let source = source_for(provider)?;
+    if source.kind != PositionKind::Debt || source.interest_treatment.is_some() {
+        return None;
+    }
+    let entity = entities.iter().find(|e| {
+        e.linked_cli() == Some(provider) && e.lifecycle() != crate::store::EntityStatus::Closed
+    });
+    let whose = match entity {
+        Some(e) => format!("the entity `{}`'s", e.id),
+        None => "its entity's".to_string(),
+    };
     Some(format!(
-        "the mortgage of `{}` ({provider}) reads as non-deductible, a residence's: \
-         if it is a rental property's, set the entity's `property` to that property's key",
-        servicer.id
+        "the loan of {provider} reads as non-deductible, a residence's mortgage: if it is a \
+         rental property's, set {whose} `property` to that property's key"
     ))
 }
 
@@ -1887,6 +1895,10 @@ pub fn debts(store: &Store, year: Option<u16>) -> Result<Vec<DebtPosition>, CliE
                 .and_then(|s| Amount::parse(s).ok())
         };
         out.push(DebtPosition {
+            treatment_note: row
+                .get("interest_treatment_note")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             provider,
             treatment,
             apr,
@@ -3296,6 +3308,7 @@ mod tests {
         let debts = debts(&store, None).expect("reads");
         assert_eq!(debts.len(), 1);
         assert_eq!(debts[0].treatment, InterestTreatment::StudentLoan);
+        assert_eq!(debts[0].treatment_note, None);
         assert!(debts[0].apr.is_some());
         assert!(
             debts[0].apr_partial,
@@ -4164,19 +4177,21 @@ mod tests {
                 view["providers"][0]["interest_treatment"].clone(),
             )
         };
+        let note = |store: &Store| debts(store, None).unwrap()[0].treatment_note.clone();
         assert_eq!(
             read(&store),
             (InterestTreatment::NonDeductible, Value::Null)
         );
-
-        assert!(store.take_notes().is_empty(), "no servicer entity, no note");
+        assert!(note(&store)
+            .unwrap()
+            .contains("set its entity's `property`"));
 
         let mut servicer = entity("servicer", "mortgage-servicer", "pmac", "active");
         store.save_entities(vec![servicer.clone()]).unwrap();
         assert_eq!(read(&store).0, InterestTreatment::NonDeductible);
-        let notes = store.take_notes();
-        assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(notes[0].contains("`servicer` (pmac) reads as non-deductible"));
+        assert!(note(&store)
+            .unwrap()
+            .contains("set the entity `servicer`'s `property`"));
 
         servicer.property = Some("12 example".into());
         store.save_entities(vec![servicer.clone()]).unwrap();
@@ -4184,11 +4199,16 @@ mod tests {
             read(&store),
             (InterestTreatment::RentalMortgage, json!("rental_mortgage"))
         );
-        assert!(store.take_notes().is_empty(), "keyed, no note");
+        assert_eq!(note(&store), None, "keyed, no note");
 
         servicer.status = "closed".into();
         store.save_entities(vec![servicer]).unwrap();
         assert_eq!(read(&store).0, InterestTreatment::NonDeductible);
+        assert!(note(&store).is_some());
+        assert!(
+            store.take_notes().is_empty(),
+            "the note is the debt's, not the store's"
+        );
     }
 
     // ------------------------------------------- the account-status policy

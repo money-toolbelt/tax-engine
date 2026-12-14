@@ -622,7 +622,9 @@ impl Store {
     /// Every note recorded by the reads through this store since the last
     /// take, sorted and each once, and empty the record. A computation
     /// takes them once before its reads (dropping notes of earlier reads,
-    /// which may be stale) and once after, so its notes are its own.
+    /// which may be stale) and once after, so its notes are its own. The
+    /// record is the store's, so a `Store` serves one computation at a time:
+    /// two run at once over one store would take each other's notes.
     pub fn take_notes(&self) -> Vec<String> {
         std::mem::take(
             &mut *self

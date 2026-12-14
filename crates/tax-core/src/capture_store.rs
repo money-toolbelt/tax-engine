@@ -4,8 +4,9 @@
 //! writes and tax-core only reads back, with the same rules: a
 //! file that exists but cannot be read back is **torn** (named, never
 //! silently skipped — a household aggregate derived around a missing
-//! provider understates); a parseable file under a foreign schema is not
-//! ours to judge and is skipped. Each kind keeps its own layout (`dir`),
+//! provider understates), and so is a file under another version of the
+//! reader's own schema (a collector a version ahead); a parseable file under
+//! an unrelated schema is not ours to judge and is skipped. Each kind keeps its own layout (`dir`),
 //! schema, assembly, and readers; only the boilerplate lives here (invariant
 //! #3: the fourth copy was the promotion signal).
 
@@ -514,8 +515,9 @@ pub fn read_one_split(
 }
 
 /// One listed `<provider>.json`'s read: a correctly-tagged envelope, a torn
-/// file (gone since the listing, or not JSON), or `None` for a file under
-/// another schema.
+/// file (gone since the listing, not JSON, or another version of `schema`
+/// — [`same_family`] — that this reader cannot read), or `None` for a file
+/// under an unrelated schema.
 fn capture_file(name: &str, content: Option<String>, schema: &str) -> Option<CaptureFile> {
     let torn = || CaptureFile::Torn {
         provider: name.trim_end_matches(".json").to_string(),
@@ -526,8 +528,20 @@ fn capture_file(name: &str, content: Option<String>, schema: &str) -> Option<Cap
     let Ok(snap) = serde_json::from_str::<Value>(&content) else {
         return Some(torn());
     };
-    (snap.get("schema").and_then(Value::as_str) == Some(schema))
-        .then_some(CaptureFile::Snapshot(snap))
+    match snap.get("schema").and_then(Value::as_str) {
+        Some(found) if found == schema => Some(CaptureFile::Snapshot(snap)),
+        // The collector writes the captures and tax-core reads them, so a
+        // collector a version ahead must not leave a provider out unnamed.
+        Some(found) if same_family(found, schema) => Some(torn()),
+        _ => None,
+    }
+}
+
+/// Whether `found` is another version of `schema`: the same name before the
+/// `/v<N>` suffix (`tax-trades/v2` of `tax-trades/v1`).
+fn same_family(found: &str, schema: &str) -> bool {
+    let family = |s: &str| s.rsplit_once("/v").map(|(name, _)| name.to_string());
+    family(found).is_some() && family(found) == family(schema)
 }
 
 /// A `<dir>/<year>/<provider>.json` store's files by year, from ONE
@@ -785,6 +799,32 @@ mod tests {
         assert_eq!(provider, "vgd");
         assert_eq!(store.take_notes(), std::slice::from_ref(why));
         assert!(why.starts_with("trades/2026/vgd.json"), "{why}");
+    }
+
+    /// Another version of the reader's own schema is torn (named, so the
+    /// reader refuses around it); an unrelated schema is not ours and is
+    /// skipped.
+    #[test]
+    fn another_version_of_the_schema_is_torn() {
+        let read = |schema: &str| {
+            capture_file(
+                "vgd.json",
+                Some(json!({ "schema": schema, "provider": "vgd" }).to_string()),
+                "tax-trades/v1",
+            )
+        };
+        assert!(matches!(
+            read("tax-trades/v1"),
+            Some(CaptureFile::Snapshot(_))
+        ));
+        assert!(matches!(
+            read("tax-trades/v2"),
+            Some(CaptureFile::Torn { provider }) if provider == "vgd"
+        ));
+        assert!(read("tax-income/v1").is_none());
+        assert!(read("tax-trades").is_none());
+        assert!(same_family("a/b/v3", "a/b/v1"));
+        assert!(!same_family("a/c/v1", "a/b/v1"));
     }
 
     #[test]

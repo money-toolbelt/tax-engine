@@ -71,6 +71,10 @@ impl InterestTreatment {
 pub struct DebtPosition {
     pub provider: String,
     pub treatment: InterestTreatment,
+    /// Why [`Self::treatment`] is the non-deductible default for a debt the
+    /// household may hold as a rental's mortgage, and the entity key that
+    /// changes it (`positions::debts`); `None` otherwise.
+    pub treatment_note: Option<String>,
     /// APR parsed from the provider's percent string; `None` when it was absent or
     /// unparseable — such a debt cannot be ranked and is reported as skipped.
     pub apr: Option<Rate>,
@@ -244,6 +248,7 @@ mod tests {
         let benchmark = Rate::parse("0.05").unwrap();
         let debts = vec![
             DebtPosition {
+                treatment_note: None,
                 provider: "lender_b".into(),
                 treatment: InterestTreatment::StudentLoan,
                 apr: Some(Rate::from_percent_str("5.5%").unwrap()),
@@ -252,6 +257,7 @@ mod tests {
                 payoff_amount: None,
             },
             DebtPosition {
+                treatment_note: None,
                 provider: "lender_a".into(),
                 treatment: InterestTreatment::RentalMortgage,
                 apr: Some(Rate::from_percent_str("6.5%").unwrap()),
@@ -260,6 +266,7 @@ mod tests {
                 payoff_amount: None,
             },
             DebtPosition {
+                treatment_note: None,
                 provider: "mystery".into(),
                 treatment: InterestTreatment::NonDeductible,
                 apr: None, // unparseable rate → dropped from the ranking
