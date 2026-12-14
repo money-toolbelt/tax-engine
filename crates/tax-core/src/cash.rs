@@ -2,8 +2,9 @@
 //! positions — the machine feed for the scenario's `savings.cash_on_hand`
 //! (the emergency reserve) and `savings.tax_earmarked` (the April tax
 //! reserve). Pure over the stored snapshots, the entity registry, the
-//! owner's account designations and the date; `tax pull`'s savings fill
-//! (`commands::savings_fill`) lands the result.
+//! owner's account designations and the date. The predecessor's `tax pull`
+//! savings fill (`commands::savings_fill` in tax-cli) landed the result; a
+//! front end of tax-core takes its place.
 //!
 //! **Roles.** Accounts have jobs, so "sum every cash account" is wrong. The
 //! owner designates accounts in `savings.accounts` (provider, account,
@@ -43,8 +44,9 @@
 //!
 //! **Staleness.** Each component carries its capture's `as_of`. A provider
 //! whose newest capture is older than its account cadence
-//! ([`positions::age_threshold`], the rule `tax positions` warns by) is
-//! `stale`, with its age. A provider whose entities are all `closed` is
+//! ([`positions::age_threshold`], the rule the predecessor's `tax positions`
+//! warned by) is `stale`,
+//! with its age. A provider whose entities are all `closed` is
 //! excluded and named: its last reading is money that has left.
 
 use std::collections::BTreeMap;
@@ -416,7 +418,7 @@ pub fn derive(
             resolutions[i].result = match hits.as_slice() {
                 [] => Err(format!(
                     "no `{provider}` account `{account}` in its newest capture ({as_of}) — \
-                     name an account number, name or type `tax positions` lists"
+                     name an account number, name or type its positions capture lists"
                 )),
                 [row] => match claimed.get(row) {
                     Some(&other) => {
