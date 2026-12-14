@@ -18,6 +18,18 @@ Status: being built. Phase 1 of the
 [plan](https://github.com/money-toolbelt/tax-portal/blob/main/docs/plan.md)
 brings the federal and state estimate here.
 
+## The data contract
+
+tax-core reads the data root's files by their schema names, unchanged from
+the predecessor: `estimate-scenario/v1` (the year's scenario),
+`tax-facts/v1`, `tax-entities/v1`, `tax-checklist-records/v1`, and the
+capture schemas the readers name. The scenario, facts, registry and
+checklist readers refuse a file that declares another schema version. The
+written specification of these formats is still the predecessor's
+(`docs/data-contract.md` and `docs/estimation.md` there) and moves here in
+a later change. How the portal finds the data
+root on Drive is in tax-portal's `docs/data-root.md`.
+
 ## Develop
 
 ```sh
