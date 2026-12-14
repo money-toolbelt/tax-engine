@@ -2,8 +2,9 @@
 //! from the captured financial positions — the machine feed for the
 //! scenario's `ira.<owner>.year_end_value` (Form 8606 line 6). Pure over the
 //! chosen snapshots, the entity registry, the owner's designations, the
-//! filing status and the date; `tax pull`'s IRA fill (`commands::ira_fill`)
-//! picks the snapshots and lands the result.
+//! filing status and the date. The predecessor's `tax pull` IRA fill picked
+//! the snapshots and landed the result; here the IRA year-end check
+//! (`commands::ira_fill`, arriving with the estimate command) picks them.
 //!
 //! **Which capture.** § 408(d)(2) values a person's IRAs at the close of
 //! the calendar year. Per provider, the earliest capture dated on or after
@@ -23,8 +24,9 @@
 //! types as a Roth IRA or a non-IRA account.
 //!
 //! **Whose.** An IRA belongs to one person ([`Attribution`]), in order: the
-//! owner's designation; the provider's entity owner (`tax entities update
-//! --owner`; a `joint` entity says nothing about one person's IRA); a
+//! owner's designation; the provider's entity owner (the entity's `owner`,
+//! which the predecessor set with `tax entities update --owner`; a `joint`
+//! entity says nothing about one person's IRA); a
 //! return with one person on it (single, head of household); and, on a
 //! married return, the taxpayer when every unattributed traditional IRA
 //! sits in one provider login — one login is one person's, and the CLIs are

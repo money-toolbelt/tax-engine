@@ -1,7 +1,8 @@
 //! The **rental-worksheet capture**: each rental provider's feeds for the tax
 //! year, stored VERBATIM (`tax-rental/v1`) under `rental/<year>/<provider>.json`.
 //!
-//! The Schedule E fill (`commands::schedule_e_fill`) assembles ONE worksheet
+//! The predecessor's Schedule E fill (`commands::schedule_e_fill` in tax-cli,
+//! not ported yet) assembles ONE worksheet
 //! from TWO providers at once — the property manager's owner ledger and the
 //! mortgage servicer's loan ledger — complete-or-refuse. Before this store
 //! existed the fill re-read both every pull, so a targeted refresh of one
