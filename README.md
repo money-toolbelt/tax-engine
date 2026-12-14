@@ -42,7 +42,12 @@ loan is a rental property's mortgage only when an open entity linked to
 its provider names the property (`property`, the key that also groups the
 rental's Schedule E worksheet). An open `mortgage-servicer` entity without
 one reads as a residence's, and the debt carries a note saying which key
-to set.
+to set. Within `tax-position/v1` reads, a debt row's `interest_treatment`
+may be absent, and `interest_treatment_note` is an added field.
+
+The notes (`Store::take_notes`, `interest_treatment_note`) are sentences
+for a person to read. Their wording can change; do not match on it. A
+structured kind for each is planned.
 
 ## Develop
 
