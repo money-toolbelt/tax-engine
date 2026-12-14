@@ -47,13 +47,15 @@ if [ "$#" -gt 0 ]; then
   done
   households=("$@")
 else
-  printf '%s\n' "$stamp" >"$fixtures/PREDECESSOR"
+  # PREDECESSOR is written after every household succeeded (at the end).
+  full=1
   households=()
   for dir in "$fixtures"/*/; do
     households+=("$(basename "$dir")")
   done
 fi
 
+full="${full:-0}"
 for name in "${households[@]}"; do
   case_dir="$fixtures/$name"
   work="$repo/target/parity/$name"
@@ -95,3 +97,7 @@ PY
     echo "$name $mode: expected/$mode.json"
   done
 done
+
+if [ "$full" = 1 ]; then
+  printf '%s\n' "$stamp" >"$fixtures/PREDECESSOR"
+fi

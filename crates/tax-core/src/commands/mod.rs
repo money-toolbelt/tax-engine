@@ -16,7 +16,8 @@ pub(crate) mod rental_projection;
 use crate::error::CliError;
 
 /// `raw` as a normalized ISO date: the predecessor's `--as-of` check, which
-/// rejects a date the calendar does not have (February 30th).
+/// rejects a date the calendar does not have (February 30th). Its message
+/// names the `as_of` parameter, not the predecessor's flag.
 pub(crate) fn as_of_arg(raw: Option<&str>) -> Result<String, CliError> {
     use crate::dates;
     let raw = raw.ok_or_else(|| CliError::Usage("an as-of date is required".into()))?;

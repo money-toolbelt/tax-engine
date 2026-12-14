@@ -146,11 +146,9 @@ enum Read {
     NoLedgers(Value),
 }
 
-/// Read the projection's inputs: the stored ledgers replayed through the
-/// fill, the loan summary, the prior year's loan ledger and worksheets, the
-/// stop facts and the MA window. A prior-year or facts read that fails is a
-/// note, not a failure: the projection runs without it, and the run says so
-/// ([`Projected::failed_reads`]).
+/// Read which rental captures are stored for the year. With none, the
+/// report is `no_ledgers`; with some, it is `not_ported` (the fill's replay
+/// is not ported), and the worksheet is taken as entered.
 fn read(store: &Store, year: u16) -> Result<Read, CliError> {
     let stored = rental::read_captures(store, year)?;
     let captured = |cli: &str| {

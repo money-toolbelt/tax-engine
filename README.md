@@ -55,7 +55,8 @@ date, and the predecessor's "today" is that date.
 for example `{"estimates/2026-scenario.json": "{…}"}`. A value may be the
 file's text or its parsed JSON; `null` reads as a missing file. `as_of` is
 an ISO date. Errors come back as a `JsError` whose message reads as the
-predecessor's did.
+predecessor's did, except that an invalid date names the `as_of` parameter
+instead of the `--as-of` flag.
 
 ## Parity with the predecessor
 
@@ -93,7 +94,8 @@ The script builds the predecessor from its checkout (`TAX_CLI`, default
 as-of date and a throwaway `HOME`, so no real configuration or data is
 read. It refuses a predecessor checkout with uncommitted changes. Run on
 named households, it refuses a checkout other than the one `PREDECESSOR`
-names; run on all of them, it records the checkout there.
+names; run on all of them, it records the checkout there once every
+household has succeeded.
 It strips the copy's path from the output, which leaves every path
 data-root-relative, as tax-core prints it. A new household is a new folder
 with `root/` and `case.json`; run the script to create its expected output,
