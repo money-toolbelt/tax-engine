@@ -28,8 +28,13 @@ use super::scenario::HouseholdFigures;
 use super::FilingStatus;
 
 /// The probe size, $1,000 in cents — see the module doc for why not $1.
-// Read only by `analyze` until the analyses bundle ports with realized gains.
-#[allow(dead_code)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by `analyze`, whose caller ports with realized gains"
+    )
+)]
 const PROBE: Amount = Amount::from_cents(100_000);
 
 /// One character's next-dollar rate.
@@ -68,8 +73,13 @@ pub struct NextDollarAnalysis {
 /// through `estimate::next_dollar_for` (the `analyses` bundle), so
 /// only the estimate stack (which includes the engine goldens) can reach
 /// this directly.
-// The analyses bundle ports with realized gains; until then only tests call it.
-#[allow(dead_code)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the analyses bundle calls it; it ports with realized gains"
+    )
+)]
 pub(in crate::estimate) fn analyze(
     params: &Params,
     figures: &HouseholdFigures,

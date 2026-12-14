@@ -1,8 +1,8 @@
 //! Debt-paydown-vs-invest analysis — the **pure** side, offline-testable, no I/O
-//! (the engine house rule: all arithmetic and all judgement live here so
-//! `commands/optimize.rs` is only load → call → render). `positions::debts`
-//! builds the [`DebtPosition`] inputs; this module decides deductibility and
-//! ranks each debt's after-tax paydown return against a benchmark.
+//! (the engine house rule: all arithmetic and all judgement live here, so a
+//! surface only loads, calls and renders). `positions::debts` builds the
+//! [`DebtPosition`] inputs; this module decides deductibility and ranks each
+//! debt's after-tax paydown return against a benchmark.
 
 use crate::error::CliError;
 
@@ -10,23 +10,19 @@ use super::amount::{Amount, Rate};
 use super::engine::Estimate;
 
 /// Default expected annual investment return the paydown comparison uses when
-/// `--invest-return` is omitted — a deliberately plain long-run figure. One
-/// constant, shared by `tax optimize` and `tax next`, so the two commands
-/// cannot disagree about the same debt.
-pub const DEFAULT_INVEST_RETURN: &str = "0.07";
+/// the caller names none: 7%, a deliberately plain long-run figure. One
+/// constant, so every surface that compares debts agrees about the same debt.
+pub const DEFAULT_INVEST_RETURN: Rate = Rate::from_millionths(70_000);
 
-/// Parse + bound an `--invest-return` argument (`None` → the default): a
-/// decimal FRACTION in `[0, 1]` (`0.07` = 7%), rejecting the `7`-means-700%
-/// shape the debt side (`from_percent_str`) would read as 7%, and any negative.
-/// The ONE definition of what a benchmark argument means, for every command
-/// that takes one.
-pub fn parse_benchmark(raw: Option<&str>) -> Result<Rate, CliError> {
-    let raw = raw.unwrap_or(DEFAULT_INVEST_RETURN);
-    let benchmark =
-        Rate::parse(raw).map_err(|e| CliError::Usage(format!("--invest-return {e}")))?;
+/// Bound a benchmark return: a decimal FRACTION in `[0, 1]` (`0.07` = 7%),
+/// rejecting the `7`-means-700% shape the debt side (`from_percent_str`)
+/// would read as 7%, and any negative. The ONE definition of what a
+/// benchmark means; parsing it from text and naming the input it came from
+/// are the caller's.
+pub fn validate_benchmark(benchmark: Rate) -> Result<Rate, CliError> {
     if benchmark < Rate::from_millionths(0) || benchmark > Rate::from_millionths(1_000_000) {
         return Err(CliError::Usage(
-            "--invest-return expects a decimal fraction in [0, 1] (0.07 = 7%)".into(),
+            "an investment return is a decimal fraction in [0, 1] (0.07 = 7%)".into(),
         ));
     }
     Ok(benchmark)
@@ -273,5 +269,16 @@ mod tests {
         assert!(ranked[0].pay_down);
         assert_eq!(ranked[1].debt.provider, "lender_b");
         assert!(ranked[1].pay_down);
+    }
+
+    #[test]
+    fn a_benchmark_is_a_fraction_in_zero_to_one() {
+        let rate = |s: &str| Rate::parse(s).unwrap();
+        assert_eq!(DEFAULT_INVEST_RETURN, rate("0.07"));
+        assert_eq!(validate_benchmark(rate("0.07")).unwrap(), rate("0.07"));
+        assert!(validate_benchmark(rate("0")).is_ok());
+        assert!(validate_benchmark(rate("1")).is_ok());
+        assert!(validate_benchmark(rate("7")).is_err());
+        assert!(validate_benchmark(rate("-0.01")).is_err());
     }
 }

@@ -174,7 +174,7 @@ fn earners(status: FilingStatus, household: Amount, spouse: Option<Amount>) -> (
 
 /// Ceiling division of a positive excess into steps: a fraction of a step
 /// costs a full step (§ 21(a)(2) "or fraction thereof").
-fn steps(over: Amount, step: Amount) -> i64 {
+pub(super) fn steps(over: Amount, step: Amount) -> i64 {
     if over.is_positive() && step.is_positive() {
         (over.cents() + step.cents() - 1) / step.cents()
     } else {

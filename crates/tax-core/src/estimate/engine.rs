@@ -2832,12 +2832,9 @@ fn ctc(
     let c = &params.child_tax_credit.value;
     let claimed = Amount::from_cents(c.amount_per_child.cents() * figures.dependents_ctc as i64);
     let over = (agi - *c.phaseout_threshold.get(status)).clamp_low();
-    let steps = if over.is_positive() {
-        // Ceiling division: a fraction of a step still costs a full step.
-        (over.cents() + c.phaseout_step.cents() - 1) / c.phaseout_step.cents()
-    } else {
-        0
-    };
+    // Ceiling division: a fraction of a step still costs a full step. A
+    // step that is not positive costs nothing rather than dividing by zero.
+    let steps = super::credits::steps(over, c.phaseout_step);
     let phaseout_reduction =
         Amount::from_cents(c.phaseout_reduction_per_step.cents() * steps).min(claimed);
     let after_phaseout = claimed - phaseout_reduction;
