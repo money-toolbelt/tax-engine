@@ -1,23 +1,24 @@
-//! The **investment-income capture**: each linked brokerage's dividend,
-//! interest and fund-distribution feeds for the tax year, stored VERBATIM
-//! (`tax-income/v1`), and the typed reader that turns a stored capture into
-//! the pure summation's rows (`estimate::investment_income`).
+//! The **investment-income capture** reader: each linked brokerage's
+//! dividend, interest and fund-distribution feeds for the tax year, as the
+//! collector stored them VERBATIM (`tax-income/v1`), and the typed reader
+//! that turns a stored capture into the pure summation's rows
+//! (`estimate::investment_income`). This module reads; the collector pulls
+//! and writes.
 //!
 //! The sibling of `trades.rs`, deliberately simpler: income feeds are tiny
-//! (dozens of rows a year, not tens of thousands), so there is no month
-//! sharding and no completed-month reuse — every pull refetches the whole
-//! year span in ONE read per feed, bounded by the capture budget. What it
-//! keeps from the trades capture is the discipline:
+//! (dozens of rows a year, not tens of thousands), so the collector reads
+//! the whole year in ONE read per feed and stores it. What a capture keeps
+//! from the trades capture is the discipline:
 //!
 //! - **Verbatim storage.** Provider DTOs land under their schema keys in the
 //!   envelope's `sources`, Money strings untouched.
 //! - **All-or-nothing per provider.** A split-feed provider (Robinhood:
-//!   dividends and interest are separate endpoints) stores only when EVERY
-//!   feed answered — a capture holding dividends but silently missing
+//!   dividends and interest are separate endpoints) is stored only when
+//!   EVERY feed answered — a capture holding dividends but silently missing
 //!   interest would understate the household figure behind a fresh-looking
 //!   file. A provider's own YTD total ([`FeedRead::InterestYtd`]) is the
-//!   exception: it only cross-checks the rows, so a failed read is noted
-//!   and the rows store without it.
+//!   exception: it only cross-checks the rows, so a capture may hold the
+//!   rows without it.
 //! - **Readers ride the registry.** Family schema names are not
 //!   provider-unique (`interest-list/v1` is emitted by rhd AND sfi with
 //!   their own row shapes), so each feed's reader is keyed by

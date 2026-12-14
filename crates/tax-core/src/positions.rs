@@ -1284,9 +1284,10 @@ fn read_equity_rows(snap: &Value) -> Option<Vec<ReadRow>> {
                             q.to_string()
                         }
                     });
-                // A provider valuation (alp publishes "12386.1716"): parsed at
-                // its own precision and rounded once to cents — a cents-only
-                // parse dropped the value and mis-named the provider value-less.
+                // A provider valuation may carry sub-cent precision (alp's
+                // do): parsed at its own precision and rounded once to cents
+                // — a cents-only parse dropped the value and mis-named the
+                // provider value-less.
                 let market_value = row
                     .pointer("/market_value/amount")
                     .and_then(Value::as_str)
@@ -3251,7 +3252,7 @@ mod tests {
             "schema": POSITION_SCHEMA, "provider": "alp", "kind": "asset",
             "as_of": "2026-08-31",
             "sources": { "position-list/v1": { "items": [
-                { "symbol": "APLD", "qty": "10",
+                { "symbol": "SAMPA", "qty": "10",
                   "market_value": { "amount": "1300.00", "currency": "USD" } }
             ]}}
         });
@@ -3267,18 +3268,18 @@ mod tests {
     fn asset_view_surfaces_holdings_figures_and_flags_partial_values() {
         let sources = serde_json::json!({
             "position-list/v1": { "schema": "position-list/v1", "items": [
-                { "symbol": "APLD", "qty": "10",
+                { "symbol": "SAMPA", "qty": "10",
                   "market_value": { "amount": "1300.00", "currency": "USD" } },
-                { "symbol": "DIVQ", "quantity": "5" },
+                { "symbol": "SAMPC", "quantity": "5" },
                 // A sub-cent provider valuation SUMS (rounded once) — it used
                 // to be dropped and counted as an unvalued row.
-                { "symbol": "SPXL", "qty": "44",
-                  "market_value": { "amount": "12386.1716", "currency": "USD" } }
+                { "symbol": "SAMPB", "qty": "10",
+                  "market_value": { "amount": "1234.5678", "currency": "USD" } }
             ]}
         });
         let v = asset_view(Some(&sources));
         assert_eq!(v["holdings_count"], 3);
-        assert_eq!(v["holdings_value"]["amount"], "13686.17");
+        assert_eq!(v["holdings_value"]["amount"], "2534.57");
         // Partial reflects only the genuinely unvalued row.
         assert_eq!(v["holdings_value_partial"], true);
     }
@@ -3386,27 +3387,27 @@ mod tests {
             "schema": POSITION_SCHEMA, "provider": "alp", "kind": "asset",
             "as_of": "2026-08-31",
             "sources": { "position-list/v1": { "items": [
-                { "symbol": "APLD", "qty": "10",
+                { "symbol": "SAMPA", "qty": "10",
                   "market_value": { "amount": "1300.00", "currency": "USD" } },
-                { "symbol": "SPXL", "qty": "44",
-                  "market_value": { "amount": "12386.1716", "currency": "USD" } },
+                { "symbol": "SAMPB", "qty": "10",
+                  "market_value": { "amount": "1234.5678", "currency": "USD" } },
                 { "symbol": "CURRENCY_USD", "qty": "1" }
             ]}}
         });
         let rows = per_symbol_rows(&snap).expect("has the feed");
         assert_eq!(rows.len(), 2, "cash is not a holding");
         assert_eq!(rows[0].provider, "alp");
-        assert_eq!(rows[0].symbol, "APLD");
+        assert_eq!(rows[0].symbol, "SAMPA");
         assert_eq!(
             rows[0].market_value,
             Some(Amount::parse("1300.00").unwrap())
         );
         // A sub-cent provider valuation is rounded once, never dropped (which
         // used to mis-name the whole provider as value-less).
-        assert_eq!(rows[1].symbol, "SPXL");
+        assert_eq!(rows[1].symbol, "SAMPB");
         assert_eq!(
             rows[1].market_value,
-            Some(Amount::parse("12386.17").unwrap())
+            Some(Amount::parse("1234.57").unwrap())
         );
         // No cost fields in this feed: no basis, no unrealized figure.
         assert_eq!(rows[0].cost_basis, None);

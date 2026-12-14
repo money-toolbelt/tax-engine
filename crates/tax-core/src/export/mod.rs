@@ -48,7 +48,8 @@
 //! - [`rows::totals`]: one summary line per box, for software with no file import
 //!   (FreeTaxUSA).
 //!
-//! docs/export.md lists which filer accepts which format, with sources.
+//! The predecessor's docs/export.md lists which filer accepts which format,
+//! with sources.
 
 pub mod csv;
 pub mod rows;

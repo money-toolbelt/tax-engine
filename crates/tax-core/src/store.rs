@@ -596,11 +596,38 @@ struct ChecklistFile {
 
 pub struct Store {
     backend: Backend,
+    /// What the readers left out and why, each sentence once
+    /// ([`Store::notes`]).
+    notes: std::sync::Mutex<std::collections::BTreeSet<String>>,
 }
 
 impl Store {
     pub fn new(backend: Backend) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            notes: std::sync::Mutex::default(),
+        }
+    }
+
+    /// Record that a reader left something out, and why. Where the
+    /// predecessor printed such a note to stderr once per run, tax-core
+    /// keeps it here for the caller to show.
+    pub(crate) fn note(&self, why: String) {
+        self.notes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(why);
+    }
+
+    /// Every note recorded by the reads through this store so far, sorted
+    /// and each once.
+    pub fn notes(&self) -> Vec<String> {
+        self.notes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .cloned()
+            .collect()
     }
 
     pub fn backend(&self) -> &Backend {

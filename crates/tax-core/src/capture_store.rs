@@ -1,7 +1,7 @@
 //! The ONE envelope-store mechanism the capture kinds share — positions,
-//! trades, income, rental ledgers each persist a provider's DTOs verbatim in
-//! a self-describing (`schema`-tagged) JSON envelope, and read them back
-//! with the same three rules: pretty-print plus trailing newline on write; a
+//! trades, income, rental ledgers each hold a provider's DTOs verbatim in
+//! a self-describing (`schema`-tagged) JSON envelope, which the collector
+//! writes and tax-core only reads back, with the same rules: a
 //! file that exists but cannot be read back is **torn** (named, never
 //! silently skipped — a household aggregate derived around a missing
 //! provider understates); a parseable file under a foreign schema is not
@@ -184,8 +184,8 @@ fn replaced_login<'a>(
 }
 
 /// Turn each sound capture of another login into [`CaptureFile::OtherLogin`],
-/// and say so once on stderr. The registry is read only when a capture records
-/// a profile at all.
+/// and record why in the store's notes ([`Store::notes`]). The registry is
+/// read only when a capture records a profile at all.
 fn settle(store: &Store, files: Vec<(String, CaptureFile)>) -> Result<Vec<CaptureFile>, CliError> {
     let recorded =
         |f: &CaptureFile| matches!(f, CaptureFile::Snapshot(s) if profile_of(s).is_some());
@@ -197,11 +197,14 @@ fn settle(store: &Store, files: Vec<(String, CaptureFile)>) -> Result<Vec<Captur
         .into_iter()
         .map(|(rel, file)| match file {
             CaptureFile::Snapshot(snap) => match other_login(&entities, &snap, &rel) {
-                Some(why) => CaptureFile::OtherLogin {
-                    provider: snap["provider"].as_str().unwrap_or_default().to_string(),
-                    recorded: profile_of(&snap).unwrap_or_default().to_string(),
-                    why,
-                },
+                Some(why) => {
+                    store.note(why.clone());
+                    CaptureFile::OtherLogin {
+                        provider: snap["provider"].as_str().unwrap_or_default().to_string(),
+                        recorded: profile_of(&snap).unwrap_or_default().to_string(),
+                        why,
+                    }
+                }
                 None => CaptureFile::Snapshot(snap),
             },
             other => other,
@@ -211,7 +214,9 @@ fn settle(store: &Store, files: Vec<(String, CaptureFile)>) -> Result<Vec<Captur
 
 /// [`settle`] for snapshots read by their own path (positions): another login's
 /// is left out, and of two logins' dated snapshots of one CLI only the newest
-/// one's stay, so one person's never stands in for the other's.
+/// one's stay, so one person's never stands in for the other's. Each one left
+/// out is recorded, with why, in the store's notes ([`Store::notes`]), since
+/// a left-out snapshot reads as no snapshot.
 pub fn one_login(
     store: &Store,
     read: Vec<(String, Option<Value>)>,
@@ -224,10 +229,16 @@ pub fn one_login(
     }
     let entities = store.load_entities()?;
     let mut out: Vec<Option<Value>> = Vec::new();
+    let mut rels: Vec<String> = Vec::new();
     for (rel, snap) in read {
-        // The predecessor also printed why to stderr, once per run; tax-core
-        // prints nothing.
-        out.push(snap.filter(|s| other_login(&entities, s, &rel).is_none()));
+        out.push(snap.filter(|s| match other_login(&entities, s, &rel) {
+            Some(why) => {
+                store.note(why);
+                false
+            }
+            None => true,
+        }));
+        rels.push(rel);
     }
     let login = |s: &Value| -> Option<(String, String)> {
         let cli = s.get("provider").and_then(Value::as_str)?;
@@ -246,30 +257,21 @@ pub fn one_login(
             }
         }
     }
-    for slot in &mut out {
+    for (slot, rel) in out.iter_mut().zip(&rels) {
         let other = slot
             .as_ref()
             .and_then(&login)
-            .is_some_and(|(cli, now)| newest[&cli].1 != now);
-        if other {
+            .filter(|(cli, now)| &newest[cli].1 != now);
+        if let Some((cli, now)) = other {
+            store.note(format!(
+                "{rel} is of the login `{now}` of `{cli}`, and a newer snapshot of `{cli}` is \
+                 of `{}`; it is left out so one login's holdings never stand in for the other's",
+                newest[&cli].1
+            ));
             *slot = None;
         }
     }
     Ok(out)
-}
-
-/// A spending snapshot whose login was replaced.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Replaced {
-    pub recorded: String,
-    /// The closed entity.
-    pub id: String,
-    /// Where the copy is, or goes.
-    pub copy: String,
-    /// The copy is there already.
-    pub kept: bool,
-    /// What is copied, to the byte.
-    text: String,
 }
 
 /// A file by year that holds a closed entity's login, where pulls read another one
@@ -722,6 +724,48 @@ mod tests {
             capture(Some("gone"), "2026-12-02"),
         ];
         assert_eq!(read(all), [true, false, true, false]);
+    }
+
+    /// A snapshot left out reads as no snapshot, so why it was left out
+    /// reaches the caller through the store's notes: the other login's, and
+    /// the older of two logins' dated snapshots.
+    #[test]
+    fn each_left_out_snapshot_is_noted() {
+        let (_tmp, store) = household(&["home", "work"]);
+        assert!(store.notes().is_empty());
+        let caps = vec![
+            (
+                "positions/2026-06-01/vgd.json".to_string(),
+                Some(capture(Some("home"), "2026-06-01")),
+            ),
+            (
+                "positions/2026-12-01/vgd.json".to_string(),
+                Some(capture(Some("work"), "2026-12-01")),
+            ),
+            (
+                "positions/2026-12-02/vgd.json".to_string(),
+                Some(capture(Some("gone"), "2026-12-02")),
+            ),
+        ];
+        one_login(&store, caps.clone()).unwrap();
+        let notes = store.notes();
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with("positions/2026-12-02/vgd.json") && n.contains("`gone`")),
+            "{notes:?}"
+        );
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with("positions/2026-06-01/vgd.json")
+                    && n.contains("newer snapshot of `vgd` is of `work`")),
+            "{notes:?}"
+        );
+        // Read again, each note is still there once.
+        one_login(&store, caps).unwrap();
+        assert_eq!(store.notes(), notes);
     }
 
     #[test]

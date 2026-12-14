@@ -13,9 +13,10 @@ use crate::estimate::engine::Warning;
 pub use crate::estimate::realized::Term;
 use crate::estimate::realized::{self, Pair, ProviderTrades, RealizedYtd, WashIdentity};
 
-/// TaxAct's import cap (docs/export.md), applied to every format as a
-/// conservative default: the TXF importers publish no cap. The other caps in
-/// docs/export.md (Cash App 4,000, TaxSlayer 500) are not checked one by one.
+/// TaxAct's import cap (the predecessor's docs/export.md), applied to every
+/// format as a conservative default: the TXF importers publish no cap. The
+/// other caps that document lists (Cash App 4,000, TaxSlayer 500) are not
+/// checked one by one.
 pub const IMPORT_ROW_LIMIT: usize = 2000;
 
 /// What the broker's 1099-B says about basis. It picks the Form 8949 box.
