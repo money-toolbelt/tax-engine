@@ -1,14 +1,12 @@
 //! Tax-year parameters: the public IRS numbers the engine computes with.
 //!
 //! The parameter files live in `params/` and are **committed** — they are
-//! published IRS data, not personal data (AGENTS.md invariant #1). They are
-//! embedded at build time so an installed binary needs nothing on disk.
+//! published IRS data, not personal data. They are embedded at build time
+//! through [`crate::params`], so nothing is read from disk.
 //!
 //! Every value is wrapped in [`Cited`]: a `source` citation and a
-//! `confidence` flag, carried faithfully from
-//! `docs/forms/tax-year-2026-changes.md` (✅ → `confirmed`, ⚠️/⏳ →
-//! `pending`) or from the primary guidance where this crate transcribed it
-//! directly. A `pending` value that a calculation actually *uses* becomes a
+//! `confidence` flag (`confirmed`, or `pending` while a figure awaits its
+//! final IRS source). A `pending` value that a calculation actually *uses* becomes a
 //! warning in the estimate DTO — a figure whose citation is still outstanding
 //! must never move a number silently.
 //!
@@ -24,20 +22,10 @@ use super::amount::{Amount, Rate};
 use super::FilingStatus;
 use super::W4Status;
 
-/// The committed parameter files, one row per tax year. This is the single
-/// source of truth: adding `params/tyYYYY.json` is one new row here, and both
-/// the loader and the advertised `SUPPORTED_YEARS` derive from it, so they
-/// cannot drift out of lockstep.
-const PARAM_FILES: &[(u16, &str)] = &[
-    (2026, include_str!("../../params/ty2026.json")),
-    (2027, include_str!("../../params/ty2027.json")),
-];
-
+/// The committed parameter file for `year`, from the one registry in
+/// [`crate::params`].
 fn params_json(year: u16) -> Option<&'static str> {
-    PARAM_FILES
-        .iter()
-        .find(|(y, _)| *y == year)
-        .map(|(_, json)| *json)
+    crate::params::raw(year)
 }
 
 /// The `sha256:<hex>` digest of the year's parameters file as this build
@@ -49,9 +37,9 @@ pub fn digest(year: u16) -> Option<String> {
     params_json(year).map(|text| format!("sha256:{:x}", Sha256::digest(text.as_bytes())))
 }
 
-/// Tax years this build carries parameters for, derived from [`PARAM_FILES`].
+/// Tax years this build carries parameters for ([`crate::params::YEARS`]).
 pub fn supported_years() -> Vec<u16> {
-    PARAM_FILES.iter().map(|(y, _)| *y).collect()
+    crate::params::YEARS.to_vec()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -563,7 +551,7 @@ impl Params {
         let raw = params_json(year).ok_or_else(|| {
             CliError::NotFound(format!(
                 "no tax parameters for year {year} — this build carries {} \
-                 (add params/ty{year}.json and register it in src/estimate/params.rs)",
+                 (add params/ty{year}.json and register it in crates/tax-core/src/params.rs)",
                 supported_years()
                     .iter()
                     .map(u16::to_string)

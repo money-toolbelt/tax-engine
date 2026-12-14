@@ -5,8 +5,10 @@
 
 use std::fmt;
 
-/// An error from reading or computing over the data root.
+/// An error from reading or computing over the data root. Callers outside
+/// the crate match with a wildcard arm, so a variant can be added later.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CliError {
     /// Bad input: a malformed file, a figure out of range, an unknown year.
     /// Exit 2.

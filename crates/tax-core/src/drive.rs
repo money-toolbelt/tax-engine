@@ -66,7 +66,9 @@ pub struct MemoryRoot {
 
 impl MemoryRoot {
     /// A data root holding `files`, each keyed by its data-root-relative
-    /// path. A leading `/` or `./` on a key is dropped.
+    /// path. A leading `/` or `./` on a key is dropped; of two keys that name
+    /// the same path that way, the later one is kept. [`MemoryRoot::from_json`]
+    /// refuses such a pair instead.
     pub fn new(files: impl IntoIterator<Item = (String, String)>) -> Self {
         MemoryRoot {
             files: files.into_iter().map(|(k, v)| (normalize(&k), v)).collect(),
@@ -83,20 +85,34 @@ impl MemoryRoot {
 
     /// Parse `{"<path>": "<contents>", …}`, the shape the browser hands
     /// over. A value that is not a string is kept as its JSON text, so a
-    /// caller may pass parsed JSON files as they are.
+    /// caller may pass parsed JSON files as they are. A `null` value is a
+    /// file that is not there: a fetch that found nothing reads as absent,
+    /// not as a file holding the text `null`. Two keys that name the same
+    /// path (`a.json` and `./a.json`) are refused, since either could win.
     pub fn from_json(files_json: &str) -> Result<Self, CliError> {
         let v: serde_json::Value = serde_json::from_str(files_json)
             .map_err(|e| CliError::Usage(format!("the files map is not JSON: {e}")))?;
         let obj = v.as_object().ok_or_else(|| {
             CliError::Usage("the files map must be a JSON object of path to contents".into())
         })?;
-        Ok(MemoryRoot::new(obj.iter().map(|(k, v)| {
+        let mut files = BTreeMap::new();
+        for (k, v) in obj {
             let text = match v {
+                serde_json::Value::Null => continue,
                 serde_json::Value::String(s) => s.clone(),
                 other => other.to_string(),
             };
-            (k.clone(), text)
-        })))
+            let rel = normalize(k);
+            if files.insert(rel.clone(), text).is_some() {
+                return Err(CliError::Usage(format!(
+                    "the files map names `{rel}` twice"
+                )));
+            }
+        }
+        Ok(MemoryRoot {
+            files,
+            display_root: String::new(),
+        })
     }
 }
 
@@ -141,7 +157,8 @@ impl DataRoot for MemoryRoot {
     }
 }
 
-/// The data root a [`crate::store::Store`] reads through.
+/// The data root the ported readers read through. It wraps any
+/// [`DataRoot`] and keeps the predecessor's read API.
 #[derive(Clone)]
 pub struct Backend(Arc<dyn DataRoot + Send + Sync>);
 
@@ -267,7 +284,10 @@ impl DataRoot for TestDir {
 
 const STORE_FAULT: &str = "the data root did not answer: ";
 
-/// The data root not answering for a reason of its own reader.
+/// The data root not answering for a reason of its own reader. This keeps
+/// the predecessor's shape, `Other` with a fixed prefix (exit code 1), not
+/// `Upstream`: the message flows into the notes of the estimate DTO, which
+/// must read as the predecessor's did. [`is_failed_read`] recognises both.
 pub fn store_fault(detail: String) -> CliError {
     CliError::Other(format!("{STORE_FAULT}{detail}"))
 }
@@ -326,6 +346,16 @@ mod tests {
         assert_eq!(r.read("a.json").unwrap().unwrap(), "{\"x\":1}");
         assert_eq!(r.read("b.json").unwrap().unwrap(), "{\"y\":2}");
         assert!(MemoryRoot::from_json("[1]").is_err());
+    }
+
+    #[test]
+    fn from_json_reads_null_as_absent_and_refuses_a_path_named_twice() {
+        let r = MemoryRoot::from_json(r#"{"a.json": null, "b.json": "{}"}"#).unwrap();
+        assert_eq!(r.read("a.json").unwrap(), None);
+        let listed: Vec<String> = r.list("").unwrap().into_iter().map(|e| e.rel).collect();
+        assert_eq!(listed, ["b.json"]);
+        let err = MemoryRoot::from_json(r#"{"a.json": "1", "./a.json": "2"}"#).unwrap_err();
+        assert!(err.to_string().contains("`a.json` twice"), "{err}");
     }
 
     #[test]

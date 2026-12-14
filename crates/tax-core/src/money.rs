@@ -56,4 +56,19 @@ mod tests {
         );
         assert_eq!(m.to_string(), "$1234.50");
     }
+
+    #[test]
+    fn cents_print_with_their_sign_whatever_the_dollar_part() {
+        for (cents, amount) in [
+            (0, "0.00"),
+            (5, "0.05"),
+            (-5, "-0.05"),
+            (100, "1.00"),
+            (-12_345, "-123.45"),
+            (i64::MAX, "92233720368547758.07"),
+            (i64::MIN, "-92233720368547758.08"),
+        ] {
+            assert_eq!(Money::from_cents(cents).amount, amount, "{cents}");
+        }
+    }
 }

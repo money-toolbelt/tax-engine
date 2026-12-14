@@ -52,8 +52,19 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 /// staleness check; both treat `None` as "name it, don't guess".
 pub fn iso_days(date: &str) -> Option<i64> {
     let d = date.get(..10)?;
-    // The year parses as u16 directly: a garbled "-999" year fails here
-    // instead of wrapping into a meaningless leap-year check.
+    // Every field is ASCII digits at fixed positions: `parse` alone would
+    // take a sign ("2026-+1-+5"), and a garbled "-999" year would wrap into a
+    // meaningless leap-year check.
+    let shaped = d.bytes().enumerate().all(|(i, b)| {
+        if i == 4 || i == 7 {
+            b == b'-'
+        } else {
+            b.is_ascii_digit()
+        }
+    });
+    if !shaped {
+        return None;
+    }
     let y: u16 = d.get(..4)?.parse().ok()?;
     let m: u32 = d.get(5..7)?.parse().ok()?;
     let day: u32 = d.get(8..10)?.parse().ok()?;
@@ -110,11 +121,15 @@ impl Ymd {
 
     /// `n` months later (or earlier, negative), keeping this date's day of
     /// month and clamping it to the target month's length: Jan 31 + 1 month
-    /// is Feb 28 (or 29).
+    /// is Feb 28 (or 29). The result saturates at January of year 0000 and
+    /// December of 9999, the four-digit years an ISO date can name, so a
+    /// date at either end of the range cannot step out of it.
     pub fn add_months(self, n: i32) -> Ymd {
-        let index = i32::from(self.year) * 12 + i32::from(self.month) - 1 + n;
-        let year = (index / 12) as u16;
-        let month = (index % 12) as u8 + 1;
+        const LAST: i64 = 9999 * 12 + 11;
+        let index =
+            (i64::from(self.year) * 12 + i64::from(self.month) - 1 + i64::from(n)).clamp(0, LAST);
+        let year = u16::try_from(index / 12).expect("clamped to years 0..=9999");
+        let month = u8::try_from(index % 12 + 1).expect("clamped to months 1..=12");
         Ymd {
             year,
             month,
@@ -377,5 +392,36 @@ mod tests {
         assert_eq!(format_iso_utc(1_709_208_000), "2024-02-29T12:00:00Z");
         // Year boundary 2025-12-31T23:59:59Z.
         assert_eq!(format_iso_utc(1_767_225_599), "2025-12-31T23:59:59Z");
+    }
+
+    #[test]
+    fn a_signed_or_short_field_is_not_a_date() {
+        for bad in [
+            "2026-+1-05",
+            "2026-01-+5",
+            "+026-01-05",
+            "2026-1-05x",
+            "2026/01/05",
+            "２026-01-05",
+        ] {
+            assert_eq!(iso_days(bad), None, "{bad}");
+            assert!(Ymd::parse(bad).is_err(), "{bad}");
+            assert!(!date_within(bad, "0000-01-01", "9999-12-31"), "{bad}");
+        }
+        assert!(iso_days("2026-01-05T10:00:00Z").is_some());
+    }
+
+    #[test]
+    fn month_steps_saturate_at_the_four_digit_years() {
+        let d = |s: &str| Ymd::parse(s).unwrap();
+        assert_eq!(d("0000-03-31").add_months(-5), d("0000-01-31"));
+        assert_eq!(d("0001-01-15").add_months(-600), d("0000-01-15"));
+        assert_eq!(d("9999-11-30").add_months(3), d("9999-12-30"));
+        assert_eq!(d("2026-01-31").add_months(i32::MIN), d("0000-01-31"));
+        assert_eq!(d("2026-01-31").add_months(i32::MAX), d("9999-12-31"));
+        assert_eq!(
+            d("9999-12-31").add_months(0).days(),
+            iso_days("9999-12-31").unwrap()
+        );
     }
 }
