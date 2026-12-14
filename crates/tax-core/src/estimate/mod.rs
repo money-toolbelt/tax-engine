@@ -5,23 +5,36 @@
 //!
 //! - [`params`] — public IRS numbers for a tax year, committed under
 //!   `params/`, every value carrying a citation and a confidence flag.
-//! - `scenario` — the personal numbers, schema `estimate-scenario/v1`, read
+//! - [`scenario`] — the personal numbers, schema `estimate-scenario/v1`, read
 //!   from the data root through the store backend. Never in this repo.
-//! - `engine` — pure functions from (params, scenario) to an `Estimate`.
-//!
-//! The scenario model and the engine port in later steps; this module holds
-//! the amounts, the parameters and the pieces with no scenario behind them.
+//! - [`engine`] — pure functions from (params, scenario) to an [`Estimate`].
 
 pub mod account_tax;
 pub mod amortization;
 pub mod amount;
+pub mod amt;
+pub mod annualized;
+pub mod bunching;
 pub mod closing;
+pub mod credits;
+pub mod depreciation;
+pub mod engine;
+pub mod foreign_tax;
+pub mod form_4797;
+pub mod form_8606;
+pub mod next_dollar;
+pub mod optimize;
 pub mod ownership;
 pub mod params;
+pub mod pub15t;
 pub mod retirement;
 pub mod scenario;
 pub mod schedule_e;
+pub mod split;
 pub mod withholding;
+
+pub use engine::{compute, compute_as, Cheaper, Estimate};
+pub use split::SplitAnalysis;
 
 use serde::{Deserialize, Serialize};
 
