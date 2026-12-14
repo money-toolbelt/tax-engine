@@ -286,8 +286,10 @@ pub fn write(store: &Store, rel: &str, capture: &Value) -> Result<String, CliErr
 
 /// Read the year's stored income captures: `(readable, torn)` — a file that
 /// exists but cannot be read back is NAMED, never silently skipped (the fill
-/// refuses around it); a valid file under a foreign schema is skipped (not
-/// ours to judge). Same semantics as the trades capture's reader.
+/// refuses around it), and so is a file under another version of this
+/// schema (a collector a version ahead); a valid file under an unrelated
+/// schema is skipped (not ours to judge). Same semantics as the trades
+/// capture's reader.
 pub fn read_captures(
     store: &Store,
     year: u16,

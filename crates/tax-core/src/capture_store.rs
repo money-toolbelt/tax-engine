@@ -473,8 +473,9 @@ pub fn read_year(
 
 /// [`read_year`] over any one directory, for a capture kind not filed by tax
 /// year (the rolling spending capture, `spending/<provider>.json`). Only the
-/// directory's own `*.json` files are read; a file under another schema (a
-/// rules file beside the captures) is skipped like any foreign file. The
+/// directory's own `*.json` files are read; a file under an unrelated schema
+/// (a rules file beside the captures) is skipped like any foreign file, and
+/// one under another version of `schema` is torn ([`capture_file`]). The
 /// files are read in one batch ([`crate::drive::Backend::read_files`]).
 pub fn read_dir(store: &Store, year_dir: &str, schema: &str) -> Result<Vec<CaptureFile>, CliError> {
     let names: Vec<String> = store
