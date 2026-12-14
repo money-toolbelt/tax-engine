@@ -87,7 +87,7 @@ pub enum TransactionFeed {
     /// assignment, and a split's rows, which the realized replay reads
     /// beside the trades (fid). A broker moves here once its CLI takes the
     /// two types in one read and posts those rows on the family's shape
-    /// (docs/integrations/cli-gaps.md, "Corporate actions and option
+    /// (the predecessor's docs/integrations/cli-gaps.md, "Corporate actions and option
     /// events").
     TradesAndDeliveries,
     /// Every row, unfiltered (no `--type`): a 529 plan's CLI, whose `--type`

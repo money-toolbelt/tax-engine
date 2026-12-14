@@ -721,7 +721,7 @@ pub(super) fn lift_brokerage_row(row: &Value) -> Lifted {
 }
 
 /// One `RECEIVE_AND_DELIVER` row of the brokerage profile: what the
-/// realized replay reads of it (docs/integrations/cli-gaps.md, "Corporate
+/// realized replay reads of it (the predecessor's docs/integrations/cli-gaps.md, "Corporate
 /// actions and option events"), by its `activity_type`.
 ///
 /// - `expiration`: the contracts close at no cash, on whichever side the

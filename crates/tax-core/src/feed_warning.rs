@@ -238,8 +238,10 @@ pub fn of_capture(snap: &Value) -> Vec<Warned> {
 }
 
 /// Fold one more response's warnings into the union DTO a capture stores,
-/// keeping each distinct warning once and the first response's order.
-pub fn merge_into(base: &mut Value, more: &Value) {
+/// keeping each distinct warning once and the first response's order. The
+/// collector's write side; kept for its tests until the collector owns it.
+#[cfg(test)]
+fn merge_into(base: &mut Value, more: &Value) {
     let Some(incoming) = more.get("warnings").and_then(Value::as_array) else {
         return;
     };
@@ -265,8 +267,10 @@ pub fn merge_into(base: &mut Value, more: &Value) {
 
 /// The clause a capture's pull note carries when a feed it stored warned:
 /// `; the CLI warned the feed may be incomplete (transactions: short-read:
-/// …)`. Empty with nothing warned.
-pub fn capture_clause<'a>(dtos: impl IntoIterator<Item = (&'a str, &'a Value)>) -> String {
+/// …)`. Empty with nothing warned. The collector's write side; kept for its
+/// tests until the collector owns it.
+#[cfg(test)]
+fn capture_clause<'a>(dtos: impl IntoIterator<Item = (&'a str, &'a Value)>) -> String {
     let said: Vec<String> = dtos
         .into_iter()
         .flat_map(|(schema, dto)| {

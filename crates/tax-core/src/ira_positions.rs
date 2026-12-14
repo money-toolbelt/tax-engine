@@ -224,7 +224,7 @@ pub fn fid_ira(kind: &str) -> Option<IraClass> {
 
 /// wealthfront-cli's `accountType`, verbatim: the cash and taxable
 /// registrations are not IRAs. No capture has shown how it spells an IRA
-/// (docs/integrations/cli-gaps.md), so every other type — an IRA among
+/// (the predecessor's docs/integrations/cli-gaps.md), so every other type — an IRA among
 /// them — is not known; a designation counts one.
 pub fn wfr_ira(account_type: &str) -> Option<IraClass> {
     match account_type {

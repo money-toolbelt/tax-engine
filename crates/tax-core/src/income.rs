@@ -397,7 +397,9 @@ pub fn return_of_capital_read(
                         .clone()
                         .map(|(_, why)| why)
                         .unwrap_or_else(|| {
-                            "the file could not be read or does not parse as JSON".to_string()
+                            "the file could not be read: it does not parse as JSON, or it is under \
+                             another version of the schema than this reader's"
+                                .to_string()
                         }),
                     sentence: match &provider.other_login {
                         None => format!(

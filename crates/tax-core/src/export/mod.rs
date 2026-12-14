@@ -23,8 +23,8 @@
 //! - **The Form 8949 box.** Whether the broker reported basis to the IRS
 //!   (box A/D), reported a 1099-B without basis (B/E), or issued none (C/F)
 //!   is a fact of the broker's 1099-B, not of the trades. The caller states
-//!   it ([`rows::Basis`]); the default is "reported", which is true of covered
-//!   stock and option lots at US brokers.
+//!   it ([`rows::Basis`]); there is no default. `Reported` is what covered
+//!   stock and option lots at US brokers usually are.
 //! - **Lots opened before the year.** A close with no opening in the year's
 //!   capture has no basis here. It is left out, and the engine's
 //!   `realized_unmatched_closes` warning names it. The broker's 1099-B has

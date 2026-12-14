@@ -27,11 +27,9 @@ capture schemas the readers name. The scenario, facts, registry and
 checklist readers refuse a file that declares another schema version. The
 trades, income and paystub readers name such a file as unreadable (torn)
 rather than skip it, so a collector a version ahead never leaves a provider
-out unnamed. The rental ledger reader drops a torn file, as the
-predecessor's did: the fill reports a missing stored side as nothing to
-pair with. The positions readers
-leave it out and record why in the store's notes (`Store::take_notes`),
-which a computation takes before and after its reads; a `Store` serves one
+out unnamed. The rental ledger and positions readers leave such a file out
+and record why in the store's notes (`Store::take_notes`), which a
+computation takes before and after its reads; a `Store` serves one
 computation at a time.
 
 One reading differs from the predecessor's. The predecessor's positions
@@ -39,10 +37,8 @@ registry read one mortgage servicer's loan as a rental property's. Here a
 loan is a rental property's mortgage only when an open entity linked to
 its provider names the property (`property`, the key that also groups the
 rental's Schedule E worksheet). An open `mortgage-servicer` entity without
-one reads as a residence's, and the reader leaves a note saying which key
-to set.
-
-The
+one reads as a residence's, and the debt carries a note saying which key
+to set. The
 written specification of these formats is still the predecessor's
 (`docs/data-contract.md` and `docs/estimation.md` there) and moves here in
 a later change. How the portal finds the data

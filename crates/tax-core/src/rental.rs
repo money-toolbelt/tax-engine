@@ -58,9 +58,19 @@ pub fn assemble(provider: &str, year: u16, as_of: &str, sources: &[(&str, Value)
 /// Read the year's stored rental captures (correctly-tagged envelopes only).
 /// A torn file is dropped here rather than refused around: the fill treats
 /// a missing stored side as "nothing to pair with" and says so — it never
-/// derives around it, so there is no understated aggregate to guard.
+/// derives around it, so there is no understated aggregate to guard. Each
+/// torn file is named in the store's notes ([`Store::take_notes`]), since it
+/// may be a ledger a newer collector wrote under another schema version.
 pub fn read_captures(store: &Store, year: u16) -> Result<Vec<Value>, CliError> {
-    Ok(capture_store::read_year_split(store, DIR, year, RENTAL_SCHEMA)?.0)
+    let (read, torn) = capture_store::read_year_split(store, DIR, year, RENTAL_SCHEMA)?;
+    for t in torn {
+        store.note(format!(
+            "{DIR}/{year}/{}.json could not be read (it does not parse, or it is under another \
+             version of {RENTAL_SCHEMA}); the rental fill reads that ledger as absent",
+            t.provider
+        ));
+    }
+    Ok(read)
 }
 
 /// One feed's DTO out of a stored capture, by the schema it was stored under.
