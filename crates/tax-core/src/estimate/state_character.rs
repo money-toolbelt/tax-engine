@@ -64,7 +64,7 @@ pub struct StateRule {
 }
 
 /// The income-taxing states whose distribution rules are modeled. Tax year
-/// 2026; re-check each year (AGENTS.md "Yearly-update discipline").
+/// 2026; re-check each year (the predecessor's AGENTS.md "Yearly-update discipline").
 pub const STATE_RULES: &[StateRule] = &[
     StateRule {
         code: "MA",

@@ -15,7 +15,7 @@
 //! nothing here reads a clock. Indicative yields are **not quotes** — the
 //! analysis says so, once, in an engine-owned note.
 //!
-//! The yearly refresh (docs/forms/fund-catalog.md) runs each February, once
+//! The yearly refresh (the predecessor's docs/forms/fund-catalog.md) runs each February, once
 //! issuers publish the prior year's character: bump [`CHARACTER_YEAR_END`] and
 //! re-read every entry. The staleness warning is the backstop; the test that
 //! ties the character year to the newest tax-parameter year is the process.
@@ -85,7 +85,7 @@ pub struct FundEntry {
     /// stamped more than `after_tax::YIELD_STALE_AFTER_DAYS` ago names it.
     pub yield_as_of: &'static str,
     /// The issuer's own page or document the mix was read from — the
-    /// citation a refresh re-reads (docs/forms/fund-catalog.md).
+    /// citation a refresh re-reads (the predecessor's docs/forms/fund-catalog.md).
     pub source: &'static str,
     /// An engine-owned caveat the analysis surfaces when the fund
     /// participates (e.g. a leveraged fund's soft yield).
@@ -146,7 +146,6 @@ pub enum MuniGains {
     // No catalog fund's 2025 notice states a share (none paid a capital
     // gain dividend from state obligations); the refresh records one here
     // when a notice does.
-    #[cfg_attr(not(test), allow(dead_code))]
     Notice {
         by_state: &'static [(&'static str, i64)],
         source: &'static str,
@@ -231,7 +230,7 @@ const fn pct_mix(
 
 /// The last day of the character year every catalog entry is refreshed to
 /// together — each committed entry's `as_of`. The yearly sweep bumps this and
-/// re-reads every entry in one change (docs/forms/fund-catalog.md).
+/// re-reads every entry in one change (the predecessor's docs/forms/fund-catalog.md).
 pub const CHARACTER_YEAR_END: &str = "2025-12-31";
 
 /// Where the catalog's figures come from, for the surfaces' provenance
@@ -280,7 +279,7 @@ const ISHARES_BY_STATE: &str = "https://www.ishares.com/us/literature/tax-inform
 /// rounded to whole percent (largest remainder, so each mix still sums to
 /// 100%): an annual classification moves a few points year to year, and
 /// finer precision would launder into the after-tax figures. The refresh
-/// procedure and the per-fund reading are in docs/forms/fund-catalog.md.
+/// procedure and the per-fund reading are in the predecessor's docs/forms/fund-catalog.md.
 pub const CATALOG: &[FundEntry] = &[
     FundEntry {
         symbol: "MINT",
