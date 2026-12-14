@@ -1299,6 +1299,34 @@ mod tests {
     }
 
     #[test]
+    fn the_bundle_checks_the_years_conversions_against_the_ma_block() {
+        let s: crate::estimate::scenario::Scenario = serde_json::from_value(serde_json::json!({
+            "schema": "estimate-scenario/v1", "filing_status": "single", "wages": "200000",
+            "ma": { "resident_days": 151, "wages": "80000" },
+            "ira": { "taxpayer": { "contributed": "7500", "active_participant": true,
+                "broker_match": "225",
+                "conversions": [{ "date": "2026-03-02", "amount": "7725" }],
+                "year_end_value": "0" } }
+        }))
+        .unwrap();
+        let params = Params::load(2026).unwrap();
+        let a = crate::estimate::analyses(&params, &s, "2026-10-01", 2026, &[], None);
+        let ma = a.ma.expect("MA layer");
+        let note = ma
+            .warnings
+            .iter()
+            .find(|w| w.code == "ma_ira_distribution")
+            .expect("named in the MA layer");
+        assert!(
+            note.message.contains("$225.00 on the federal return"),
+            "{}",
+            note.message
+        );
+        // Nothing is added for it.
+        assert_eq!(ma.flat_income, Amount::from_dollars(80_000));
+    }
+
+    #[test]
     fn a_part_year_resident_prorates_the_exemptions_not_the_income() {
         let mut ma = base();
         ma.resident_days = 146; // 40% of 365

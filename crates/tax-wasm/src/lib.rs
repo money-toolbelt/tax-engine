@@ -1,6 +1,13 @@
 //! The browser's door to tax-core. Inputs and outputs cross as JSON strings,
-//! the same DTOs the collector prints with `--json`.
+//! the same DTOs the predecessor CLI printed with `--json`.
+//!
+//! The data root crosses as one JSON object of data-root-relative path to
+//! file contents (`{"estimates/2026-scenario.json": "{…}", …}`): the files
+//! the portal fetched from Drive. A value may be the file's text or the
+//! parsed JSON itself.
 
+use tax_core::drive::{Backend, MemoryRoot};
+use tax_core::store::Store;
 use wasm_bindgen::prelude::*;
 
 /// This build's version.
@@ -21,4 +28,68 @@ pub fn params(year: u16) -> Result<String, JsError> {
     tax_core::params::raw(year)
         .map(str::to_string)
         .ok_or_else(|| JsError::new(&format!("no parameters for tax year {year}")))
+}
+
+/// The year's estimate (`tax-estimate/v1`), as `tax estimate --json --year
+/// <tax_year> --as-of <as_of>` printed it. `as_of` is an ISO date; it is
+/// also the "today" the predecessor read from the clock.
+#[wasm_bindgen]
+pub fn estimate(files_json: &str, tax_year: u16, as_of: &str) -> Result<String, JsError> {
+    estimate_json(files_json, tax_year, as_of).map_err(|e| JsError::new(&e))
+}
+
+/// The filing-status comparison (`tax-filing-status/v1`): one joint return
+/// against two separate ones, from the scenario's `filing_split`, as `tax
+/// estimate --json --split` printed it.
+#[wasm_bindgen]
+pub fn filing_status_split(
+    files_json: &str,
+    tax_year: u16,
+    as_of: &str,
+) -> Result<String, JsError> {
+    split_json(files_json, tax_year, as_of).map_err(|e| JsError::new(&e))
+}
+
+fn store_of(files_json: &str) -> Result<Store, String> {
+    let root = MemoryRoot::from_json(files_json).map_err(|e| e.to_string())?;
+    Ok(Store::new(Backend::new(root)))
+}
+
+/// [`estimate`] without the JavaScript error type, so it runs natively.
+pub fn estimate_json(files_json: &str, tax_year: u16, as_of: &str) -> Result<String, String> {
+    let store = store_of(files_json)?;
+    let v = tax_core::commands::estimate::estimate(&store, tax_year, as_of)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_string(&v).map_err(|e| e.to_string())
+}
+
+/// [`filing_status_split`] without the JavaScript error type.
+pub fn split_json(files_json: &str, tax_year: u16, as_of: &str) -> Result<String, String> {
+    let store = store_of(files_json)?;
+    let v =
+        tax_core::commands::estimate::split(&store, tax_year, as_of).map_err(|e| e.to_string())?;
+    serde_json::to_string(&v).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCENARIO: &str = r#"{"estimates/2026-scenario.json": {"schema": "estimate-scenario/v1", "filing_status": "single", "wages": "50000"}}"#;
+
+    #[test]
+    fn estimate_takes_a_files_map() {
+        let out: serde_json::Value =
+            serde_json::from_str(&estimate_json(SCENARIO, 2026, "2026-06-30").unwrap()).unwrap();
+        assert_eq!(out["schema"], "tax-estimate/v1");
+        assert_eq!(out["scenario_path"], "estimates/2026-scenario.json");
+    }
+
+    #[test]
+    fn errors_name_the_problem() {
+        let err = estimate_json("{}", 2026, "2026-06-30").unwrap_err();
+        assert!(err.contains("2026-scenario.json"), "{err}");
+        assert!(estimate_json(SCENARIO, 2026, "2026-02-30").is_err());
+        assert!(estimate_json("[]", 2026, "2026-06-30").is_err());
+    }
 }

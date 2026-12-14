@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Regenerate the expected outputs of the invented households from the
+# predecessor CLI (`tax`, the private tax-cli repository), so tax-core's
+# parity tests compare against what the predecessor itself prints.
+#
+#   scripts/regenerate-expected.sh [household…]
+#
+# TAX_CLI names the predecessor's checkout (default ~/Dev/tax-cli). It is
+# built into target/predecessor/ of this repository and run against a copy
+# of each household's data root under target/parity/, with a throwaway HOME,
+# so neither the checkout nor any real configuration is touched. The paths
+# of that copy are stripped from the output, which leaves each path in its
+# data-root-relative form, as tax-core prints it.
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+tax_cli="${TAX_CLI:-$HOME/Dev/tax-cli}"
+fixtures="$repo/crates/tax-core/tests/fixtures/households"
+
+CARGO_TARGET_DIR="$repo/target/predecessor" \
+  cargo build --quiet --locked --manifest-path "$tax_cli/src-tauri/Cargo.toml"
+tax="$repo/target/predecessor/debug/tax"
+
+commit="$(git -C "$tax_cli" rev-parse --short HEAD)"
+describe="$(git -C "$tax_cli" describe --tags --always --dirty)"
+printf 'tax-cli %s (%s)\n' "$commit" "$describe" >"$fixtures/PREDECESSOR"
+
+if [ "$#" -gt 0 ]; then
+  households=("$@")
+else
+  households=()
+  for dir in "$fixtures"/*/; do
+    households+=("$(basename "$dir")")
+  done
+fi
+
+for name in "${households[@]}"; do
+  case_dir="$fixtures/$name"
+  work="$repo/target/parity/$name"
+  rm -rf "$work"
+  mkdir -p "$work/home/.config/tax"
+  cp -R "$case_dir/root" "$work/root"
+  printf '{\n  "data_root": "%s"\n}\n' "$work/root" >"$work/home/.config/tax/config.json"
+
+  year="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tax_year"])' "$case_dir/case.json")"
+  as_of="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["as_of"])' "$case_dir/case.json")"
+  modes="$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["modes"]))' "$case_dir/case.json")"
+
+  mkdir -p "$case_dir/expected"
+  for mode in $modes; do
+    case "$mode" in
+      estimate) flags=() ;;
+      split) flags=(--split) ;;
+      *) echo "$name: unknown mode $mode" >&2; exit 2 ;;
+    esac
+    raw="$work/$mode.json"
+    # TAX_TODAY pins the predecessor's clock to the as-of date: tax-core has
+    # no clock and reads "today" as the as-of date.
+    HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_CACHE_HOME="$work/home/.cache" \
+      TAX_TODAY="$as_of" "$tax" --json estimate --year "$year" --as-of "$as_of" ${flags[@]+"${flags[@]}"} \
+      >"$raw" 2>"$work/$mode.stderr" || {
+        echo "$name $mode: the predecessor failed:" >&2
+        cat "$work/$mode.stderr" "$raw" >&2
+        exit 1
+      }
+    python3 - "$raw" "$work/root" "$case_dir/expected/$mode.json" <<'PY'
+import json, sys
+raw, root, out = sys.argv[1:]
+text = open(raw).read().replace(root + "/", "").replace(root, "")
+value = json.loads(text)
+with open(out, "w") as f:
+    json.dump(value, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY
+    echo "$name $mode: expected/$mode.json"
+  done
+done

@@ -1,0 +1,20 @@
+{
+  "schema": "estimate-scenario/v1",
+  "tax_year": 2026,
+  "filing_status": "mfj",
+  "note": "invented household: two earners, compared jointly and separately",
+  "filing_split": {
+    "spouse_a": {
+      "wages": "90000",
+      "federal_withholding_ytd": "9000",
+      "interest": "400"
+    },
+    "spouse_b": {
+      "wages": "60000",
+      "federal_withholding_ytd": "5000",
+      "interest": "800",
+      "itemized": { "charitable": "3000", "salt_paid": "6000" }
+    }
+  },
+  "prior_year": { "total_tax": "15000", "agi": "140000" }
+}
