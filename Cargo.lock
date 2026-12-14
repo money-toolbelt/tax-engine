@@ -278,6 +278,7 @@ dependencies = [
 name = "tax-wasm"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "tax-core",
  "wasm-bindgen",
 ]

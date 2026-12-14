@@ -1,0 +1,24 @@
+{
+  "schema": "estimate-scenario/v1",
+  "tax_year": 2026,
+  "filing_status": "mfj",
+  "note": "invented household: two children, itemized deductions above the SALT cap",
+  "wages": "240000",
+  "federal_withholding_ytd": "26000",
+  "planned_additional_withholding": "9000",
+  "interest": "1500",
+  "ordinary_dividends": "4000",
+  "qualified_dividends": "3000",
+  "itemized": {
+    "medical_paid": "3000",
+    "salt_paid": "30000",
+    "mortgage_interest": "22000",
+    "charitable": "6000"
+  },
+  "dependents_ctc": 2,
+  "prior_year": { "total_tax": "30000", "agi": "230000" },
+  "estimated_payments": [
+    { "date": "2026-04-15", "amount": "2000" },
+    { "date": "2026-06-15", "amount": "2000" }
+  ]
+}
