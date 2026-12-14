@@ -7,20 +7,26 @@
 
 use serde_json::Value;
 
+/// The committed parameter files, one row per tax year, oldest first. This
+/// is the one registry: adding `params/tyYYYY.json` is one new row here and
+/// one in [`YEARS`] (a test holds the two together), and
+/// [`crate::estimate::params`] loads through [`raw`].
+const FILES: &[(u16, &str)] = &[
+    (2026, include_str!("../params/ty2026.json")),
+    (2027, include_str!("../params/ty2027.json")),
+];
+
 /// The tax years this build carries parameters for, oldest first.
 pub const YEARS: &[u16] = &[2026, 2027];
 
-const TY2026: &str = include_str!("../params/ty2026.json");
-const TY2027: &str = include_str!("../params/ty2027.json");
 const DUE_DATES: &str = include_str!("../params/due-dates.json");
 
 /// The raw parameter file for `year`, or `None` when this build has none.
 pub fn raw(year: u16) -> Option<&'static str> {
-    match year {
-        2026 => Some(TY2026),
-        2027 => Some(TY2027),
-        _ => None,
-    }
+    FILES
+        .iter()
+        .find(|(y, _)| *y == year)
+        .map(|(_, json)| *json)
 }
 
 /// The due-date rules file.
@@ -36,6 +42,12 @@ pub fn for_year(year: u16) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_years_are_the_files() {
+        let years: Vec<u16> = FILES.iter().map(|(y, _)| *y).collect();
+        assert_eq!(years, YEARS);
+    }
 
     #[test]
     fn every_year_parses_and_names_itself() {
