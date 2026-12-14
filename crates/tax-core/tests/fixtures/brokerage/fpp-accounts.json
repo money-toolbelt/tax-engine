@@ -1,0 +1,35 @@
+{
+  "schema": "brokerage-account-list/v1",
+  "items": [
+    {
+      "id": "0000",
+      "account_number": "…0000",
+      "type": "529",
+      "equity": {
+        "amount": "23760.00",
+        "currency": "USD"
+      },
+      "cash": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "name": "Sample 529 Plan-…0000",
+      "registration": "EDUCATION_529",
+      "is_retirement": false,
+      "plan_type": "Example Plan Type",
+      "strategy": "Individual",
+      "status": "Active",
+      "opened": "2024-01-08",
+      "beneficiary": "Sample Beneficiary",
+      "contributions": {
+        "amount": "22500.00",
+        "currency": "USD"
+      },
+      "withdrawals": {
+        "amount": "500.00",
+        "currency": "USD"
+      },
+      "positions": 1
+    }
+  ]
+}

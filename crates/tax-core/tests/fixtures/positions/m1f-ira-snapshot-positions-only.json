@@ -1,0 +1,63 @@
+{
+  "schema": "tax-position/v1",
+  "provider": "m1f",
+  "as_of": "2026-10-13",
+  "kind": "asset",
+  "sources": {
+    "net-worth/v1": {
+      "schema": "net-worth/v1",
+      "total": { "amount": "19000.00", "currency": "USD" },
+      "assets": { "amount": "19000.00", "currency": "USD" },
+      "asset_ratio": 1.0,
+      "accounts": [
+        { "type": "Invest", "total": { "amount": "18000.00", "currency": "USD" } },
+        { "type": "Earn", "total": { "amount": "1000.00", "currency": "USD" } }
+      ]
+    },
+    "position-list/v1": {
+      "schema": "position-list/v1",
+      "items": [
+        {
+          "symbol": "SAMPLEA",
+          "quantity": "10",
+          "market_value": { "amount": "5000.00", "currency": "USD" },
+          "cost_basis": { "amount": "4500.00", "currency": "USD" },
+          "account_id": "acct-1111",
+          "account_name": "Sample Rollover",
+          "registration": "TRADITIONAL_IRA",
+          "is_retirement": true
+        },
+        {
+          "symbol": "SAMPLED",
+          "quantity": "4",
+          "market_value": { "amount": "2900.00", "currency": "USD" },
+          "cost_basis": { "amount": "2500.00", "currency": "USD" },
+          "account_id": "acct-1111",
+          "account_name": "Sample Rollover",
+          "registration": "TRADITIONAL_IRA",
+          "is_retirement": true
+        },
+        {
+          "symbol": "SAMPLEB",
+          "quantity": "5",
+          "market_value": { "amount": "2000.00", "currency": "USD" },
+          "cost_basis": { "amount": "1500.00", "currency": "USD" },
+          "account_id": "acct-2222",
+          "account_name": "Sample Roth",
+          "registration": "ROTH_IRA",
+          "is_retirement": true
+        },
+        {
+          "symbol": "SAMPLEC",
+          "quantity": "20",
+          "market_value": { "amount": "8000.00", "currency": "USD" },
+          "cost_basis": { "amount": "6000.00", "currency": "USD" },
+          "account_id": "acct-3333",
+          "account_name": "Sample Taxable",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "paycheck/v1",
+  "pay_date": "2026-08-20",
+  "net_pay": { "amount": "6000.00", "currency": "USD" },
+  "gross_pay": { "amount": "10000.00", "currency": "USD" },
+  "taxes": { "amount": "2500.00", "currency": "USD" },
+  "deductions": { "amount": "1500.00", "currency": "USD" },
+  "current": {
+    "federal_income_tax": { "amount": "1500.00", "currency": "USD" },
+    "social_security_tax": { "amount": "620.00", "currency": "USD" },
+    "medicare_tax": { "amount": "137.75", "currency": "USD" },
+    "retirement_401k": { "amount": "1000.00", "currency": "USD" },
+    "fsa_contributions": { "amount": "500.00", "currency": "USD" },
+    "pretax_deductions": { "amount": "1500.00", "currency": "USD" }
+  },
+  "ytd": {
+    "gross_pay": { "amount": "160000.00", "currency": "USD" },
+    "net_pay": { "amount": "96000.00", "currency": "USD" },
+    "taxes_total": { "amount": "37000.00", "currency": "USD" },
+    "deductions_total": { "amount": "27000.00", "currency": "USD" },
+    "federal_income_tax": { "amount": "24000.00", "currency": "USD" },
+    "social_security_tax": { "amount": "9920.00", "currency": "USD" },
+    "medicare_tax": { "amount": "2204.00", "currency": "USD" },
+    "state_income_tax": { "amount": "0.00", "currency": "USD" },
+    "retirement_401k": { "amount": "19000.00", "currency": "USD" },
+    "fsa_contributions": { "amount": "8000.00", "currency": "USD" },
+    "pretax_deductions": { "amount": "27000.00", "currency": "USD" }
+  },
+  "w4": {
+    "filing_status": "Married filing jointly",
+    "additional_federal_withholding": { "amount": "0.00", "currency": "USD" },
+    "multiple_jobs": false
+  },
+  "salary": {
+    "wage_type": "salary",
+    "pay_frequency": "SemiMonthly",
+    "annual": { "amount": "240000.00", "currency": "USD" },
+    "per_check": { "amount": "10000.00", "currency": "USD" }
+  }
+}

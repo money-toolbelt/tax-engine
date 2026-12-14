@@ -1,0 +1,57 @@
+{
+  "schema": "brokerage-account-list/v1",
+  "as_of": "2026-09-18",
+  "items": [
+    {
+      "id": "11111",
+      "account_number": "…11111",
+      "type": "individual",
+      "equity": {
+        "amount": "1200.00",
+        "currency": "USD"
+      },
+      "cash": {
+        "amount": "250.00",
+        "currency": "USD"
+      },
+      "name": "Sample Individual",
+      "registration": "INDIVIDUAL",
+      "is_retirement": false,
+      "type_source": "name",
+      "margin": false,
+      "positions": 2
+    },
+    {
+      "id": "22222",
+      "account_number": "…22222",
+      "type": "ira_roth",
+      "equity": {
+        "amount": "180.00",
+        "currency": "USD"
+      },
+      "cash": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "name": "Sample Roth IRA",
+      "registration": "ROTH_IRA",
+      "is_retirement": true,
+      "type_source": "name",
+      "margin": false,
+      "positions": 1
+    },
+    {
+      "id": "44444",
+      "account_number": "…44444",
+      "type": "unknown",
+      "equity": {
+        "amount": "24.00",
+        "currency": "USD"
+      },
+      "name": "Sample Nickname",
+      "type_source": "unknown",
+      "margin": false,
+      "positions": 1
+    }
+  ]
+}

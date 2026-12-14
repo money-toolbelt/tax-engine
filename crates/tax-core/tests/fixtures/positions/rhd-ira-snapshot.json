@@ -1,0 +1,53 @@
+{
+  "schema": "tax-position/v1",
+  "provider": "rhd",
+  "as_of": "2026-10-20",
+  "kind": "asset",
+  "sources": {
+    "net-worth/v1": {
+      "schema": "net-worth/v1",
+      "total": { "amount": "20000.00", "currency": "USD" },
+      "assets": { "amount": "20000.00", "currency": "USD" },
+      "covers": ["cash", "equities"],
+      "accounts": [
+        {
+          "account_number": "11111111",
+          "type": "individual",
+          "total": { "amount": "5000.00", "currency": "USD" }
+        },
+        {
+          "account_number": "22222222",
+          "type": "ira_traditional",
+          "total": { "amount": "12000.00", "currency": "USD" }
+        },
+        {
+          "account_number": "33333333",
+          "type": "ira_roth",
+          "total": { "amount": "3000.00", "currency": "USD" }
+        }
+      ]
+    },
+    "account-list/v1": {
+      "schema": "account-list/v1",
+      "items": [
+        {
+          "account_number": "11111111",
+          "kind": "individual",
+          "management": "self_directed",
+          "default": true
+        },
+        {
+          "account_number": "22222222",
+          "kind": "ira_traditional",
+          "nickname": "Sample Traditional",
+          "management": "self_directed"
+        },
+        {
+          "account_number": "33333333",
+          "kind": "ira_roth",
+          "management": "self_directed"
+        }
+      ]
+    }
+  }
+}

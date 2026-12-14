@@ -1,0 +1,8 @@
+Description,Date Acquired,Date Sold,Sales Proceeds,Cost or Other Basis,Wash Sale,Adjustment Code,Adjustment Amount,Gain or Loss,Reporting Category,Long/Short
+10 XYZ,03/02/2026,03/09/2026,1250.00,1000.00,,,,250.00,A,Short
+5 LMN,04/01/2026,04/10/2026,550.00,500.00,,,,50.00,A,Short
+5 LMN,04/02/2026,04/10/2026,550.00,550.00,,,,0.00,A,Short
+4 ABC,05/01/2026,05/03/2026,480.00,400.00,,,,80.00,A,Short
+10 DEF,06/01/2026,06/10/2026,900.00,1000.00,W,W,100.00,0.00,A,Short
+10 DEF,06/11/2026,07/15/2026,1000.00,1050.00,,,,-50.00,A,Short
+1 SPY 261218C00500000,08/17/2026,08/17/2026,300.00,120.00,,,,180.00,A,Short

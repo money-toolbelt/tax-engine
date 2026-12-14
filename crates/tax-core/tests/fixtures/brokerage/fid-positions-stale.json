@@ -1,0 +1,29 @@
+{
+  "schema": "position-list/v1",
+  "as_of": "2026-09-18",
+  "items": [
+    {
+      "symbol": "SAMPL",
+      "asset_type": "EQUITY",
+      "quantity": "10",
+      "average_price": "60",
+      "market_value": { "amount": "450.00", "currency": "USD" },
+      "open_pl": { "amount": "-150.00", "currency": "USD" },
+      "description": "SAMPLE CORP",
+      "cost_basis": { "amount": "600.00", "currency": "USD" },
+      "last_price": "45",
+      "account_id": "1111",
+      "account_number": "…1111",
+      "account_name": "Sample Individual",
+      "account_kind": "individual",
+      "registration": "INDIVIDUAL",
+      "is_retirement": false
+    }
+  ],
+  "warnings": [
+    {
+      "code": "stale-positions",
+      "message": "the newest positions are as of 2026-09-18, 12 days ago (more than 3); download a fresh positions export from Fidelity and `fid import` it"
+    }
+  ]
+}

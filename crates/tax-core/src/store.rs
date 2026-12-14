@@ -596,11 +596,44 @@ struct ChecklistFile {
 
 pub struct Store {
     backend: Backend,
+    /// What the readers left out and why, each sentence once
+    /// ([`Store::take_notes`]).
+    notes: std::sync::Mutex<std::collections::BTreeSet<String>>,
 }
 
 impl Store {
     pub fn new(backend: Backend) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            notes: std::sync::Mutex::default(),
+        }
+    }
+
+    /// Record that a reader left something out, and why. Where the
+    /// predecessor printed such a note to stderr once per run, tax-core
+    /// keeps it here for the caller to show.
+    pub(crate) fn note(&self, why: String) {
+        self.notes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(why);
+    }
+
+    /// Every note recorded by the reads through this store since the last
+    /// take, sorted and each once, and empty the record. A computation
+    /// takes them once before its reads (dropping notes of earlier reads,
+    /// which may be stale) and once after, so its notes are its own. The
+    /// record is the store's, so a `Store` serves one computation at a time:
+    /// two run at once over one store would take each other's notes.
+    pub fn take_notes(&self) -> Vec<String> {
+        std::mem::take(
+            &mut *self
+                .notes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+        .into_iter()
+        .collect()
     }
 
     pub fn backend(&self) -> &Backend {
