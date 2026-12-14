@@ -13,7 +13,9 @@
 //! — the read/write boilerplate is the shared `capture_store` mechanism.
 
 use crate::error::CliError;
-use serde_json::{json, Map, Value};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::{json, Map};
 
 use crate::capture_store;
 pub use crate::capture_store::{as_of, stored_for};
@@ -41,6 +43,9 @@ pub fn year_dir(year: u16) -> String {
 }
 
 /// The envelope: every feed's DTO verbatim under its schema key.
+///
+/// The collector's write side, kept here for the tests that build captures.
+#[cfg(test)]
 pub fn assemble(provider: &str, year: u16, as_of: &str, sources: &[(&str, Value)]) -> Value {
     let mut map = Map::new();
     for (schema, dto) in sources {
@@ -63,7 +68,9 @@ pub fn assemble(provider: &str, year: u16, as_of: &str, sources: &[(&str, Value)
 /// may be a ledger a newer collector wrote under another schema version.
 pub fn read_captures(store: &Store, year: u16) -> Result<Vec<Value>, CliError> {
     let (read, torn) = capture_store::read_year_split(store, DIR, year, RENTAL_SCHEMA)?;
-    for t in torn {
+    // Another login's capture is noted where it was read
+    // (`capture_store::settle`), with its own reason.
+    for t in torn.iter().filter(|t| t.other_login.is_none()) {
         store.note(format!(
             "{DIR}/{year}/{}.json could not be read (it does not parse, or it is under another \
              version of {RENTAL_SCHEMA}); the rental fill reads that ledger as absent",

@@ -495,6 +495,9 @@ pub fn write(store: &Store, rel: &str, capture: &Value) -> Result<String, CliErr
 /// DTO is stored **verbatim** under its provider schema — they are already
 /// schema-tagged, so this adds only the self-describing envelope. Pure/IO-free
 /// (the network already happened), so it is unit-tested directly.
+///
+/// The collector's write side, kept here for the tests that build captures.
+#[cfg(test)]
 pub fn assemble(
     provider: &str,
     as_of: &str,

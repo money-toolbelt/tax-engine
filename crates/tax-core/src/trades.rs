@@ -31,7 +31,9 @@
 use std::collections::BTreeMap;
 
 use crate::error::CliError;
-use serde_json::{json, Map, Value};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::{json, Map};
 
 use crate::capture_store::{self, CaptureFile};
 use crate::estimate::account_tax::{AccountTax, WashOwner};
@@ -74,6 +76,9 @@ pub const DIR: &str = "trades";
 /// the 3-element array `[since, until, fetched]`, and a fourth element, the
 /// list of `{code, message}` warnings, when the read of that month carried
 /// any.
+///
+/// The collector's write side, kept here for the tests that build captures.
+#[cfg(test)]
 pub struct WindowSpan {
     pub since: String,
     pub until: String,
@@ -508,6 +513,9 @@ pub fn write(store: &Store, rel: &str, capture: &Value) -> Result<String, CliErr
 /// hand-assembled capture simply has none. The top-level `as_of` remains the
 /// assembly date. A feed the registry takes at a nonzero shape revision
 /// ([`TradeCommand::revision`]) is recorded under `revisions`. Pure/IO-free.
+///
+/// The collector's write side, kept here for the tests that build captures.
+#[cfg(test)]
 pub fn assemble(
     provider: &str,
     year: u16,
