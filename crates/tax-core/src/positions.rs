@@ -154,13 +154,14 @@ pub struct PositionSource {
 /// per-symbol brokerages add `position-list/v1`, and Schwab the account
 /// list (`brokerage-account-list/v1`) that carries its cash.
 ///
-/// NB: a loan registered as [`InterestTreatment::RentalMortgage`] is a
-/// **rental-property** mortgage, so its *tax* treatment differs from a
-/// residence — the mortgage interest and the escrowed property tax are
+/// NB: whether a mortgage is a residence's or a **rental property's** is the
+/// household's fact, not the servicer's, so the registry names no treatment
+/// for a mortgage servicer. [`treatment_for`] reads it from the entities: a
+/// servicer whose entity names a rental property ([`Entity::property`]) holds
+/// a rental-property mortgage, whose interest and escrowed property tax are
 /// **Schedule E** expenses (against the same property's rental income), NOT
-/// Schedule A itemized interest / SALT. That only matters when a *tax figure*
-/// is pulled from the servicer; the debt **position** captured here is a
-/// balance-sheet reading and is tax-treatment-agnostic.
+/// Schedule A itemized interest / SALT. The debt **position** captured here is
+/// a balance-sheet reading and is tax-treatment-agnostic.
 pub const POSITION_SOURCES: &[PositionSource] = &[
     PositionSource {
         source_cli: "nlnt",
@@ -190,9 +191,8 @@ pub const POSITION_SOURCES: &[PositionSource] = &[
     PositionSource {
         source_cli: "pmac",
         kind: PositionKind::Debt,
-        // Read as a rental-property mortgage (see the note above), so its
-        // interest is a Schedule E expense, not Schedule A.
-        interest_treatment: Some(InterestTreatment::RentalMortgage),
+        // A residence's or a rental's: the entities say (see the note above).
+        interest_treatment: None,
         commands: &[PositionCommand {
             args: &["summary", "--json"],
             schema: "loan-summary/v1",
@@ -533,8 +533,18 @@ pub fn read_positions(store: &Store, year: Option<u16>) -> Result<Value, CliErro
 pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError> {
     let best = latest_paths_of(dated);
     let mut providers: Vec<Value> = Vec::new();
+    let mut entities: Option<Vec<Entity>> = None;
     for snap in read_latest_snapshots_inner(store, &best)? {
-        if let Some(row) = provider_view(&snap) {
+        if let Some(mut row) = provider_view(&snap) {
+            if row["kind"] == PositionKind::Debt.as_str() {
+                if entities.is_none() {
+                    entities = Some(store.load_entities()?);
+                }
+                let provider = row["provider"].as_str().unwrap_or_default().to_string();
+                if let Some(t) = treatment_for(entities.as_deref().unwrap_or_default(), &provider) {
+                    row["interest_treatment"] = Value::String(t.as_str().to_string());
+                }
+            }
             providers.push(row);
         }
     }
@@ -1799,12 +1809,27 @@ pub fn per_symbol_capped(snap: &Value) -> bool {
         == Some(true)
 }
 
+/// A debt's interest treatment: a rental-property mortgage when an open entity
+/// linked to `provider` names a rental property ([`Entity::property_key`]),
+/// else the registry's ([`PositionSource::interest_treatment`]), else none.
+pub fn treatment_for(entities: &[Entity], provider: &str) -> Option<InterestTreatment> {
+    let rental = entities.iter().any(|e| {
+        e.linked_cli() == Some(provider)
+            && e.property_key().is_some()
+            && e.lifecycle() != crate::store::EntityStatus::Closed
+    });
+    if rental {
+        return Some(InterestTreatment::RentalMortgage);
+    }
+    source_for(provider).and_then(|s| s.interest_treatment)
+}
+
 /// The captured debts as typed [`DebtPosition`]s for the optimizer. This is the
 /// one place the debt display shape (APR string, balance figures) is read for the
 /// optimizer, so a reshape of `debt_view` is caught here — not silently as an empty
 /// `tax optimize`. The APR is parsed from the provider's percent string once, and
-/// the tax treatment is looked up from the registry (a debt whose source has no
-/// registered treatment falls back to non-deductible).
+/// the tax treatment is [`treatment_for`]'s (a debt with none falls back to
+/// non-deductible).
 pub fn debts(store: &Store, year: Option<u16>) -> Result<Vec<DebtPosition>, CliError> {
     let snapshot = read_positions(store, year)?;
     let Some(providers) = snapshot.get("providers").and_then(Value::as_array) else {
@@ -1820,8 +1845,10 @@ pub fn debts(store: &Store, year: Option<u16>) -> Result<Vec<DebtPosition>, CliE
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let treatment = source_for(&provider)
-            .and_then(|s| s.interest_treatment)
+        let treatment = row
+            .get("interest_treatment")
+            .and_then(Value::as_str)
+            .and_then(InterestTreatment::parse)
             .unwrap_or(InterestTreatment::NonDeductible);
         let apr = row
             .get("interest_rate")
@@ -3239,6 +3266,7 @@ mod tests {
             .unwrap();
         let debts = debts(&store, None).expect("reads");
         assert_eq!(debts.len(), 1);
+        assert_eq!(debts[0].treatment, InterestTreatment::StudentLoan);
         assert!(debts[0].apr.is_some());
         assert!(
             debts[0].apr_partial,
@@ -4083,6 +4111,49 @@ mod tests {
             ]
         );
         assert_eq!(runs["sfi"].latest, "2026-03-11");
+    }
+
+    /// A mortgage is a rental's only when the household says so: its
+    /// servicer's entity names a rental property. Otherwise it reads as
+    /// non-deductible, the registry naming nothing for a servicer.
+    #[test]
+    fn a_mortgage_is_a_rental_s_when_its_entity_names_the_property() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store_at(tmp.path());
+        let snap = assemble(
+            "pmac",
+            "2026-08-18",
+            PositionKind::Debt,
+            &[("loan-summary/v1", mortgage_summary("200000.00"))],
+        );
+        write(&store, "positions/2026-08-18/pmac.json", &snap).unwrap();
+        let read = |store: &Store| {
+            let d = debts(store, None).unwrap();
+            let view = read_positions(store, None).unwrap();
+            (
+                d[0].treatment,
+                view["providers"][0]["interest_treatment"].clone(),
+            )
+        };
+        assert_eq!(
+            read(&store),
+            (InterestTreatment::NonDeductible, Value::Null)
+        );
+
+        let mut servicer = entity("servicer", "mortgage-servicer", "pmac", "active");
+        store.save_entities(vec![servicer.clone()]).unwrap();
+        assert_eq!(read(&store).0, InterestTreatment::NonDeductible);
+
+        servicer.property = Some("12 example".into());
+        store.save_entities(vec![servicer.clone()]).unwrap();
+        assert_eq!(
+            read(&store),
+            (InterestTreatment::RentalMortgage, json!("rental_mortgage"))
+        );
+
+        servicer.status = "closed".into();
+        store.save_entities(vec![servicer]).unwrap();
+        assert_eq!(read(&store).0, InterestTreatment::NonDeductible);
     }
 
     // ------------------------------------------- the account-status policy

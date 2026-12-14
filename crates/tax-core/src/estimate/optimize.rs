@@ -45,6 +45,17 @@ pub enum InterestTreatment {
 }
 
 impl InterestTreatment {
+    /// The treatment [`Self::as_str`] names.
+    pub fn parse(s: &str) -> Option<Self> {
+        [
+            InterestTreatment::StudentLoan,
+            InterestTreatment::RentalMortgage,
+            InterestTreatment::NonDeductible,
+        ]
+        .into_iter()
+        .find(|t| t.as_str() == s)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             InterestTreatment::StudentLoan => "student_loan",

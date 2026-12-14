@@ -1242,7 +1242,7 @@ mod tests {
         let buy = json!({
             "id": "a1", "activity_type": "FILL",
             "transaction_time": "2026-04-01T14:30:00Z", "type": "fill",
-            "price": "100.00", "qty": "10", "side": "buy", "symbol": "APLD"
+            "price": "100.00", "qty": "10", "side": "buy", "symbol": "SAMPA"
         });
         let Lifted::Trade(t) = lift_alp_fill_row(&buy) else {
             panic!("a FILL must lift");
@@ -1261,7 +1261,7 @@ mod tests {
         let sell = json!({
             "id": "a2", "activity_type": "FILL",
             "transaction_time": "2026-04-02T10:00:00Z", "type": "partial_fill",
-            "price": "123.45", "qty": "0.5", "side": "sell", "symbol": "APLD"
+            "price": "123.45", "qty": "0.5", "side": "sell", "symbol": "SAMPA"
         });
         let Lifted::Trade(t) = lift_alp_fill_row(&sell) else {
             panic!("a partial fill is an execution slice");
@@ -1290,12 +1290,12 @@ mod tests {
             "id": "a3", "activity_type": "FILL",
             "transaction_time": "2026-05-01T10:00:00Z", "type": "fill",
             "price": "1.50", "qty": "2", "side": "sell",
-            "symbol": "APLD260619C00055000"
+            "symbol": "SAMPA260619C00055000"
         });
         let Lifted::Trade(t) = lift_alp_fill_row(&opt) else {
             panic!("an option FILL must lift");
         };
-        assert_eq!(t.symbol, "APLD 2026-06-19 call 55.00");
+        assert_eq!(t.symbol, "SAMPA 2026-06-19 call 55.00");
         assert_eq!(t.expires.as_deref(), Some("2026-06-19"));
         assert_eq!(t.quantity, -2_000_000, "quantity stays in contracts");
         assert_eq!(
@@ -1312,7 +1312,7 @@ mod tests {
         let bad = json!({
             "id": "x", "activity_type": "FILL",
             "transaction_time": "2026-04-01T00:00:00Z",
-            "qty": "1", "side": "buy", "symbol": "APLD"
+            "qty": "1", "side": "buy", "symbol": "SAMPA"
         });
         assert!(matches!(lift_alp_fill_row(&bad), Lifted::Malformed));
     }

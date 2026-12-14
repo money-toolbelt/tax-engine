@@ -1488,11 +1488,11 @@ mod tests {
             "schema": "dividend-list/v1",
             "items": [
                 { "id": "d1", "activity_type": "DIV", "date": "2026-06-01",
-                  "net_amount": "3.25", "symbol": "APLD" },
+                  "net_amount": "3.25", "symbol": "SAMPA" },
                 { "id": "i1", "activity_type": "INT", "date": "2026-06-30",
                   "net_amount": "1.75" },
                 { "id": "w1", "activity_type": "DIVNRA", "date": "2026-06-01",
-                  "net_amount": "-0.30", "symbol": "APLD" },
+                  "net_amount": "-0.30", "symbol": "SAMPA" },
                 { "id": "c1", "activity_type": "DIVCGL", "date": "2026-12-15",
                   "net_amount": "9.99" },
                 { "id": "c2", "activity_type": "DIVCGS", "date": "2026-12-15",
@@ -1508,7 +1508,7 @@ mod tests {
         let rows = read_alp_income(&dto, "alp").expect("reads");
         assert_eq!(rows[0].kind, IncomeKind::Dividend);
         assert_eq!(rows[0].amount, Amount::parse("3.25").unwrap());
-        assert_eq!(rows[0].symbol.as_deref(), Some("APLD"));
+        assert_eq!(rows[0].symbol.as_deref(), Some("SAMPA"));
         assert_eq!(rows[1].kind, IncomeKind::Interest);
         // DIVNRA: withholding only — the dividend gross is NOT reduced.
         assert_eq!(rows[2].kind, IncomeKind::Dividend);
