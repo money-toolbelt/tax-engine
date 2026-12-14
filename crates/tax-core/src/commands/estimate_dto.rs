@@ -1,9 +1,10 @@
 //! The core `tax-estimate/v1` DTO: the engine's [`Estimate`] as JSON, with
 //! the rental projection, the plan check's report, the Massachusetts layer
 //! and the figure trails beside it ([`core_payload`]). `tax estimate`
-//! prints it with its side analyses added; a snapshot records it as is
-//! (`commands::estimate_record`). Its own module so the estimate command
-//! and the recorder both build on it without depending on each other.
+//! prints it with its side analyses added; the predecessor's snapshot
+//! recorder, which is not ported, recorded it as is. Its own module so the
+//! estimate command and a recorder can both build on it without depending
+//! on each other.
 
 use serde_json::{json, Value};
 

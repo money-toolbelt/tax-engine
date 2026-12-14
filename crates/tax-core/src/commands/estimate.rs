@@ -1,9 +1,10 @@
 //! `tax estimate --json`, as a function: read the year's scenario and the
 //! captures beside it from the data root, run the engine, and build the
 //! `tax-estimate/v1` DTO the predecessor CLI printed. Ported from the
-//! predecessor's `commands/estimate.rs` default mode; the other modes
-//! (`--history`, `--changes`, `--why`, `--income`, `--split`, `--compare`,
-//! `--sale-compare`) and the snapshot record are not ported yet.
+//! predecessor's `commands/estimate.rs` default mode, with its `--split`
+//! mode as [`split`]; the other modes (`--history`, `--changes`, `--why`,
+//! `--income`, `--compare`, `--sale-compare`) and the snapshot record are
+//! not ported yet.
 //!
 //! Every input is the data root and two arguments: the tax year and the
 //! date the estimate is evaluated as of. The predecessor's "today" (the
@@ -354,11 +355,26 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
             }
         }
     }
+    let not_ported = not_ported_warning(&payload["rental_projection"]);
     if let Some(arr) = payload["warnings"].as_array_mut() {
+        arr.extend(not_ported);
         left_out_warnings(store, arr);
     }
 
     Ok(with_schema(SCHEMA, payload))
+}
+
+/// The `rental_projection_not_ported` warning, when the rental projection
+/// reports `not_ported`: the totals then run on the worksheet as entered,
+/// where the predecessor projected the rest of the year, so the figure
+/// differs from the predecessor's and `warnings` says so.
+fn not_ported_warning(report: &Value) -> Option<Value> {
+    (report["status"] == super::rental_projection::NOT_PORTED).then(|| {
+        json!({
+            "code": "rental_projection_not_ported",
+            "message": report["notes"][0].as_str().unwrap_or("the rental projection is not ported"),
+        })
+    })
 }
 
 /// What the readers left out and why ([`Store::take_notes`]), as
@@ -389,6 +405,12 @@ pub fn split(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError> {
     let (projected, _base) = super::rental_projection::load(store, year, as_of, true)?;
     let analysis = SplitAnalysis::of(&params, &projected.scenario, as_of)?;
     let mut payload = dto_split(&analysis, year, as_of);
+    if let (Some(w), Some(caveats)) = (
+        not_ported_warning(&projected.report),
+        payload["caveats"].as_array_mut(),
+    ) {
+        caveats.push(w);
+    }
     payload["rental_projection"] = projected.report;
     Ok(with_schema(SPLIT_SCHEMA, payload))
 }
@@ -778,6 +800,20 @@ fn dto_split(a: &SplitAnalysis, year: u16, as_of: &str) -> Value {
 mod tests {
     use super::*;
     use crate::drive::{Backend, MemoryRoot};
+
+    /// A `not_ported` rental projection is a warning; any other status is not.
+    #[test]
+    fn a_not_ported_projection_is_a_warning() {
+        let report = json!({ "status": "not_ported", "notes": ["the ledgers are stored"] });
+        assert_eq!(
+            not_ported_warning(&report),
+            Some(json!({
+                "code": "rental_projection_not_ported",
+                "message": "the ledgers are stored",
+            }))
+        );
+        assert_eq!(not_ported_warning(&json!({ "status": "projected" })), None);
+    }
 
     /// A note the readers recorded reaches the estimate's warnings once, and
     /// one another warning already carries is not repeated.

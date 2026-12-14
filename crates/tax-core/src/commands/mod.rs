@@ -20,7 +20,7 @@ use crate::error::CliError;
 pub(crate) fn as_of_arg(raw: Option<&str>) -> Result<String, CliError> {
     use crate::dates;
     let raw = raw.ok_or_else(|| CliError::Usage("an as-of date is required".into()))?;
-    let bad = || CliError::Usage(format!("--as-of `{raw}` is not an ISO date (YYYY-MM-DD)"));
+    let bad = || CliError::Usage(format!("as_of `{raw}` is not an ISO date (YYYY-MM-DD)"));
     let iso = dates::fmt_iso(dates::parse_iso(raw).map_err(|_| bad())?);
     crate::core::time::iso_days(&iso).ok_or_else(bad)?;
     Ok(iso)

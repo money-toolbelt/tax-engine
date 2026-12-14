@@ -1,19 +1,16 @@
 //! The estimate's **rental projection** — the command half of
 //! [`crate::estimate::rental_projection`]: read, call, render.
 //!
-//! The stored Schedule E worksheet is the year-to-date actuals `tax pull`
-//! assembled (complete or refused); it is never rewritten here. At estimate
-//! time this module reads what the projection needs — the year's stored
-//! rental ledgers, by replaying the fill over them (`schedule_e_fill::replay`
-//! — the same routing, cross-checks and refusals as the pull), the loan
-//! summary, the prior year's loan capture and worksheets, the facts that
-//! stop a property, the MA window — hands them to the pure
-//! [`land`], and renders what it returns. Every estimate surface that reads
-//! the year's liability (`tax estimate` in each mode, `tax next`, `tax
-//! withholding`, `tax optimize`, `tax holdings`) runs on the projected copy,
-//! so the federal figures, the § 469 carryforward, the MA layer and
-//! `--sale-compare` all see one worksheet. `--no-rental-projection` runs them
-//! on the actuals.
+//! The stored Schedule E worksheet is the year-to-date actuals the
+//! collector assembled (complete or refused); it is never rewritten here,
+//! and it is taken as entered. The predecessor replayed its Schedule E fill
+//! over the year's stored rental ledgers and projected the rest of the year
+//! with the pure [`crate::estimate::rental_projection`]; that replay is not
+//! ported, so a year with stored ledgers reports `status: "not_ported"`
+//! ([`NOT_PORTED`]). The report keeps the predecessor's shape, including
+//! its `disable` field, which names the predecessor's
+//! `--no-rental-projection` flag ([`OFF_FLAG`]); tax-core has no such
+//! switch.
 
 use crate::error::CliError;
 use serde_json::{json, Value};
@@ -33,7 +30,8 @@ use crate::store::Store;
 /// would have projected from (see [`read`]).
 pub(crate) const NOT_PORTED: &str = "not_ported";
 
-/// The flag that turns the projection off, named in every report.
+/// The predecessor's flag that turned the projection off, named in every
+/// report as the predecessor named it (tax-core has no such switch).
 pub(crate) const OFF_FLAG: &str = "--no-rental-projection";
 
 /// The scenario the estimate runs on — the stored one plus the projection —
@@ -191,7 +189,8 @@ fn read(store: &Store, year: u16) -> Result<Read, CliError> {
     let mut r = status_only(
         NOT_PORTED,
         vec![format!(
-            "the {year} rental ledgers are stored, but projecting the rest of the year from              them is not ported to tax-engine yet — the worksheet is taken as entered"
+            "the {year} rental ledgers are stored, but projecting the rest of the year from \
+             them is not ported to tax-engine yet — the worksheet is taken as entered"
         )],
     );
     r["captured"] = json!({ OWNER_CLI: owner_as_of, LOAN_CLI: loan_as_of });

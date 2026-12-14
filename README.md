@@ -74,7 +74,10 @@ compares its JSON with the expected output, key order included.
 One deliberate difference: where the predecessor printed a note to stderr
 about a capture it left out (a positions snapshot of another login, for
 example), tax-core has no stderr. The estimate adds such a note to its
-`warnings` with the code `capture_left_out`. No household here has one.
+`warnings` with the code `capture_left_out`. And where the rental
+projection reports `not_ported`, the estimate's `warnings` (the split's
+`caveats`) carry `rental_projection_not_ported`, since its totals then
+differ from the predecessor's. No household here has either.
 
 To regenerate the expected outputs after a change in the predecessor:
 
@@ -86,7 +89,11 @@ scripts/regenerate-expected.sh filing-split  # one household
 The script builds the predecessor from its checkout (`TAX_CLI`, default
 `~/Dev/tax-cli`) into `target/predecessor/`, copies each data root under
 `target/parity/`, and runs `tax --json estimate --year <Y> --as-of <D>`
-there with a throwaway `HOME`, so no real configuration or data is read.
+(plus `--split` for the `split` mode) there, with `TAX_TODAY` set to the
+as-of date and a throwaway `HOME`, so no real configuration or data is
+read. It refuses a predecessor checkout with uncommitted changes. Run on
+named households, it refuses a checkout other than the one `PREDECESSOR`
+names; run on all of them, it records the checkout there.
 It strips the copy's path from the output, which leaves every path
 data-root-relative, as tax-core prints it. A new household is a new folder
 with `root/` and `case.json`; run the script to create its expected output,

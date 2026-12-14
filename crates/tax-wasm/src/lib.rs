@@ -56,7 +56,11 @@ fn store_of(files_json: &str) -> Result<Store, String> {
 }
 
 /// [`estimate`] without the JavaScript error type, so it runs natively.
-pub fn estimate_json(files_json: &str, tax_year: u16, as_of: &str) -> Result<String, String> {
+pub(crate) fn estimate_json(
+    files_json: &str,
+    tax_year: u16,
+    as_of: &str,
+) -> Result<String, String> {
     let store = store_of(files_json)?;
     let v = tax_core::commands::estimate::estimate(&store, tax_year, as_of)
         .map_err(|e| e.to_string())?;
@@ -64,7 +68,7 @@ pub fn estimate_json(files_json: &str, tax_year: u16, as_of: &str) -> Result<Str
 }
 
 /// [`filing_status_split`] without the JavaScript error type.
-pub fn split_json(files_json: &str, tax_year: u16, as_of: &str) -> Result<String, String> {
+pub(crate) fn split_json(files_json: &str, tax_year: u16, as_of: &str) -> Result<String, String> {
     let store = store_of(files_json)?;
     let v =
         tax_core::commands::estimate::split(&store, tax_year, as_of).map_err(|e| e.to_string())?;
@@ -91,5 +95,17 @@ mod tests {
         assert!(err.contains("2026-scenario.json"), "{err}");
         assert!(estimate_json(SCENARIO, 2026, "2026-02-30").is_err());
         assert!(estimate_json("[]", 2026, "2026-06-30").is_err());
+    }
+
+    #[test]
+    fn the_split_compares_the_returns_or_names_the_missing_split() {
+        const SPLIT: &str = r#"{"estimates/2026-scenario.json": {"schema": "estimate-scenario/v1", "filing_status": "mfj", "wages": "90000",
+            "filing_split": {"spouse_a": {"wages": "60000"}, "spouse_b": {"wages": "30000"}}}}"#;
+        let out: serde_json::Value =
+            serde_json::from_str(&split_json(SPLIT, 2026, "2026-06-30").unwrap()).unwrap();
+        assert_eq!(out["schema"], "tax-filing-status/v1");
+        assert!(out["mfj"].is_object() && out["mfs"].is_object(), "{out}");
+        let err = split_json(SCENARIO, 2026, "2026-06-30").unwrap_err();
+        assert!(err.contains("filing_split"), "{err}");
     }
 }

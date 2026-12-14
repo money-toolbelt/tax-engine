@@ -13,23 +13,27 @@ use std::path::Path;
 use tax_core::drive::{Backend, MemoryRoot};
 use tax_core::store::Store;
 
-fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
+/// Every file under `dir`, keyed by its path relative to `root`. A
+/// directory or file that cannot be read, or a file that is not UTF-8, is an
+/// error naming its path.
+fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<(), String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for entry in entries {
+        let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
         if path.is_dir() {
-            walk(root, &path, out);
-        } else if let Ok(bytes) = std::fs::read(&path) {
+            walk(root, &path, out)?;
+        } else {
+            let text =
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let rel = path
                 .strip_prefix(root)
-                .unwrap()
+                .map_err(|e| format!("{}: {e}", path.display()))?
                 .to_string_lossy()
                 .replace('\\', "/");
-            out.push((rel, String::from_utf8_lossy(&bytes).into_owned()));
+            out.push((rel, text));
         }
     }
+    Ok(())
 }
 
 fn main() {
@@ -39,9 +43,15 @@ fn main() {
         std::process::exit(2);
     }
     let root = Path::new(&args[1]);
-    let year: u16 = args[2].parse().expect("a tax year");
+    let Ok(year) = args[2].parse::<u16>() else {
+        eprintln!("error: `{}` is not a tax year", args[2]);
+        std::process::exit(2);
+    };
     let mut files = Vec::new();
-    walk(root, root, &mut files);
+    if let Err(e) = walk(root, root, &mut files) {
+        eprintln!("error: reading the data root: {e}");
+        std::process::exit(1);
+    }
     let store = Store::new(Backend::new(MemoryRoot::new(files)));
     match tax_core::commands::estimate::estimate(&store, year, &args[3]) {
         Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap()),

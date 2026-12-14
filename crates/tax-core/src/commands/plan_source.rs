@@ -71,8 +71,8 @@ impl PlanSource {
     }
 
     /// Why the check did not run, when the store did not answer the paystub
-    /// read: an estimate on a plan the check would have replaced
-    /// (`estimate_record`).
+    /// read: an estimate on a plan the check would have replaced (the
+    /// predecessor's snapshot recorder, not ported, took this status).
     #[cfg(test)]
     pub(crate) fn failed_read(&self) -> Option<String> {
         (self.0["status"] == UNREADABLE).then(|| output::scalar(&self.0["note"]))

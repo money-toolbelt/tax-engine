@@ -23,11 +23,31 @@ tax="$repo/target/predecessor/debug/tax"
 
 commit="$(git -C "$tax_cli" rev-parse --short HEAD)"
 describe="$(git -C "$tax_cli" describe --tags --always --dirty)"
-printf 'tax-cli %s (%s)\n' "$commit" "$describe" >"$fixtures/PREDECESSOR"
+stamp="$(printf 'tax-cli %s (%s)' "$commit" "$describe")"
+case "$describe" in
+  *-dirty)
+    echo "the predecessor checkout $tax_cli has uncommitted changes; commit or stash them first" >&2
+    exit 1
+    ;;
+esac
 
 if [ "$#" -gt 0 ]; then
+  # A subset keeps the other households' outputs, so it must come from the
+  # commit PREDECESSOR already names.
+  if [ "$stamp" != "$(cat "$fixtures/PREDECESSOR")" ]; then
+    echo "PREDECESSOR names $(cat "$fixtures/PREDECESSOR"), the checkout is $stamp;" \
+      "regenerate every household to move to it" >&2
+    exit 1
+  fi
+  for name in "$@"; do
+    if [ -z "$name" ] || [ "$name" != "$(basename "$name")" ] || [ ! -d "$fixtures/$name/root" ]; then
+      echo "$name: not a household under $fixtures" >&2
+      exit 2
+    fi
+  done
   households=("$@")
 else
+  printf '%s\n' "$stamp" >"$fixtures/PREDECESSOR"
   households=()
   for dir in "$fixtures"/*/; do
     households+=("$(basename "$dir")")
