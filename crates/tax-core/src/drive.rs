@@ -157,8 +157,8 @@ impl DataRoot for MemoryRoot {
     }
 }
 
-/// The data root the ported readers read through. It wraps any
-/// [`DataRoot`] and keeps the predecessor's read API.
+/// The data root a [`crate::store::Store`] and the ported readers read
+/// through. It wraps any [`DataRoot`] and keeps the predecessor's read API.
 #[derive(Clone)]
 pub struct Backend(Arc<dyn DataRoot + Send + Sync>);
 

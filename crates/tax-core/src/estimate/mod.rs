@@ -15,8 +15,12 @@
 pub mod account_tax;
 pub mod amortization;
 pub mod amount;
+pub mod closing;
 pub mod ownership;
 pub mod params;
+pub mod retirement;
+pub mod scenario;
+pub mod schedule_e;
 pub mod withholding;
 
 use serde::{Deserialize, Serialize};

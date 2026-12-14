@@ -747,7 +747,8 @@ pub fn remaining_loan(
 
 /// The loan as originally written, rebuilt from the capture's original
 /// amount, term and maturity at today's rate. `None` when the capture lacks
-/// any of them.
+/// any of them, or when the original amount or term is outside the bounds
+/// the schedule supports ([`MAX_PRINCIPAL`], [`MAX_TERM_MONTHS`]).
 fn original_terms(
     c: &CapturedLoan,
     rate: Rate,
