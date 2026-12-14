@@ -437,11 +437,17 @@ impl Rate {
                 .parse()
                 .map_err(|_| format!("`{raw}` is not a rate"))?
         };
-        let mut millionths = whole * 1_000_000;
-        if !frac.is_empty() {
-            let scale = 10i64.pow(6 - frac.len() as u32);
-            millionths += frac.parse::<i64>().unwrap() * scale;
-        }
+        // Checked: a rate is hand-entered text, and an oversized whole part
+        // must be refused, not wrapped.
+        let frac_part = if frac.is_empty() {
+            0
+        } else {
+            frac.parse::<i64>().unwrap() * 10i64.pow(6 - frac.len() as u32)
+        };
+        let millionths = whole
+            .checked_mul(1_000_000)
+            .and_then(|w| w.checked_add(frac_part))
+            .ok_or_else(|| format!("`{raw}` is not a rate"))?;
         Ok(Rate(if negative { -millionths } else { millionths }))
     }
 
@@ -897,6 +903,16 @@ mod tests {
         assert_eq!(
             Amount::parse("0.01").unwrap().round_up_dollar().cents(),
             100
+        );
+    }
+
+    #[test]
+    fn an_oversized_rate_is_refused_not_wrapped() {
+        assert!(Rate::parse("99999999999999").is_err());
+        assert!(Rate::parse("9223372036854.775808").is_err());
+        assert_eq!(
+            Rate::parse("9223372036853").unwrap().0,
+            9_223_372_036_853_000_000
         );
     }
 }

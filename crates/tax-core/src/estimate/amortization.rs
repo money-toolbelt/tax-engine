@@ -759,6 +759,11 @@ fn original_terms(
     if term == 0 || term > MAX_TERM_MONTHS {
         return None;
     }
+    // `level_payment` holds its fixed-point bound only up to MAX_PRINCIPAL;
+    // a captured original amount outside it rebuilds nothing.
+    if !original.is_positive() || original > MAX_PRINCIPAL {
+        return None;
+    }
     let first_payment = maturity.add_months(1 - term as i32);
     let level = level_payment(original, rate, term);
     let schedule = amortize(&Loan {
@@ -1084,6 +1089,17 @@ mod tests {
         assert!(o.payment_matches);
         assert_eq!(o.ahead_by, Amount::ZERO);
         assert!(check.causes.is_empty());
+    }
+
+    #[test]
+    fn an_original_amount_past_the_principal_bound_rebuilds_nothing() {
+        let mut c = on_schedule_capture();
+        c.original_amount = Some(Amount::from_cents(i64::MAX / 2));
+        let check = check_mortgage(&c, DEFAULT_TOLERANCE);
+        assert_eq!(check.original_terms, None);
+        assert_eq!(check.status, Status::Match, "{check:?}");
+        c.original_amount = Some(amt("-1"));
+        assert_eq!(check_mortgage(&c, DEFAULT_TOLERANCE).original_terms, None);
     }
 
     #[test]
