@@ -184,7 +184,7 @@ fn replaced_login<'a>(
 }
 
 /// Turn each sound capture of another login into [`CaptureFile::OtherLogin`],
-/// and record why in the store's notes ([`Store::notes`]). The registry is
+/// and record why in the store's notes ([`Store::take_notes`]). The registry is
 /// read only when a capture records a profile at all.
 fn settle(store: &Store, files: Vec<(String, CaptureFile)>) -> Result<Vec<CaptureFile>, CliError> {
     let recorded =
@@ -215,7 +215,7 @@ fn settle(store: &Store, files: Vec<(String, CaptureFile)>) -> Result<Vec<Captur
 /// [`settle`] for snapshots read by their own path (positions): another login's
 /// is left out, and of two logins' dated snapshots of one CLI only the newest
 /// one's stay, so one person's never stands in for the other's. Each one left
-/// out is recorded, with why, in the store's notes ([`Store::notes`]), since
+/// out is recorded, with why, in the store's notes ([`Store::take_notes`]), since
 /// a left-out snapshot reads as no snapshot.
 pub fn one_login(
     store: &Store,
@@ -732,7 +732,7 @@ mod tests {
     #[test]
     fn each_left_out_snapshot_is_noted() {
         let (_tmp, store) = household(&["home", "work"]);
-        assert!(store.notes().is_empty());
+        assert!(store.take_notes().is_empty());
         let caps = vec![
             (
                 "positions/2026-06-01/vgd.json".to_string(),
@@ -748,7 +748,7 @@ mod tests {
             ),
         ];
         one_login(&store, caps.clone()).unwrap();
-        let notes = store.notes();
+        let notes = store.take_notes();
         assert_eq!(notes.len(), 2, "{notes:?}");
         assert!(
             notes
@@ -763,9 +763,28 @@ mod tests {
                     && n.contains("newer snapshot of `vgd` is of `work`")),
             "{notes:?}"
         );
-        // Read again, each note is still there once.
+        // Taken, they are gone; read twice, each is there once.
+        assert!(store.take_notes().is_empty());
+        one_login(&store, caps.clone()).unwrap();
         one_login(&store, caps).unwrap();
-        assert_eq!(store.notes(), notes);
+        assert_eq!(store.take_notes(), notes);
+    }
+
+    /// A year directory's capture of another login (trades, income, rental,
+    /// paystubs) is an [`CaptureFile::OtherLogin`], and why is noted too.
+    #[test]
+    fn a_year_directory_capture_of_another_login_is_noted() {
+        let (_tmp, store) = household(&["home"]);
+        let mut gone = capture(Some("gone"), "2026-12-01");
+        gone["schema"] = json!("tax-trades/v1");
+        write(&store, "trades/2026/vgd.json", &gone, "capture").unwrap();
+        let read = read_dir(&store, "trades/2026", "tax-trades/v1").unwrap();
+        let [CaptureFile::OtherLogin { provider, why, .. }] = read.as_slice() else {
+            panic!("one capture of another login");
+        };
+        assert_eq!(provider, "vgd");
+        assert_eq!(store.take_notes(), std::slice::from_ref(why));
+        assert!(why.starts_with("trades/2026/vgd.json"), "{why}");
     }
 
     #[test]

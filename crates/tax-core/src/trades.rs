@@ -1,9 +1,9 @@
-//! The **trades** store — the third output of `tax pull`, feeding realized
-//! capital gains.
+//! The **trades** store reader — the collector's third capture (`tax pull`
+//! in the predecessor), feeding realized capital gains.
 //!
 //! Where the pull registry lifts one or two published *figures* into the
-//! scenario and `positions.rs` snapshots a provider's balance-sheet *position*,
-//! this module captures a brokerage's full **transaction feed** for a tax year
+//! scenario and `positions.rs` reads a provider's balance-sheet *position*,
+//! this module reads a brokerage's full **transaction feed** for a tax year
 //! — the raw material realized P/L is computed from (`estimate::realized`).
 //! Registry-shaped like its siblings: what a provider contributes is declared
 //! once in [`TRADE_SOURCES`], entity-gated by `source_cli` exactly like
@@ -16,17 +16,12 @@
 //! thousands of rows (megabytes); dated
 //! dailies would multiply that for no information gain.
 //!
-//! **How the fresh months are fetched is a per-source capability**
-//! ([`FetchStrategy`]): schwab-cli shards internally and its API's
-//! per-request latency doesn't shrink with the window, so `schw` reads the
-//! whole fresh span in ONE spawn under the capture budget; month windows
-//! with adaptive splitting remain for future cheap-window providers. How
-//! many reads run at once is a per-source capability too
-//! (`window_concurrency`); every current source is sequential. Months
-//! completed before the previous month are REUSED from the stored capture
-//! ([`reusable_rows`]), so a steady-state pull is one short read. A failed
-//! read refuses the whole capture loudly, naming the window/span: a partial
-//! year stored as complete would silently understate realized gains.
+//! **Fetching is the collector's.** It fetches each provider's span, reuses
+//! the months it stored before, and refuses a capture with a failed read
+//! (a partial year stored as complete would silently understate realized
+//! gains). tax-core reads the stored capture and lifts its rows; the
+//! registry keeps the commands and the shape revisions only so the reader
+//! and the collector agree on what a capture holds.
 //!
 //! This module parses the provider schema into the engine's typed
 //! [`realized::Trade`] rows (mechanical lifting, counted when a row can't be
@@ -112,18 +107,6 @@ pub struct TradeSource {
     /// separate endpoints) contributes one [`TradeCommand`] per feed, each
     /// stored verbatim under its own schema in the envelope's `sources`.
     pub commands: &'static [TradeCommand],
-    /// How this provider's fresh span is fetched — a per-source capability,
-    /// because it depends on how the provider CLI and its API behave (see
-    /// [`FetchStrategy`]).
-    pub fetch: FetchStrategy,
-    /// How many of this provider's fetches may run at once (month windows
-    /// under [`FetchStrategy::WindowedAdaptive`], feeds under
-    /// [`FetchStrategy::SingleRead`]), capped at [`MAX_WINDOW_CONCURRENCY`].
-    /// A per-provider capability, because whether parallel spawns are safe
-    /// depends on the provider's auth and rate limits, not on this code: each
-    /// spawn is a separate process with its own request pacing and its own
-    /// token refresh. `1` is sequential.
-    pub window_concurrency: usize,
     /// The provider's account reading, when it reads every account of a
     /// login and tags each row: the tag puts the row in its account's
     /// book, and the account-tax stamp leaves a tax-advantaged or
@@ -139,12 +122,6 @@ pub struct TradeSource {
     /// so one account never books as two. `None` skips the check.
     pub account_list: Option<&'static [&'static str]>,
 }
-
-/// The ceiling on a provider's concurrent fetches, for the registry value and
-/// the `TAX_TRADES_CONCURRENCY` override alike. Small on purpose: provider
-/// CLIs pace requests per process, so every extra spawn multiplies the
-/// request rate the provider sees.
-pub const MAX_WINDOW_CONCURRENCY: usize = 3;
 
 /// One data command a trade source runs per fetched span.
 pub struct TradeCommand {
@@ -181,43 +158,15 @@ pub struct TradeCommand {
     /// The shape revision of this feed's rows: bumped when the command's
     /// arguments change what each row carries (rhd's options feed gained
     /// per-leg `executions` at 1). The envelope records every nonzero
-    /// revision under `revisions`, and [`reusable_rows`] never reuses a
-    /// stored month taken at another revision, so a store from before the
-    /// change is pulled fresh once instead of keeping the old rows.
+    /// revision under `revisions`, and the collector never reuses a stored
+    /// month taken at another revision, so a store from before the change is
+    /// pulled fresh once instead of keeping the old rows.
     pub revision: u32,
     /// The reader's sentence on how it apportions a multi-leg order its
     /// fills cannot price, and the remedy — for the engine's estimate
     /// warning, declared beside the reader whose rule it names (like
     /// `caveat`).
     pub leg_estimate_note: Option<&'static str>,
-}
-
-/// How a source's fresh months are fetched. The right answer depends on where
-/// the cost lives, which is a property of the PROVIDER, so it is a registry
-/// capability — not a global policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FetchStrategy {
-    /// ONE spawn over the whole fresh span, bounded by the capture budget.
-    /// For a provider CLI that already shards internally — schwab-cli passes
-    /// server-side `startDate`/`endDate`, walks its own month windows,
-    /// bisects the 3,000-row response cap, and paces requests, all in one
-    /// process — and whose API's per-request latency is high and largely
-    /// window-width-independent (measured: one full-month request
-    /// exceeded the 300s bulk bound, and later a SINGLE-day window did too,
-    /// while the whole year completes in ~10–15 min as one process). Outer
-    /// month-sharding there MULTIPLIES slow requests — every spawn re-pays
-    /// auth/setup, every timeout abandons a request the server was still
-    /// serving — instead of dividing work.
-    SingleRead,
-    /// Month windows (up to the source's `window_concurrency` at once) with
-    /// adaptive timeout splitting down to
-    /// single days — for a future provider whose server-side windows cost
-    /// proportionally less as they narrow. No current source uses it; the
-    /// splitting mechanics are unit-tested, and
-    /// `TAX_TRADES_FETCH=windowed-adaptive` forces it for a source (an
-    /// ops/test escape hatch, e.g. to crawl past a provider that hangs on
-    /// wide spans).
-    WindowedAdaptive,
 }
 
 /// The family brokerage profile's trade feed (`crate::brokerage`): `<cli>
@@ -314,14 +263,6 @@ const EVERY_ROW_COMMANDS: &[TradeCommand] = &[TradeCommand {
 
 /// The trade source of a broker on the family brokerage profile: every
 /// field but the account reading and which rows it keeps is the profile's.
-///
-/// One read over the fresh span, sequential: schwab-cli shards internally
-/// and Schwab's per-request latency does not shrink with the window (see
-/// the [`FetchStrategy`] doc for the live evidence), and its app-wide limit
-/// (~120 requests/minute, schwab-cli docs/api.md §8) is one a single paced
-/// process can already reach, so parallel spawns would multiply the request
-/// rate and a 429 refuses the whole capture (P41). etrade-cli pages its own
-/// windows the same way, and fidelity-cli reads a local store.
 pub const fn brokerage_source(b: &crate::brokerage::Brokerage) -> TradeSource {
     TradeSource {
         source_cli: b.cli,
@@ -330,8 +271,6 @@ pub const fn brokerage_source(b: &crate::brokerage::Brokerage) -> TradeSource {
             crate::brokerage::TransactionFeed::TradesAndDeliveries => DELIVERY_COMMANDS,
             crate::brokerage::TransactionFeed::Every => EVERY_ROW_COMMANDS,
         },
-        fetch: FetchStrategy::SingleRead,
-        window_concurrency: 1,
         account: b.account,
         account_list: if b.account.is_some() {
             Some(&["accounts", "list", "--json"])
@@ -364,12 +303,8 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
     brokerage_source(&crate::brokerage::FPP),
     // Robinhood — TWO feeds (the provider splits equities from options; for
     // an options-heavy account the options feed is most of the realized
-    // P/L). Both live-verified 2026-08-24 (robinhood-cli docs/api.md
-    // §3.4/§3.4.1): equities answer quickly; a full-year options pull pages
-    // at the client's 250ms request floor and takes MINUTES — a single read
-    // under the capture budget, like schw (narrow windows would multiply the
-    // pagination cost, not divide it). Captures once a Robinhood entity with
-    // `source_cli: rhd` exists.
+    // P/L), robinhood-cli docs/api.md §3.4/§3.4.1. Captured once a
+    // Robinhood entity with `source_cli: rhd` exists.
     TradeSource {
         source_cli: "rhd",
         commands: &[
@@ -483,15 +418,6 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 caveat: None,
             },
         ],
-        fetch: FetchStrategy::SingleRead,
-        // Sequential, feeds included (P41): Robinhood refresh tokens ROTATE
-        // on every use and rhd refreshes-then-writes-back with no
-        // cross-process lock (robinhood-cli docs/api.md §2.5). Two spawns
-        // that both find the access token expired both refresh; the loser
-        // presents a consumed token and the session dies, so the owner must
-        // log in again — and retried logins risk a lockout (§4.2). The 250ms
-        // pace is also per process, and a 429 there can mean a 12-hour block.
-        window_concurrency: 1,
         account: Some(crate::stamps::RHD),
         // rhd books by the full account number, which does not change.
         account_list: None,
@@ -536,12 +462,6 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                  expired-unclosed alp option cannot be resolved without them",
             ),
         }],
-        fetch: FetchStrategy::SingleRead,
-        // Sequential (P41): no token to race (a static key pair), but the
-        // limit is 200 requests/minute per key and each alp process paces
-        // alone at 250ms — 240/minute — so a second concurrent spawn can
-        // cross it, and a 429 refuses the capture (alpaca-cli docs/api.md §4).
-        window_concurrency: 1,
         account: None,
         account_list: None,
     },
@@ -622,7 +542,8 @@ pub fn assemble(
     }
     // The shape revision each feed was taken at (nonzero ones), from the
     // registry row whose command produced it — the other fact
-    // `reusable_rows` checks, written by the one builder of the envelope.
+    // the collector's month reuse checks, written by the one builder of the
+    // envelope.
     let revisions: Map<String, Value> = source_for(provider)
         .map(|source| source.commands)
         .unwrap_or_default()
@@ -640,7 +561,7 @@ pub fn assemble(
 /// it was assembled. It is the date the capture itself carries, so a figure
 /// derived from captures never names a date no capture has.
 ///
-/// A reused month does not age the capture. [`reusable_rows`] reuses a month
+/// A reused month does not age the capture. The collector reuses a month
 /// only when it was fetched after its last day and lies at least two months
 /// back; the current and previous months are read fresh at `as_of`. Every
 /// window of an assembled capture is therefore complete through `as_of`, and
@@ -690,16 +611,9 @@ pub fn warned_months(snapshot: &Value) -> Vec<(String, Vec<crate::feed_warning::
 
 /// The year's capture windows: one `(since, until)` per calendar month,
 /// inclusive ISO bounds, skipping months that start after `as_of` (a month
-/// that hasn't begun has no trades to fetch — and probing December in August
-/// would be four pointless spawns). Pure, so the boundary dates — including
-/// February in a leap year — are testable without a subprocess.
-///
-/// Why months at all: a measurement showed a whole
-/// high-frequency YEAR (tens of thousands of rows, tens of MB) blowing past
-/// even the 300s bulk bound — one window per month keeps every subprocess
-/// bounded (a heavy month is minutes at worst, a light one seconds), and it
-/// aligns with the provider CLI's own internal month-window + bisection
-/// pagination, so each spawn does about one month of work.
+/// that hasn't begun has no trades). The collector fetches by these
+/// windows, and a capture's `windows` are recorded by them; the boundary
+/// dates, February in a leap year included, are tested here.
 pub fn month_windows(year: u16, as_of: &str) -> Vec<(String, String)> {
     (1u8..=12)
         .filter_map(|m| {
@@ -1649,8 +1563,6 @@ mod tests {
             // The response-scoped fields the union fold removes are declared
             // on the registry row (per-schema knowledge lives with the schema).
             assert_eq!(s.commands[0].per_response_fields, ["next_cursor", "total"]);
-            assert_eq!(s.fetch, FetchStrategy::SingleRead);
-            assert_eq!(s.window_concurrency, 1);
             // The window is pinned on BOTH ends, so a capture cannot bleed
             // outside its tax year.
             assert_eq!(
@@ -1689,7 +1601,6 @@ mod tests {
         // endpoints — each stored under its own schema, single-read (the
         // options feed pages for minutes on a heavy account).
         let rhd = source_for("rhd").expect("rhd is in the registry");
-        assert_eq!(rhd.fetch, FetchStrategy::SingleRead);
         assert_eq!(rhd.commands.len(), 4);
         assert_eq!(rhd.commands[0].schema, "transaction-list/v1");
         assert_eq!(

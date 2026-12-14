@@ -597,7 +597,7 @@ struct ChecklistFile {
 pub struct Store {
     backend: Backend,
     /// What the readers left out and why, each sentence once
-    /// ([`Store::notes`]).
+    /// ([`Store::take_notes`]).
     notes: std::sync::Mutex<std::collections::BTreeSet<String>>,
 }
 
@@ -619,15 +619,19 @@ impl Store {
             .insert(why);
     }
 
-    /// Every note recorded by the reads through this store so far, sorted
-    /// and each once.
-    pub fn notes(&self) -> Vec<String> {
-        self.notes
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-            .cloned()
-            .collect()
+    /// Every note recorded by the reads through this store since the last
+    /// take, sorted and each once, and empty the record. A computation
+    /// takes them once before its reads (dropping notes of earlier reads,
+    /// which may be stale) and once after, so its notes are its own.
+    pub fn take_notes(&self) -> Vec<String> {
+        std::mem::take(
+            &mut *self
+                .notes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+        .into_iter()
+        .collect()
     }
 
     pub fn backend(&self) -> &Backend {
