@@ -541,8 +541,16 @@ pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError
                     entities = Some(store.load_entities()?);
                 }
                 let provider = row["provider"].as_str().unwrap_or_default().to_string();
-                if let Some(t) = treatment_for(entities.as_deref().unwrap_or_default(), &provider) {
-                    row["interest_treatment"] = Value::String(t.as_str().to_string());
+                let entities = entities.as_deref().unwrap_or_default();
+                match treatment_for(entities, &provider) {
+                    Some(t) => {
+                        row["interest_treatment"] = Value::String(t.as_str().to_string());
+                    }
+                    None => {
+                        if let Some(note) = unkeyed_mortgage(entities, &provider) {
+                            store.note(note);
+                        }
+                    }
                 }
             }
             providers.push(row);
@@ -1824,6 +1832,24 @@ pub fn treatment_for(entities: &[Entity], provider: &str) -> Option<InterestTrea
     source_for(provider).and_then(|s| s.interest_treatment)
 }
 
+/// Why a mortgage servicer's loan reads as non-deductible: an open
+/// `mortgage-servicer` entity is linked to `provider` and none names a rental
+/// property. A rental's mortgage needs the key ([`Entity::property`]); the
+/// predecessor's registry assumed it for one servicer, and a household that
+/// relied on that sees this note until the entity has it.
+fn unkeyed_mortgage(entities: &[Entity], provider: &str) -> Option<String> {
+    let servicer = entities.iter().find(|e| {
+        e.linked_cli() == Some(provider)
+            && e.kind == "mortgage-servicer"
+            && e.lifecycle() != crate::store::EntityStatus::Closed
+    })?;
+    Some(format!(
+        "the mortgage of `{}` ({provider}) reads as non-deductible, a residence's: \
+         if it is a rental property's, set the entity's `property` to that property's key",
+        servicer.id
+    ))
+}
+
 /// The captured debts as typed [`DebtPosition`]s for the optimizer. This is the
 /// one place the debt display shape (APR string, balance figures) is read for the
 /// optimizer, so a reshape of `debt_view` is caught here — not silently as an empty
@@ -2024,8 +2050,11 @@ fn provider_view(snap: &Value) -> Option<Value> {
     };
     if let (Some(obj), Value::Object(figs)) = (row.as_object_mut(), figures) {
         obj.extend(figs);
-        // A debt names its interest's tax treatment (from the registry), so the
-        // Accounts view can show it alongside the balance.
+        // A debt whose registry entry names a treatment shows it here, so the
+        // Accounts view can show it alongside the balance; `read_positions_in`
+        // then puts `treatment_for`'s answer in its place, which reads the
+        // household's entities (a servicer naming a rental property makes a
+        // rental mortgage).
         if let Some(t) = source_for(provider).and_then(|s| s.interest_treatment) {
             obj.insert(
                 "interest_treatment".into(),
@@ -4140,9 +4169,14 @@ mod tests {
             (InterestTreatment::NonDeductible, Value::Null)
         );
 
+        assert!(store.take_notes().is_empty(), "no servicer entity, no note");
+
         let mut servicer = entity("servicer", "mortgage-servicer", "pmac", "active");
         store.save_entities(vec![servicer.clone()]).unwrap();
         assert_eq!(read(&store).0, InterestTreatment::NonDeductible);
+        let notes = store.take_notes();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("`servicer` (pmac) reads as non-deductible"));
 
         servicer.property = Some("12 example".into());
         store.save_entities(vec![servicer.clone()]).unwrap();
@@ -4150,6 +4184,7 @@ mod tests {
             read(&store),
             (InterestTreatment::RentalMortgage, json!("rental_mortgage"))
         );
+        assert!(store.take_notes().is_empty(), "keyed, no note");
 
         servicer.status = "closed".into();
         store.save_entities(vec![servicer]).unwrap();

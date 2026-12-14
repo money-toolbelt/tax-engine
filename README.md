@@ -24,7 +24,17 @@ tax-core reads the data root's files by their schema names, unchanged from
 the predecessor: `estimate-scenario/v1` (the year's scenario),
 `tax-facts/v1`, `tax-entities/v1`, `tax-checklist-records/v1`, and the
 capture schemas the readers name. The scenario, facts, registry and
-checklist readers refuse a file that declares another schema version. The
+checklist readers refuse a file that declares another schema version.
+
+One reading differs from the predecessor's. The predecessor's positions
+registry read one mortgage servicer's loan as a rental property's. Here a
+loan is a rental property's mortgage only when an open entity linked to
+its provider names the property (`property`, the key that also groups the
+rental's Schedule E worksheet). An open `mortgage-servicer` entity without
+one reads as a residence's, and the reader leaves a note saying which key
+to set.
+
+The
 written specification of these formats is still the predecessor's
 (`docs/data-contract.md` and `docs/estimation.md` there) and moves here in
 a later change. How the portal finds the data
