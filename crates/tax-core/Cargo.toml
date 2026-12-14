@@ -1,0 +1,12 @@
+[package]
+name = "tax-core"
+version = "0.1.0"
+description = "Personal tax estimate engine: pure computation over a data contract, no I/O."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

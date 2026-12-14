@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/tax-core", "crates/tax-wasm"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.89"
+license = "AGPL-3.0-only"
+repository = "https://github.com/money-toolbelt/tax-engine"
+
+[profile.release]
+lto = "thin"

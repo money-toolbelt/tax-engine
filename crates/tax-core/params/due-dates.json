@@ -1,0 +1,154 @@
+{
+  "schema": "tax-due-dates/v1",
+  "description": "When each issuer must furnish a recipient statement for tax year Y. Dates are month/day in year Y+1, plus `offset_days`; a date that falls on a Saturday, Sunday or legal holiday moves to the next business day. Rules match a form id (normalized: case, dashes and spaces ignored) and, when `kinds` is non-empty, the issuing entity's registry kind. The FIRST matching rule wins, so the broker rules come before the general ones.",
+  "rolls_forward": {
+    "rule": "Saturday, Sunday or legal holiday: the next business day.",
+    "source": "IRC §7503; General Instructions for Certain Information Returns (Part H, Statements to Recipients)",
+    "url": "https://www.irs.gov/instructions/i1099gi"
+  },
+  "rules": [
+    {
+      "id": "broker-statement",
+      "forms": ["1099", "1099-B", "1099-DIV", "1099-INT", "1099-OID", "1099-MISC", "1099-DA"],
+      "kinds": ["brokerage", "crypto-exchange"],
+      "month": 2,
+      "day": 15,
+      "source": "IRC §6045(b); General Instructions for Certain Information Returns, Part H: the February 15 date covers 1099-B and the 1099-DIV/-INT/-OID/-MISC a broker furnishes in a consolidated statement",
+      "url": "https://www.irs.gov/instructions/i1099gi",
+      "note": "brokers often send corrected statements into March"
+    },
+    {
+      "id": "broker-proceeds",
+      "forms": ["1099-B", "1099-DA", "1099-S"],
+      "kinds": [],
+      "month": 2,
+      "day": 15,
+      "source": "IRC §6045(b) and §6045(e); General Instructions for Certain Information Returns, Part H",
+      "url": "https://www.irs.gov/instructions/i1099gi",
+      "note": ""
+    },
+    {
+      "id": "w-2",
+      "forms": ["W-2"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "source": "IRC §6051(a); General Instructions for Forms W-2 and W-3 (furnishing Copies B, C and 2)",
+      "url": "https://www.irs.gov/instructions/iw2w3",
+      "note": ""
+    },
+    {
+      "id": "interest-dividends",
+      "forms": ["1099-INT", "1099-DIV", "1099-OID", "1099"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "source": "IRC §6042(c) (dividends) and §6049(c) (interest, OID); General Instructions for Certain Information Returns, Part H",
+      "url": "https://www.irs.gov/instructions/i1099gi",
+      "note": "February 15 when a broker includes it in a consolidated statement"
+    },
+    {
+      "id": "payments",
+      "forms": ["1099-MISC", "1099-NEC", "1099-K", "1099-G", "W-2G", "1099-C", "1099-Q", "1099-LTC"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "source": "IRC §6041(d), §6050W(f), §6050E, §6050P(d); General Instructions for Certain Information Returns, Part H",
+      "url": "https://www.irs.gov/instructions/i1099gi",
+      "note": "dated January 31 here: the table cannot see which boxes a 1099-MISC uses. One with amounts in box 8 or 10 is due February 15; a broker's already is (broker-statement rule)"
+    },
+    {
+      "id": "retirement-distributions",
+      "forms": ["1099-R", "1099-SA"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "source": "Instructions for Forms 1099-R and 5498; Instructions for Forms 1099-SA and 5498-SA; General Instructions for Certain Information Returns, Part H",
+      "url": "https://www.irs.gov/instructions/i1099r",
+      "note": ""
+    },
+    {
+      "id": "mortgage-education-interest",
+      "forms": ["1098", "1098-E", "1098-T"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "source": "IRC §6050H(d) (1098) and §6050S(d) (1098-E, 1098-T); General Instructions for Certain Information Returns, Part H",
+      "url": "https://www.irs.gov/instructions/i1099gi",
+      "note": ""
+    },
+    {
+      "id": "social-security",
+      "forms": ["SSA-1099", "RRB-1099"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "source": "IRC §6050F(b)",
+      "url": "https://www.ssa.gov/manage-benefits/get-tax-form-10991042s",
+      "note": ""
+    },
+    {
+      "id": "marketplace-coverage",
+      "forms": ["1095-A"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "source": "IRC §36B(f)(3); Instructions for Form 1095-A",
+      "url": "https://www.irs.gov/instructions/i1095a",
+      "note": ""
+    },
+    {
+      "id": "employer-coverage",
+      "forms": ["1095-B", "1095-C"],
+      "kinds": [],
+      "month": 1,
+      "day": 31,
+      "offset_days": 30,
+      "source": "Instructions for Forms 1094-C and 1095-C and for Forms 1094-B and 1095-B: furnished 30 days after January 31 (Treas. Reg. §1.6055-1(g)(4), §301.6056-1(g))",
+      "url": "https://www.irs.gov/instructions/i109495c",
+      "note": "issuers may instead post a notice and furnish on request (Paperwork Burden Reduction Act, 2024)"
+    },
+    {
+      "id": "k-1-partnership-s-corp",
+      "forms": ["K-1", "Schedule K-1", "K-1 (1065)", "K-1 (1120-S)"],
+      "kinds": [],
+      "month": 3,
+      "day": 15,
+      "extended": { "month": 9, "day": 15 },
+      "source": "IRC §6031(b) (partnerships) and §6037(b) (S corporations): furnished by the return's due date, §6072(b) for a calendar-year entity",
+      "url": "https://www.irs.gov/instructions/i1065",
+      "note": "September 15 if the entity extends its return (Form 7004)"
+    },
+    {
+      "id": "k-1-estate-trust",
+      "forms": ["K-1 (1041)"],
+      "kinds": [],
+      "month": 4,
+      "day": 15,
+      "extended": { "month": 9, "day": 30 },
+      "source": "IRC §6034A(a): furnished by the Form 1041 due date, §6072(a) for a calendar-year estate or trust",
+      "url": "https://www.irs.gov/instructions/i1041",
+      "note": "September 30 if the fiduciary extends Form 1041 (Form 7004)"
+    },
+    {
+      "id": "ira-hsa-contributions",
+      "forms": ["5498", "5498-SA"],
+      "kinds": [],
+      "month": 5,
+      "day": 31,
+      "source": "Instructions for Forms 1099-R and 5498; Instructions for Forms 1099-SA and 5498-SA (contributions statement by May 31)",
+      "url": "https://www.irs.gov/instructions/i1099r",
+      "note": "arrives after the return is due; it confirms contributions rather than feeding the return"
+    },
+    {
+      "id": "coverdell-contributions",
+      "forms": ["5498-ESA"],
+      "kinds": [],
+      "month": 4,
+      "day": 30,
+      "source": "Instructions for Forms 1099-Q and 5498-ESA",
+      "url": "https://www.irs.gov/instructions/i1099q",
+      "note": ""
+    }
+  ]
+}

@@ -1,0 +1,391 @@
+{
+  "schema": "tax-params/v1",
+  "tax_year": 2027,
+  "note": "Public IRS parameters for tax year 2027 (filed spring 2028). Committable — no personal data. Every value carries a `source` and a `confidence` flag: `confirmed` = transcribed from primary IRS/statutory guidance; `pending` = best available figure whose primary citation is still outstanding, with `confirm_with` naming the publication that will replace it. Written 2026-09-23 as a projection, before the IRS published the TY2027 inflation adjustments; the indexed blocks were transcribed on 2026-11-17 from Rev. Proc. 2026-35 (released 2026-11-05) and IRS Notice 2026-66 (the retirement-plan limits, released 2026-11-12). Still pending: the underpayment-penalty quarters, the Massachusetts surtax threshold, the Pub. 15-T (2027) withholding worksheet and the social security wage base, none of which those two publications cover. Keep in sync with docs/forms/tax-year-2027-changes.md.",
+  "filing_statuses": ["mfj", "mfs", "single", "hoh"],
+
+  "ordinary_brackets": {
+    "source": "Rev. Proc. 2026-35 § 3.01, Tables 1-4 (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf)",
+    "confidence": "confirmed",
+    "note": "TCJA rate structure made permanent by OBBBA (P.L. 119-21). `up_to` is the top of the bracket in taxable income; null means no upper bound. Transcribed from the Rev. Proc. on 2026-11-17. The head-of-household 35% top is $661,350, $25 below the single 35% top (the two were equal in TY2026); the 2026-09-23 projection had $661,375 for both.",
+    "value": {
+      "mfj": [
+        { "rate": "0.10", "up_to": "25600" },
+        { "rate": "0.12", "up_to": "104050" },
+        { "rate": "0.22", "up_to": "218250" },
+        { "rate": "0.24", "up_to": "416650" },
+        { "rate": "0.32", "up_to": "529100" },
+        { "rate": "0.35", "up_to": "793650" },
+        { "rate": "0.37", "up_to": null }
+      ],
+      "mfs": [
+        { "rate": "0.10", "up_to": "12800" },
+        { "rate": "0.12", "up_to": "52025" },
+        { "rate": "0.22", "up_to": "109125" },
+        { "rate": "0.24", "up_to": "208325" },
+        { "rate": "0.32", "up_to": "264550" },
+        { "rate": "0.35", "up_to": "396825" },
+        { "rate": "0.37", "up_to": null }
+      ],
+      "single": [
+        { "rate": "0.10", "up_to": "12800" },
+        { "rate": "0.12", "up_to": "52025" },
+        { "rate": "0.22", "up_to": "109125" },
+        { "rate": "0.24", "up_to": "208325" },
+        { "rate": "0.32", "up_to": "264550" },
+        { "rate": "0.35", "up_to": "661375" },
+        { "rate": "0.37", "up_to": null }
+      ],
+      "hoh": [
+        { "rate": "0.10", "up_to": "18250" },
+        { "rate": "0.12", "up_to": "69650" },
+        { "rate": "0.22", "up_to": "109100" },
+        { "rate": "0.24", "up_to": "208300" },
+        { "rate": "0.32", "up_to": "264550" },
+        { "rate": "0.35", "up_to": "661350" },
+        { "rate": "0.37", "up_to": null }
+      ]
+    }
+  },
+
+  "standard_deduction": {
+    "source": "Rev. Proc. 2026-35 § 3.15(1), § 63(c)(2) (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf)",
+    "confidence": "confirmed",
+    "note": "Transcribed from the Rev. Proc. on 2026-11-17. The head-of-household amount, $24,925, is not a multiple of $50, so the projection's round-down-to-$50 rule ($24,950) could not have produced it.",
+    "value": { "mfj": "33200", "mfs": "16600", "single": "16600", "hoh": "24925" }
+  },
+
+  "additional_standard_deduction": {
+    "source": "Rev. Proc. 2026-35 § 3.15(3), § 63(f) (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf)",
+    "confidence": "confirmed",
+    "note": "Per condition (age 65+ / blind). NOT applied by `tax estimate` v0 — the scenario carries no age or blindness fields. Recorded here so the value is ready when it is modeled.",
+    "value": { "married": "1700", "unmarried": "2100" }
+  },
+
+  "capital_gain_breakpoints": {
+    "source": "Rev. Proc. 2026-35 § 3.03, § 1(h), § 1(j)(5) (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf)",
+    "confidence": "confirmed",
+    "note": "Tops of the 0% and 15% rate bands for adjusted net capital gain and qualified dividends, measured in TAXABLE INCOME with the preferential income stacked on top of ordinary income. Above the 15% top the rate is 20%. The 0/15/20 rate structure itself is § 1(h) and is not year-specific. unrecaptured_1250_rate is the statutory 25% ceiling of § 1(h)(1)(E), not indexed. Transcribed from the Rev. Proc. on 2026-11-17.",
+    "value": {
+      "middle_rate": "0.15",
+      "top_rate": "0.20",
+      "unrecaptured_1250_rate": "0.25",
+      "bands": {
+        "mfj": { "zero_rate_top": "102100", "fifteen_rate_top": "633600" },
+        "mfs": { "zero_rate_top": "51050", "fifteen_rate_top": "316800" },
+        "single": { "zero_rate_top": "51050", "fifteen_rate_top": "563200" },
+        "hoh": { "zero_rate_top": "68350", "fifteen_rate_top": "598400" }
+      }
+    }
+  },
+
+  "child_tax_credit": {
+    "source": "Rev. Proc. 2026-35 § 3.05(1) (maximum credit $2,300) and § 3.05(2) (refundable portion $1,800 per child, § 24(d)(1)(A) / § 24(h)(5)) (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf); § 24(b)(2) phaseout thresholds, made permanent and left unindexed by OBBBA § 70104 (§ 24(h)(3)); the Schedule 8812 earned-income formula is statutory and unindexed: 15% of earned income over $2,500 (§ 24(d)(1)(B)(i) with § 24(h)(6)), or for 3+ qualifying children the excess of social security taxes over the earned income credit if greater (§ 24(d)(1)(B)(ii), § 24(d)(2)) (https://www.law.cornell.edu/uscode/text/26/24)",
+    "confidence": "confirmed",
+    "note": "Reduction is $50 for each $1,000 (or fraction thereof) of modified AGI over the threshold (§ 24(b)(1)), applied before the nonrefundable/refundable split. `refundable_portion` caps the refundable Additional Child Tax Credit per qualifying child (Schedule 8812 line 16b). Confirmed against Rev. Proc. 2026-35 on 2026-11-17.",
+    "value": {
+      "amount_per_child": "2300",
+      "refundable_portion": "1800",
+      "phaseout_threshold": { "mfj": "400000", "mfs": "200000", "single": "200000", "hoh": "200000" },
+      "phaseout_reduction_per_step": "50",
+      "phaseout_step": "1000",
+      "earned_income_threshold": "2500",
+      "earned_income_rate": "0.15",
+      "social_security_alternative_min_children": 3
+    }
+  },
+
+  "dependent_care_credit": {
+    "source": "IRC § 21 as amended by OBBBA (P.L. 119-21) § 70405, for taxable years beginning after 2025 (https://www.law.cornell.edu/uscode/text/26/21): § 21(a)(2)(A)-(B) applicable percentage, § 21(c) dollar limits (reduced by § 129-excluded benefits), § 21(d) earned-income limit, § 21(e)(2) joint-return requirement. Not inflation-adjusted: Rev. Proc. 2026-35 § 3 (the TY2027 inflation adjustments) carries no § 21 item, so the TY2026 figures carry to TY2027 unchanged.",
+    "confidence": "confirmed",
+    "note": "Form 2441. The applicable percentage is 50% reduced by 1 point for each $2,000 (or fraction) of AGI over $15,000, not below 35% (§ 21(a)(2)(A)); then further reduced, not below 20%, by 1 point for each $2,000 ($4,000 joint) (or fraction) of AGI over $75,000 ($150,000 joint) (§ 21(a)(2)(B)). So 35% from AGI over $43,000; 20% from AGI over $103,000 ($206,000 joint). Married filing separately generally gets no credit (§ 21(e)(2)); the engine does not model the lived-apart exception (§ 21(e)(4)). Statute text read on 2026-10-02.",
+    "value": {
+      "expense_limit_one": "3000",
+      "expense_limit_two_or_more": "6000",
+      "top_rate": "0.50",
+      "middle_rate": "0.35",
+      "floor_rate": "0.20",
+      "rate_step": "0.01",
+      "first_phasedown_start": "15000",
+      "first_phasedown_step": "2000",
+      "second_phasedown_start": { "mfj": "150000", "mfs": "75000", "single": "75000", "hoh": "75000" },
+      "second_phasedown_step": { "mfj": "4000", "mfs": "2000", "single": "2000", "hoh": "2000" }
+    }
+  },
+
+  "dependent_care_exclusion": {
+    "source": "IRC § 129(a)(2)(A) as amended by OBBBA (P.L. 119-21) § 70404, for taxable years beginning after 2025 (https://www.law.cornell.edu/uscode/text/26/129); § 129(b) earned-income limit. Not inflation-adjusted.",
+    "confidence": "confirmed",
+    "note": "Form 2441 Part III line 21: the most employer-provided dependent care benefits (W-2 box 10, a dependent care FSA included) excludable from income — $7,500, $3,750 on a separate return by a married individual (was $5,000 / $2,500 before 2026). Statute text read on 2026-10-02.",
+    "value": { "mfj": "7500", "mfs": "3750", "single": "7500", "hoh": "7500" }
+  },
+
+  "education_credits": {
+    "source": "IRC § 25A (https://www.law.cornell.edu/uscode/text/26/25A): § 25A(b)(1) American Opportunity amount, § 25A(c)(1) Lifetime Learning amount, § 25A(d) modified-AGI phaseout (one phaseout for both credits since P.L. 116-260 div. EE § 104, which also repealed the § 25A(h) inflation adjustment), § 25A(g)(2) reduction for tax-free assistance, § 25A(g)(6) joint-return requirement, § 25A(i) 40% refundable. Statutory and unindexed (Rev. Proc. 2026-35 § 3 carries no § 25A item), so the TY2026 figures carry to TY2027 unchanged.",
+    "confidence": "confirmed",
+    "note": "Form 8863. American Opportunity: per student, 100% of the first $2,000 of qualified expenses plus 25% of the next $2,000; 40% of the credit after the phaseout is refundable (1040 line 29) unless the taxpayer is a child subject to § 1(g). Lifetime Learning: 20% of up to $10,000 of qualified expenses per return, nonrefundable. Both phase out ratably over modified AGI of $80,000-$90,000 ($160,000-$180,000 joint). Married filing separately gets neither (§ 25A(g)(6)); its band is zero. Not indexed. Statute text read on 2026-10-02.",
+    "value": {
+      "aotc_full_rate_expenses": "2000",
+      "aotc_partial_rate_expenses": "2000",
+      "aotc_partial_rate": "0.25",
+      "aotc_refundable_rate": "0.40",
+      "llc_rate": "0.20",
+      "llc_expense_limit": "10000",
+      "phaseout": {
+        "mfj": { "start": "160000", "end": "180000" },
+        "mfs": { "start": "0", "end": "0" },
+        "single": { "start": "80000", "end": "90000" },
+        "hoh": { "start": "80000", "end": "90000" }
+      }
+    }
+  },
+
+  "medical_agi_floor": {
+    "source": "§ 213(a); IRS Topic no. 502 (https://www.irs.gov/taxtopics/tc502)",
+    "confidence": "confirmed",
+    "note": "Statutory 7.5% floor, permanent since the Consolidated Appropriations Act, 2021. Not indexed.",
+    "value": "0.075"
+  },
+
+  "charitable_agi_floor": {
+    "source": "§ 170(p), added by OBBBA § 70425 (taxable years beginning after 2025)",
+    "confidence": "confirmed",
+    "note": "Statutory 0.5%-of-AGI floor on itemized contributions. Not indexed.",
+    "value": "0.005"
+  },
+
+  "salt": {
+    "source": "§ 164(b)(7) as added by OBBBA § 70120 (https://www.law.cornell.edu/uscode/text/26/164): for 2027 the applicable limitation amount and the threshold amount are each 101% of the 2026 statutory figure ($40,400 → $40,804; $505,000 → $510,050); the 30% phasedown and the $10,000 floor are statutory. MFS is half (§ 164(b)(6)).",
+    "confidence": "confirmed",
+    "note": "Not inflation-indexed: the statute fixes a 1% annual step for 2027-2029 and reverts to $10,000 in 2030, so the 2027 figures are known today. The statute carries no rounding rule; check the TY2027 Schedule A instructions when they publish.",
+    "value": {
+      "cap": { "mfj": "40804", "mfs": "20402", "single": "40804", "hoh": "40804" },
+      "phasedown_threshold": { "mfj": "510050", "mfs": "255025", "single": "510050", "hoh": "510050" },
+      "phasedown_rate": "0.30",
+      "floor": { "mfj": "10000", "mfs": "5000", "single": "10000", "hoh": "10000" }
+    }
+  },
+
+  "capital_loss_deduction_cap": {
+    "source": "§ 1211(b); IRS Topic no. 409 (https://www.irs.gov/taxtopics/tc409)",
+    "confidence": "confirmed",
+    "note": "Statutory $3,000 ($1,500 MFS). Not indexed.",
+    "value": { "mfj": "3000", "mfs": "1500", "single": "3000", "hoh": "3000" }
+  },
+
+  "passive_loss": {
+    "source": "§ 469(i); IRS Pub. 925 (https://www.irs.gov/pub/irs-pdf/p925.pdf)",
+    "confidence": "confirmed",
+    "note": "Statutory $25,000 special allowance phased out at 50% of MAGI over $100,000. Not indexed (unchanged since 1986). MFS figures are the lived-apart-all-year halves; see the TY2026 note.",
+    "value": {
+      "special_allowance": { "mfj": "25000", "mfs": "12500", "single": "25000", "hoh": "25000" },
+      "phaseout_start": { "mfj": "100000", "mfs": "50000", "single": "100000", "hoh": "100000" },
+      "phaseout_rate": "0.5"
+    }
+  },
+
+  "additional_medicare_tax": {
+    "source": "§ 3101(b)(2), § 1401(b)(2); IRS Additional Medicare Tax Q&A (https://www.irs.gov/businesses/small-businesses-self-employed/questions-and-answers-for-the-additional-medicare-tax)",
+    "confidence": "confirmed",
+    "note": "Statutory 0.9% over $250,000 / $125,000 / $200,000; employer withholding starts at $200,000 of wages. Not indexed.",
+    "value": {
+      "rate": "0.009",
+      "threshold": { "mfj": "250000", "mfs": "125000", "single": "200000", "hoh": "200000" },
+      "employer_withholding_threshold": "200000"
+    }
+  },
+
+  "niit": {
+    "source": "§ 1411(b); IRS Net Investment Income Tax (https://www.irs.gov/individuals/net-investment-income-tax)",
+    "confidence": "confirmed",
+    "note": "Statutory 3.8% over $250,000 / $125,000 / $200,000. Not indexed.",
+    "value": {
+      "rate": "0.038",
+      "threshold": { "mfj": "250000", "mfs": "125000", "single": "200000", "hoh": "200000" }
+    }
+  },
+
+  "foreign_tax_credit": {
+    "source": "§ 904(j)(2)(B); Instructions for Form 1116, Election To Claim the Foreign Tax Credit Without Filing Form 1116 (https://www.irs.gov/instructions/i1116)",
+    "confidence": "confirmed",
+    "note": "The § 904(j) election's ceiling on creditable foreign taxes: $300, $600 on a joint return. Statutory and NOT indexed.",
+    "value": {
+      "de_minimis": { "mfj": "600", "mfs": "300", "single": "300", "hoh": "300" }
+    }
+  },
+
+  "safe_harbor": {
+    "source": "§ 6654(d)(1)(B), § 6654(e)(1), § 6654(d)(1)(C)(i); IRS Pub. 505 ch. 2 (https://www.irs.gov/publications/p505)",
+    "confidence": "confirmed",
+    "note": "Statutory: 90% of current-year tax or 100% of prior-year tax (110% over $150,000 prior-year AGI, $75,000 MFS); $1,000 de minimis; 25% installments. Not indexed.",
+    "value": {
+      "current_year_pct": "0.90",
+      "prior_year_pct": "1.00",
+      "prior_year_high_income_pct": "1.10",
+      "high_income_agi_threshold": { "mfj": "150000", "mfs": "75000", "single": "150000", "hoh": "150000" },
+      "de_minimis": "1000",
+      "installment_pct": "0.25"
+    }
+  },
+
+  "estimated_tax_due_dates": {
+    "source": "§ 6654(c)(2) (the 15th of April, June, September and the following January); § 7503 (a due date on a weekend or legal holiday moves to the next business day)",
+    "confidence": "confirmed",
+    "note": "Form 1040-ES due dates for tax year 2027. 2028-01-15 is a Saturday and Monday 2028-01-17 is Martin Luther King Jr. Day, so the fourth installment is due Tuesday 2028-01-18. The other three fall on weekdays.",
+    "value": ["2027-04-15", "2027-06-15", "2027-09-15", "2028-01-18"]
+  },
+
+  "annualized_installment": {
+    "source": "§ 6654(d)(2)(A) (the lesser-of rule and the recapture of a reduction into later installments), § 6654(d)(2)(B)(i) (annualize the months ending before each due date: 3, 5, 8 and 12), § 6654(d)(2)(C)(ii) (applicable percentages); Form 2210 Schedule AI lines 2, 5 and 18 (https://www.irs.gov/forms-pubs/about-form-2210)",
+    "confidence": "confirmed",
+    "note": "Statutory and not indexed. The periods end 3/31, 5/31, 8/31 and 12/31; each factor is 12 ÷ the months in the period, so income received evenly annualizes back to the year's figure in every column.",
+    "value": {
+      "period_months": [3, 5, 8, 12],
+      "factors": ["4", "2.4", "1.5", "1"],
+      "applicable_pct": ["0.225", "0.45", "0.675", "0.90"]
+    }
+  },
+
+  "underpayment_penalty": {
+    "source": "§ 6654(a) and § 6621(a)(2) (the underpayment rate: federal short-term rate + 3 points, set quarterly); Form 2210 instructions, Part III and the penalty worksheet (simple interest by days ÷ days in the year, through the earlier of the payment date or April 15 of the following year)",
+    "confidence": "pending",
+    "confirm_with": "the IRS news releases announcing each 2027 and first-quarter 2028 underpayment rate (https://www.irs.gov/payments/quarterly-interest-rates)",
+    "note": "No TY2027 penalty quarter has been announced. Every rate is the last announced one (Q4 2026, 7%) carried forward; the 2027 quarters are this block's own projection, the 2028 quarters are `projected_rates`.",
+    "value": {
+      "penalty_through": "2028-04-15",
+      "rates": [
+        { "from": "2027-04-01", "rate": "0.07" },
+        { "from": "2027-07-01", "rate": "0.07" },
+        { "from": "2027-10-01", "rate": "0.07" }
+      ],
+      "projected_rates": {
+        "source": "Projection: the last announced quarterly underpayment rate (Q4 2026, 7%) carried forward",
+        "confidence": "pending",
+        "confirm_with": "the IRS news releases announcing the first- and second-quarter 2028 underpayment rates (https://www.irs.gov/payments/quarterly-interest-rates)",
+        "value": [
+          { "from": "2028-01-01", "rate": "0.07" },
+          { "from": "2028-04-01", "rate": "0.07" }
+        ]
+      }
+    }
+  },
+
+  "amt": {
+    "source": "Rev. Proc. 2026-35 § 3.11, § 55(b)(1), § 55(d)(1), § 55(d)(2) (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf)",
+    "confidence": "confirmed",
+    "note": "Form 6251 v0 IS computed (simplified): AMTI = taxable income + the standard deduction or the SALT deduction added back; the exemption phases out at 50% per dollar of AMTI over the threshold; 26%/28% around the excess-taxable-income breakpoint with the preferential (capital-gain) slice keeping its own rates; AMT = max(0, tentative − regular). Preference items are NOT modeled — the amt warning says so. All figures transcribed from Rev. Proc. 2026-35 § 3.11 directly on 2026-11-17 (each complete-phaseout amount — $1,321,300 joint, $701,950 unmarried, $660,650 MFS — is the threshold plus twice the exemption, which confirms the 50% rate).",
+    "value": {
+      "exemption": { "mfj": "144700", "mfs": "72350", "single": "93000", "hoh": "93000" },
+      "phaseout_threshold": { "mfj": "1031900", "mfs": "515950", "single": "515950", "hoh": "515950" },
+      "phaseout_rate": "0.50",
+      "low_rate": "0.26",
+      "high_rate": "0.28",
+      "rate_breakpoint": { "mfj": "252500", "mfs": "126250", "single": "252500", "hoh": "252500" }
+    }
+  },
+
+  "student_loan_interest": {
+    "source": "§ 221(b); Rev. Proc. 2026-35 § 3.31 (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf)",
+    "confidence": "confirmed",
+    "note": "The $2,500 cap is statutory (§ 221(b)(1)). The 2027 phaseout bands ($90,000–$105,000; $180,000–$210,000 joint) were transcribed from the Rev. Proc. on 2026-11-17. MFS (barred by § 221(e)(2)) is forced to zero in the engine regardless of these values.",
+    "value": {
+      "max_deduction": "2500",
+      "phaseout_start": { "mfj": "180000", "mfs": "0", "single": "90000", "hoh": "90000" },
+      "phaseout_end": { "mfj": "210000", "mfs": "0", "single": "105000", "hoh": "105000" }
+    }
+  },
+
+  "elective_deferral_401k": {
+    "source": "§ 402(g); IRS Notice 2026-66 (issued 2026-11-12; https://www.irs.gov/pub/irs-drop/n-26-66.pdf)",
+    "confidence": "confirmed",
+    "note": "The $25,500 2027 401(k) elective-deferral limit (§ 402(g)(1)), transcribed from the Notice on 2026-11-17. The 2026-09-23 projection, made before September 2026 CPI-U was published, was $25,000. Under-50 only — the $8,500 age-50 catch-up is not modeled. Bounds the contribution-headroom nudge and the `tax pull` payroll projection (cap-aware box-1 wages, the withholding-plan step-up) — never the return computation itself.",
+    "value": "25500"
+  },
+
+  "hsa_limits": {
+    "source": "§ 223(b)(2); Rev. Proc. 2026-24 § 3.01(1) (issued 2026-05-29; https://www.irs.gov/pub/irs-drop/rp-26-24.pdf); the age-55 catch-up is § 223(b)(3)(B), statutory and not indexed",
+    "confidence": "confirmed",
+    "note": "2027 HSA contribution limits: $4,500 self-only / $9,000 family HDHP coverage, transcribed from the Rev. Proc. on 2026-09-23. `catch_up_55` is added per account holder aged 55 or older by year end.",
+    "value": { "self_only": "4500", "family": "9000", "catch_up_55": "1000" }
+  },
+
+  "ira": {
+    "source": "IRS Notice 2026-66 (https://www.irs.gov/pub/irs-drop/n-26-66.pdf): § 219(b)(5)(A) $7,500; § 219(b)(5)(B)(ii) catch-up $1,100; § 219(g)(3)(B) applicable amounts $133,000 joint / $83,000 other / $0 MFS; § 219(g)(7) $250,000; § 408A(c)(3)(B)(ii) Roth $250,000 joint / $158,000 other / $0 MFS. Phaseout widths are statutory: § 219(g)(2)(A)(ii) $10,000 ($20,000 joint), § 219(g)(7) $10,000, § 408A(c)(3)(A)(ii) $15,000 ($10,000 joint and MFS). § 219(g)(2)(B) $200 minimum and § 219(g)(2)(C) $10 rounding (https://www.law.cornell.edu/uscode/text/26/219).",
+    "confidence": "confirmed",
+    "note": "Transcribed from the Notice text on 2026-11-17. The limit and the catch-up stay at their TY2026 amounts; every phaseout start rises. The § 219(g)(2) reduction is limit × (MAGI − start) ÷ width, rounded DOWN to $10, so the deductible limit rounds up; a limit reduced below $200 but not to zero is $200. MAGI for both phaseouts is AGI before the IRA deduction and before the student-loan interest deduction (§ 219(g)(3)(A)). MFS spouses who lived apart all year are treated as unmarried (§ 219(g)(4); § 408A(c)(3)(C)) and use the single rows.",
+    "value": {
+      "contribution_limit": "7500",
+      "catch_up_50": "1100",
+      "active_participant_phaseout": {
+        "mfj": { "start": "133000", "end": "153000" },
+        "mfs": { "start": "0", "end": "10000" },
+        "single": { "start": "83000", "end": "93000" },
+        "hoh": { "start": "83000", "end": "93000" }
+      },
+      "spouse_covered_phaseout": { "start": "250000", "end": "260000" },
+      "roth_phaseout": {
+        "mfj": { "start": "250000", "end": "260000" },
+        "mfs": { "start": "0", "end": "10000" },
+        "single": { "start": "158000", "end": "173000" },
+        "hoh": { "start": "158000", "end": "173000" }
+      },
+      "minimum_reduced_limit": "200",
+      "reduction_rounding": "10"
+    }
+  },
+
+  "ma": {
+    "source": "M.G.L. c. 62 § 4 (5% Part B / Part A; 8.5% short-term gains per St. 2023 c. 50); M.G.L. c. 62 § 2(c)(2), (4) (net capital losses against Part A interest and dividends, $2,000 in aggregate, the rest carried forward); Mass. Const. Amend. Art. XLIV (4% surtax); Form 1-NR/PY instructions",
+    "confidence": "confirmed",
+    "note": "Massachusetts part-year layer (Form 1-NR/PY). The rates, the exemption amounts and the $2,000 capital loss offset are statutory and not indexed; only the surtax threshold is, and it carries its own citation.",
+    "value": {
+      "flat_rate": "0.05",
+      "short_term_rate": "0.085",
+      "surtax_rate": "0.04",
+      "surtax_threshold": {
+        "source": "Prior-year proxy: the threshold is inflation-adjusted annually (Art. XLIV; 830 CMR 62.4.2); the figure is TY2026's, itself the 2025 $1,083,150 standing in",
+        "confidence": "pending",
+        "confirm_with": "The Massachusetts DOR announcement of the TY2027 surtax threshold",
+        "value": "1083150"
+      },
+      "personal_exemption": { "mfj": "8800", "mfs": "4400", "single": "4400", "hoh": "6800" },
+      "dependent_exemption": "1000",
+      "capital_loss_offset_limit": "2000"
+    }
+  },
+
+  "payroll_withholding": {
+    "source": "Projection: Worksheet 1A lines 1g ($12,900 MFJ / $8,600 otherwise) and 1k ($4,300) carried from Pub. 15-T (2026); they have not changed since the 2020 redesign. The annual schedules are not stored: `estimate::pub15t::Schedules` constructs them from this file's `ordinary_brackets` and `standard_deduction` (both confirmed from Rev. Proc. 2026-35) with the Pub. 15-T construction (STANDARD starts at the standard deduction less line 1g and adds each bracket top; CHECKBOX starts at half the standard deduction and adds half of each top, rounded to the dollar), the same construction that reproduces every published 2026 row.",
+    "confidence": "pending",
+    "confirm_with": "IRS Pub. 15-T (2027), Worksheet 1A and the 2027 Percentage Method Tables for Automated Payroll Systems (expected December 2026)",
+    "note": "When Pub. 15-T (2027) publishes, transcribe its `standard` and `checkbox` tables into this block (shape as in TY2026) and confirm it; until then the constructed rows rest on the confirmed brackets and standard deduction and on the carried-forward lines 1g and 1k, which keep this block pending.",
+    "value": {
+      "step2_adjustment": { "mfj": "12900", "single": "8600", "hoh": "8600" },
+      "legacy_allowance": "4300"
+    }
+  },
+
+  "fica": {
+    "source": "§ 3101(a) and § 3101(b)(1) (employee social security 6.2% and Medicare 1.45%); § 3121(a)(1) (the contribution and benefit base)",
+    "confidence": "confirmed",
+    "note": "The rates are statutory and not indexed. The wage base is indexed to the national average wage index (Social Security Act § 230) and carries its own citation.",
+    "value": {
+      "social_security_rate": "0.062",
+      "medicare_rate": "0.0145",
+      "social_security_wage_base": {
+        "source": "Projection: the 2026 Social Security Trustees Report intermediate estimate of the 2027 contribution and benefit base, $190,200 (reported by Bloomberg Tax and the American Payroll Association, June 2026)",
+        "confidence": "pending",
+        "confirm_with": "The SSA 2027 cost-of-living fact sheet, or IRS Pub. 15 (2027) section 9, which restates it (expected December 2026)",
+        "value": "190200"
+      }
+    }
+  },
+  "gift_tax": {
+    "source": "§ 2503(b); Rev. Proc. 2026-35 § 3.46(1) (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf): \"For calendar year 2027, the first $20,000 of gifts to any person (other than gifts of future interests in property) are not included in the total amount of taxable gifts under § 2503.\"",
+    "confidence": "confirmed",
+    "note": "The annual exclusion per donor per donee, which `tax gifts` and the `tax next` gift rungs compare each donor-donee-year total to. A § 529 contribution is a present-interest gift (§ 529(c)(2)(A)), so it counts against it. Transcribed from the Rev. Proc. on 2026-11-23. The 2027 exclusion for gifts to a non-citizen spouse ($201,000, § 3.46(2)) and the basic exclusion amount ($15,480,000, § 3.44) are not consumed.",
+    "value": {
+      "annual_exclusion": "20000"
+    }
+  }
+}
