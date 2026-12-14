@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn on_track_when_withholding_meets_the_target() {
-        let plan = solve(amt("47448.50"), amt("48000"), Some(6));
+        let plan = solve(amt("12345.50"), amt("13000"), Some(6));
         assert!(plan.on_track);
         assert_eq!(plan.gap, Amount::ZERO);
         assert_eq!(plan.per_period_additional, None);
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn exactly_meeting_the_target_is_on_track() {
-        let plan = solve(amt("47448.50"), amt("47448.50"), Some(6));
+        let plan = solve(amt("12345.50"), amt("12345.50"), Some(6));
         assert!(plan.on_track);
         assert_eq!(plan.gap, Amount::ZERO);
     }
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn short_spreads_the_gap_over_remaining_paychecks() {
         // Short by $6,000 over 6 paychecks → $1,000 each.
-        let plan = solve(amt("47448.50"), amt("41448.50"), Some(6));
+        let plan = solve(amt("12345.50"), amt("6345.50"), Some(6));
         assert!(!plan.on_track);
         assert_eq!(plan.gap, amt("6000"));
         assert_eq!(plan.per_period_additional, Some(amt("1000")));
@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn short_without_a_period_count_reports_the_gap_but_no_per_period() {
-        let plan = solve(amt("47448.50"), amt("40000"), None);
+        let plan = solve(amt("12345.50"), amt("4897"), None);
         assert!(!plan.on_track);
         assert_eq!(plan.gap, amt("7448.50"));
         assert_eq!(plan.per_period_additional, None);
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn zero_periods_left_yields_no_per_period_only_a_lump_gap() {
-        let plan = solve(amt("47448.50"), amt("40000"), Some(0));
+        let plan = solve(amt("12345.50"), amt("4897"), Some(0));
         assert!(!plan.on_track);
         assert_eq!(plan.gap, amt("7448.50"));
         assert_eq!(plan.per_period_additional, None);
