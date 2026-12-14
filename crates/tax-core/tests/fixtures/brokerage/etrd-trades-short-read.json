@@ -1,0 +1,4 @@
+{"schema":"brokerage-transaction-list/v1","items":[
+{"id":"etrd-t3","date":"2026-09-01","type":"TRADE","symbol":"DUMMY","quantity":"5","price":"80","net_amount":{"amount":"-400.00","currency":"USD"},"position_effect":"OPENING","activity_type":"Bought","settlement_date":"2026-09-02","order_id":"5553","description":"DUMMY CORP","items":[{"symbol":"DUMMY","asset_type":"EQUITY","amount":"5","price":"80","cost":"-400.00","position_effect":"OPENING"}],"account_id":"dummyKey1111","account_number":"…1111","account_type":"MARGIN","registration":"INDIVIDUAL","is_retirement":false,"post_date":"2026-09-01","asset_type":"EQUITY"}
+],
+"warnings":[{"code":"short-read","message":"E*TRADE reported 4 transactions for account …1111 and served 1"}]}

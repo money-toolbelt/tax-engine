@@ -1,0 +1,56 @@
+{
+  "schema": "option-position-list/v1",
+  "items": [
+    {
+      "symbol": "SAMPL",
+      "option_type": "call",
+      "strike_price": { "amount": "8.00", "currency": "USD" },
+      "expiration_date": "2026-11-20",
+      "position_type": "long",
+      "quantity": "10",
+      "multiplier": "100",
+      "average_open_price": { "amount": "1.50", "currency": "USD" },
+      "cost_basis": { "amount": "1500.00", "currency": "USD" },
+      "mark_price": { "amount": "1.00", "currency": "USD" },
+      "market_value": { "amount": "1000.00", "currency": "USD" },
+      "unrealized_pl": { "amount": "-500.00", "currency": "USD" },
+      "mark_as_of": "2026-10-01T18:00:00.000000000Z",
+      "occ_symbol": "SAMPL 261120C00008000",
+      "opened_at": "2026-09-01",
+      "account_number": "00000000",
+      "option_id": "00000000-0000-4000-8000-0000000000b1"
+    },
+    {
+      "symbol": "TESTF",
+      "option_type": "put",
+      "strike_price": { "amount": "25.00", "currency": "USD" },
+      "expiration_date": "2026-12-18",
+      "position_type": "short",
+      "quantity": "2",
+      "multiplier": "100",
+      "average_open_price": { "amount": "1.50", "currency": "USD" },
+      "cost_basis": { "amount": "-300.00", "currency": "USD" },
+      "mark_price": { "amount": "0.50", "currency": "USD" },
+      "market_value": { "amount": "-100.00", "currency": "USD" },
+      "unrealized_pl": { "amount": "200.00", "currency": "USD" },
+      "mark_as_of": "2026-10-01T18:00:00.000000000Z",
+      "occ_symbol": "TESTF 261218P00025000",
+      "opened_at": "2026-09-02",
+      "account_number": "00000000",
+      "option_id": "00000000-0000-4000-8000-0000000000b2"
+    },
+    {
+      "symbol": "SAMPL",
+      "expiration_date": "2026-10-16",
+      "position_type": "long",
+      "quantity": "1",
+      "multiplier": "100",
+      "average_open_price": { "amount": "1.00", "currency": "USD" },
+      "cost_basis": { "amount": "100.00", "currency": "USD" },
+      "occ_symbol": "SAMPL 261016P00040000",
+      "opened_at": "2026-09-03",
+      "account_number": "00000000",
+      "option_id": "00000000-0000-4000-8000-0000000000b3"
+    }
+  ]
+}

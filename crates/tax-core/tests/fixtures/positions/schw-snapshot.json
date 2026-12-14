@@ -1,0 +1,21 @@
+{
+  "schema": "tax-position/v1",
+  "provider": "schw",
+  "as_of": "2026-01-02",
+  "kind": "asset",
+  "sources": {
+    "position-list/v1": {
+      "schema": "position-list/v1",
+      "items": [
+        {
+          "symbol": "SYM2025",
+          "asset_type": "EQUITY",
+          "quantity": "10",
+          "average_price": "100.00",
+          "market_value": { "amount": "1200.00", "currency": "USD" },
+          "open_pl": { "amount": "200.00", "currency": "USD" }
+        }
+      ]
+    }
+  }
+}
