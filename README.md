@@ -25,8 +25,12 @@ the predecessor: `estimate-scenario/v1` (the year's scenario),
 `tax-facts/v1`, `tax-entities/v1`, `tax-checklist-records/v1`, and the
 capture schemas the readers name. The scenario, facts, registry and
 checklist readers refuse a file that declares another schema version. The
-capture readers name such a file as unreadable (torn) rather than skip it,
-so a collector a version ahead never leaves a provider out unnamed.
+year-directory capture readers (trades, income, rental ledgers, paystubs)
+name such a file as unreadable (torn) rather than skip it, so a collector a
+version ahead never leaves a provider out unnamed. The positions readers
+leave it out and record why in the store's notes (`Store::take_notes`),
+which a computation takes before and after its reads; a `Store` serves one
+computation at a time.
 
 One reading differs from the predecessor's. The predecessor's positions
 registry read one mortgage servicer's loan as a rental property's. Here a
