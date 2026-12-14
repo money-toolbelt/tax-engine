@@ -642,11 +642,8 @@ pub fn read_snapshot(
     provider: &str,
 ) -> Result<Option<Value>, CliError> {
     let rel = rel(as_of, provider);
-    let read = store
-        .backend()
-        .read_file(&rel)?
-        .as_deref()
-        .and_then(parse_snapshot);
+    let content = store.backend().read_file(&rel)?;
+    let read = noted_snapshot(store, &rel, content.as_deref());
     Ok(crate::capture_store::one_login(store, vec![(rel, read)])?.remove(0))
 }
 
@@ -662,10 +659,42 @@ pub fn read_snapshots(
         .map(|(as_of, provider)| rel(as_of, provider))
         .collect();
     let read = store.backend().read_files(&rels)?;
-    let read = rels
+    let read: Vec<(String, Option<Value>)> = rels
         .into_iter()
-        .zip(read.iter().map(|c| c.as_deref().and_then(parse_snapshot)));
-    crate::capture_store::one_login(store, read.collect())
+        .zip(read)
+        .map(|(rel, c)| {
+            let snap = noted_snapshot(store, &rel, c.as_deref());
+            (rel, snap)
+        })
+        .collect();
+    crate::capture_store::one_login(store, read)
+}
+
+/// [`parse_snapshot`] for a read the store's notes hear about: a file at
+/// `rel` that does not parse, or that is under another version of the
+/// snapshot schema (a collector a version ahead), is left out with a note
+/// ([`Store::take_notes`]), since a left-out snapshot reads as none and the
+/// household's figures would be built without that provider. An absent file
+/// and a file under an unrelated schema are not noted.
+fn noted_snapshot(store: &Store, rel: &str, content: Option<&str>) -> Option<Value> {
+    let content = content?;
+    let Ok(snap) = serde_json::from_str::<Value>(content) else {
+        store.note(format!(
+            "{rel} is not a readable positions snapshot (it does not parse); it is left out"
+        ));
+        return None;
+    };
+    match snap.get("schema").and_then(Value::as_str) {
+        Some(POSITION_SCHEMA) => Some(snap),
+        Some(found) if crate::capture_store::same_family(found, POSITION_SCHEMA) => {
+            store.note(format!(
+                "{rel} is a {found} snapshot, which this reader ({POSITION_SCHEMA}) cannot \
+                 read; it is left out"
+            ));
+            None
+        }
+        _ => None,
+    }
 }
 
 /// A stored file's text as a snapshot: `None` when it does not parse or is
@@ -707,7 +736,7 @@ impl ReadAhead {
     ) -> Result<Option<Value>, CliError> {
         match self.0.get(&rel(as_of, provider)) {
             Some(content) => {
-                let read = content.as_deref().and_then(parse_snapshot);
+                let read = noted_snapshot(store, &rel(as_of, provider), content.as_deref());
                 Ok(
                     crate::capture_store::one_login(store, vec![(rel(as_of, provider), read)])?
                         .remove(0),
@@ -737,10 +766,15 @@ fn read_latest_snapshots_inner(
 ) -> Result<Vec<Value>, CliError> {
     let rels: Vec<String> = best.values().map(|(_date, path)| path.clone()).collect();
     let read = store.backend().read_files(&rels)?;
-    let read = rels
+    let read: Vec<(String, Option<Value>)> = rels
         .into_iter()
-        .zip(read.iter().map(|c| c.as_deref().and_then(parse_snapshot)));
-    let kept = crate::capture_store::one_login(store, read.collect())?;
+        .zip(read)
+        .map(|(rel, c)| {
+            let snap = noted_snapshot(store, &rel, c.as_deref());
+            (rel, snap)
+        })
+        .collect();
+    let kept = crate::capture_store::one_login(store, read)?;
     Ok(kept.into_iter().flatten().collect())
 }
 
@@ -4153,6 +4187,52 @@ mod tests {
             ]
         );
         assert_eq!(runs["sfi"].latest, "2026-03-11");
+    }
+
+    /// A snapshot that does not parse, or that is under another version of
+    /// the schema, is left out with a note on every read path; an absent one
+    /// and an unrelated file are not noted.
+    #[test]
+    fn an_unreadable_snapshot_is_noted_on_every_read_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store_at(tmp.path());
+        let put = |rel: &str, text: &str| store.backend().write_file(rel, text).unwrap();
+        put("positions/2026-08-18/nlnt.json", "{ torn");
+        put(
+            "positions/2026-08-18/pmac.json",
+            &json!({ "schema": "tax-position/v2", "provider": "pmac" }).to_string(),
+        );
+        put(
+            "positions/2026-08-18/m1f.json",
+            &json!({ "schema": "rules/v1" }).to_string(),
+        );
+        let wanted: Vec<(String, String)> = ["nlnt", "pmac", "m1f", "sfi"]
+            .iter()
+            .map(|p| ("2026-08-18".to_string(), p.to_string()))
+            .collect();
+        let expect = |store: &Store| {
+            let notes = store.take_notes();
+            assert_eq!(notes.len(), 2, "{notes:?}");
+            assert!(notes[0].starts_with("positions/2026-08-18/nlnt.json is not a readable"));
+            assert!(notes[1].contains("is a tax-position/v2 snapshot"));
+        };
+
+        assert!(read_snapshots(&store, &wanted)
+            .unwrap()
+            .iter()
+            .all(Option::is_none));
+        expect(&store);
+        for (date, p) in &wanted {
+            assert!(read_snapshot(&store, date, p).unwrap().is_none());
+        }
+        expect(&store);
+        let ahead = ReadAhead::read(&store, &wanted).unwrap();
+        for (date, p) in &wanted {
+            assert!(ahead.snapshot(&store, date, p).unwrap().is_none());
+        }
+        expect(&store);
+        assert_eq!(read_positions(&store, None).unwrap()["count"], 0);
+        expect(&store);
     }
 
     /// A mortgage is a rental's only when the household says so: its

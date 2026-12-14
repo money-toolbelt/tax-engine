@@ -540,7 +540,7 @@ fn capture_file(name: &str, content: Option<String>, schema: &str) -> Option<Cap
 
 /// Whether `found` is another version of `schema`: the same name before the
 /// `/v<N>` suffix (`tax-trades/v2` of `tax-trades/v1`).
-fn same_family(found: &str, schema: &str) -> bool {
+pub(crate) fn same_family(found: &str, schema: &str) -> bool {
     let family = |s: &str| s.rsplit_once("/v").map(|(name, _)| name.to_string());
     family(found).is_some() && family(found) == family(schema)
 }
