@@ -3182,7 +3182,7 @@ fn validate_decisions(decisions: &[Decision], shown: &str) -> Result<(), CliErro
 fn missing(year: u16, shown: &str) -> CliError {
     CliError::NotFound(format!(
         "no estimate scenario for tax year {year} — create `{shown}` \
-         (schema `{SCENARIO_SCHEMA}`; template in docs/estimation.md)"
+         (schema `{SCENARIO_SCHEMA}`)"
     ))
 }
 

@@ -129,7 +129,7 @@ pub struct Entity {
     /// serves several accounts that are each their own entity: a 529 plan
     /// per beneficiary under one fpp sign-in. Read by the 529 readers (the
     /// gift ledger, the checklist's Form 1099-Q) through
-    /// [`crate::education::claims`]. Absent, the entity claims its
+    /// the predecessor's `education::claims`. Absent, the entity claims its
     /// provider's only account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -587,16 +587,6 @@ pub fn skip_for<'a>(
     skips.iter().find(|s| s.is_for(year, entity, form))
 }
 
-/// What `Store::record_skip` did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SkipWrite {
-    Added,
-    /// An earlier skip with a different reason was replaced; this is it.
-    Replaced(FormSkip),
-    /// The same reason was already recorded; nothing was written.
-    Unchanged,
-}
-
 #[derive(Debug, Serialize, Deserialize)]
 struct ChecklistFile {
     schema: String,
@@ -629,6 +619,7 @@ impl Store {
                 self.backend.display_path(ENTITIES_FILE)
             ))
         })?;
+        self.check_schema(ENTITIES_FILE, &file.schema, ENTITIES_SCHEMA)?;
         Ok(file.entities)
     }
 
@@ -656,7 +647,21 @@ impl Store {
                 self.backend.display_path(CHECKLIST_FILE)
             ))
         })?;
+        self.check_schema(CHECKLIST_FILE, &file.schema, CHECKLIST_SCHEMA)?;
         Ok(file.skips)
+    }
+
+    /// A registry file written under another schema version is refused, as
+    /// `facts::load` and the scenario reader refuse theirs: a newer writer's
+    /// renamed fields would otherwise read back as their defaults.
+    fn check_schema(&self, rel: &str, found: &str, expected: &str) -> Result<(), CliError> {
+        if found == expected {
+            return Ok(());
+        }
+        Err(CliError::Other(format!(
+            "{} declares schema `{found}`, expected `{expected}`",
+            self.backend.display_path(rel)
+        )))
     }
 
     pub fn notes_rel(year: u16) -> String {
@@ -1673,5 +1678,30 @@ mod tests {
         assert!(entities[2].property_key().is_none());
         assert!(!entities[2].has_property("--"));
         assert!(property_keys(&[keyed("x", " # ")]).is_empty());
+    }
+
+    #[test]
+    fn a_registry_under_another_schema_is_refused() {
+        let store = |files: &[(&str, &str)]| {
+            Store::new(Backend::new(crate::drive::MemoryRoot::new(
+                files.iter().map(|(k, v)| (k.to_string(), v.to_string())),
+            )))
+        };
+        let v2 = store(&[(
+            ENTITIES_FILE,
+            r#"{"schema": "tax-entities/v2", "entities": []}"#,
+        )]);
+        let err = v2.load_entities().unwrap_err().to_string();
+        assert!(
+            err.contains("`tax-entities/v2`, expected `tax-entities/v1`"),
+            "{err}"
+        );
+        let ok = store(&[(
+            ENTITIES_FILE,
+            r#"{"schema": "tax-entities/v1", "entities": []}"#,
+        )]);
+        assert!(ok.load_entities().unwrap().is_empty());
+        let skips = store(&[(CHECKLIST_FILE, r#"{"schema": "tax-checklist-records/v9"}"#)]);
+        assert!(skips.load_skips().is_err());
     }
 }
