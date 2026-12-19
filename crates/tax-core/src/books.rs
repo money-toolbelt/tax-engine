@@ -9,7 +9,7 @@
 //! - the default account: the provider's display name, the registry entity
 //!   whose `source_cli` the provider is (`Robinhood`), else the provider id;
 //! - another account: that name, ` · `, then the account's nickname
-//!   (`Robinhood · SPY`), else its kind (`Robinhood · individual`). Accounts
+//!   (`Robinhood · Sample`), else its kind (`Robinhood · individual`). Accounts
 //!   of one kind are told apart by an ordinal when the account list dates
 //!   every one of them (`individual (2)`: the default first, then by the day
 //!   each opened), else by the last four digits (`individual …0002`). A

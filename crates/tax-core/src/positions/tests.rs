@@ -809,7 +809,7 @@ fn schwab_assets_are_the_account_equity_and_never_stack_the_holdings() {
 
 #[test]
 fn a_cash_only_schwab_book_still_reaches_the_asset_total() {
-    // No security positions at all (the scalper's flat book) — before
+    // No security positions at all (an invented book that is all cash) — before
     // the accounts feed this provider contributed NOTHING to "Total
     // assets"; now its cash is the equity.
     let sources = schw_sources(false);
