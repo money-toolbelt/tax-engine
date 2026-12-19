@@ -1,0 +1,43 @@
+{
+  "schema": "brokerage-account-list/v1",
+  "items": [
+    {
+      "id": "dummyKey1111",
+      "account_number": "…1111",
+      "name": "Sample Brokerage",
+      "description": "DUMMY INDIVIDUAL",
+      "type": "MARGIN",
+      "registration": "INDIVIDUAL",
+      "is_retirement": false,
+      "status": "ACTIVE",
+      "institution_type": "BROKERAGE",
+      "equity": { "amount": "2827.00", "currency": "USD" },
+      "cash": { "amount": "400.00", "currency": "USD" }
+    },
+    {
+      "id": "dummyKey2222",
+      "account_number": "…2222",
+      "description": "DUMMY ROTH IRA",
+      "type": "IRA",
+      "registration": "ROTHIRA",
+      "is_retirement": true,
+      "status": "ACTIVE",
+      "institution_type": "BROKERAGE",
+      "equity": { "amount": "800.00", "currency": "USD" },
+      "cash": { "amount": "0.00", "currency": "USD" }
+    },
+    {
+      "id": "dummyKey3333",
+      "account_number": "…3333",
+      "name": "Rollover (sample)",
+      "description": "DUMMY IRA",
+      "type": "IRA",
+      "registration": "IRA",
+      "is_retirement": true,
+      "status": "ACTIVE",
+      "institution_type": "BROKERAGE",
+      "equity": { "amount": "3000.00", "currency": "USD" },
+      "cash": { "amount": "3000.00", "currency": "USD" }
+    }
+  ]
+}
