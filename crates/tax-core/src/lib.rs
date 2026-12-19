@@ -9,6 +9,7 @@
 //! `provenance`, …), so a change there ports here file by file.
 
 pub mod accounts;
+pub mod capture_store;
 pub mod contract;
 pub mod core;
 pub mod dates;
@@ -22,6 +23,9 @@ pub mod figure_path;
 pub mod money;
 pub mod output;
 pub mod params;
+pub mod paystubs;
 pub mod projections;
 pub mod provenance;
+pub mod rental;
+pub mod stamps;
 pub mod store;
