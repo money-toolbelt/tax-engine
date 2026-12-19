@@ -194,3 +194,48 @@ fn a_same_day_sell_listed_first_is_no_evidence() {
     ];
     assert_eq!(link(&mut books), 0);
 }
+
+/// A contract a book wrote and let expire is closed by the expiration, so
+/// the book's later positions capture shows no shortfall in it.
+#[test]
+fn an_expired_written_contract_is_no_evidence() {
+    let sym = "XYZ 2026-03-20 call 50.00";
+    let mut written = trade("2026-02-02", sym, "-1", "100", Effect::Opening);
+    written.expires = Some("2026-03-20".into());
+    let mut expired = trade("2026-03-20", sym, "1", "0", Effect::Expiration);
+    expired.expires = Some("2026-03-20".into());
+    let mut receiver = book("two", vec![written, expired]);
+    receiver.history = Some(LotHistory {
+        year: 2026,
+        earlier: Vec::new(),
+        gap: HistoryGap {
+            year: 2025,
+            unreadable: false,
+        },
+        later: Vec::new(),
+        next_year: NextYear::Missing,
+        holdings: Holdings::Snapshot(HeldBook {
+            as_of: "2026-04-01".into(),
+            equities: Default::default(),
+            options: Ok(Default::default()),
+            unknown: Default::default(),
+            accounts: Default::default(),
+            tagged: false,
+            default_accounts: Default::default(),
+        }),
+        feed_gaps: Vec::new(),
+        earlier_wash_only: Vec::new(),
+        later_wash_only: Vec::new(),
+    });
+    let mut books = vec![
+        receiver,
+        book(
+            "one",
+            vec![
+                trade("2026-01-05", sym, "1", "-50", Effect::Opening),
+                transfer("2026-03-25", sym, "-1"),
+            ],
+        ),
+    ];
+    assert_eq!(link(&mut books), 0);
+}

@@ -195,9 +195,10 @@ pub struct ProviderHistory {
 /// A provider's year realizes the cash its trades moved, adjusted for the
 /// lots at either end: its cash P/L equals its net trading cash, less the
 /// basis of the lots it carried into the year and closed, plus the cash in
-/// the lots it opened and still holds at the engine's clock. An account
-/// flat at both ends (no lot carried in once the phantom guard has run, none
-/// held at the clock) has neither adjustment. The figures side by side, and
+/// the lots it opened and still holds at the engine's clock, plus the lot
+/// cash transfers moved in, net of what they moved out. An account flat at
+/// both ends with no transfer (no lot carried in once the phantom guard has
+/// run, none held at the clock) has none of these adjustments. The figures side by side, and
 /// what the book could not resolve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CashCheck {

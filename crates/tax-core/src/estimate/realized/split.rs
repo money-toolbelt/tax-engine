@@ -455,7 +455,7 @@ fn held(book: &ProviderTrades, symbol: &str, date: &str) -> i64 {
 }
 
 /// What a row moves of `symbol`: its own quantity, or its share leg's.
-pub(super) fn flow(t: &Trade, symbol: &str) -> i64 {
+fn flow(t: &Trade, symbol: &str) -> i64 {
     let own = if t.symbol == symbol && t.effect != Effect::Expiration {
         t.quantity
     } else {

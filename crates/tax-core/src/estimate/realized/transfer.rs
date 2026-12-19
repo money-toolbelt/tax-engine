@@ -443,23 +443,37 @@ fn infer_receipt(books: &[ProviderTrades], from: usize, sent: &Trade) -> Option<
 /// on or after it holding more than the trades explain. With the day and
 /// date of the first such evidence.
 fn evidence(book: &ProviderTrades, symbol: &str, from_day: i64) -> Option<(i64, i64, String)> {
-    // Every row that moves the symbol: its own quantity, and an exercise's or
-    // assignment's share leg ([`super::split::flow`]).
+    // Every row that moves the symbol, read as [`Trade::flows`] reads it:
+    // its own quantity (an expiration against the side held), and an
+    // exercise's or assignment's share leg.
     let mut trades: Vec<&Trade> = rows(book, Span::Earlier)
         .iter()
         .chain(rows(book, Span::Year))
-        .filter(|t| t.valid && super::split::flow(t, symbol) != 0)
+        .filter(|t| {
+            t.valid
+                && (t.symbol == symbol || t.delivery.as_ref().is_some_and(|d| d.symbol == symbol))
+        })
         .collect();
     trades.sort_by(|a, b| a.date.cmp(&b.date));
+    let moved = |t: &Trade, position: i64| -> i64 {
+        // The side held on the instrument: an expiration closes it.
+        let side = position.signum() as i8;
+        t.flows(side)
+            .filter(|(s, _)| *s == symbol)
+            .map(|(_, q)| q)
+            .sum()
+    };
     let mut position = 0i64;
     let mut deepest = 0i64;
     let mut first: Option<(i64, String)> = None;
-    // The position is judged at each day's end: a date-only feed can list a
-    // day's sell before its buy, which the replay orders.
+    // The position after each row, and judged at each day's end: a date-only
+    // feed can list a day's sell before its buy, which the replay orders.
+    let mut after: Vec<i64> = Vec::with_capacity(trades.len());
     for (i, t) in trades.iter().enumerate() {
         // A transfer in still waiting for its sender (its link is unset)
         // holds shares the book cannot account for either.
-        position += super::split::flow(t, symbol);
+        position += moved(t, position);
+        after.push(position);
         if trades.get(i + 1).is_some_and(|next| next.date == t.date) {
             continue;
         }
@@ -476,11 +490,13 @@ fn evidence(book: &ProviderTrades, symbol: &str, from_day: i64) -> Option<(i64, 
     let mut shown = deepest;
     if let Some(Holdings::Snapshot(held)) = book.history.as_ref().map(|h| &h.holdings) {
         if let Some(day) = iso_days(&held.as_of).filter(|d| *d >= from_day) {
+            // The position the rows explain at the capture's day.
             let explained: i64 = trades
                 .iter()
-                .filter(|t| t.date.as_str() <= held.as_of.as_str())
-                .map(|t| super::split::flow(t, symbol))
-                .sum();
+                .zip(&after)
+                .take_while(|(t, _)| t.date.as_str() <= held.as_of.as_str())
+                .last()
+                .map_or(0, |(_, p)| *p);
             let excess = held.equities.get(symbol).copied().unwrap_or(0) - explained;
             if excess > 0 {
                 shown = shown.max(excess);

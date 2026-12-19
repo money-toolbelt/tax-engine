@@ -1374,3 +1374,69 @@ fn the_cash_check_line_names_the_transfer_term() {
     check.transferred = Amount::ZERO;
     assert!(!cash_check_line("schw", &check).contains("transfers"));
 }
+
+/// The unmatched-closes warning names only their own excluded cash; a
+/// sign-violating row's is excluded too, but is not theirs.
+#[test]
+fn the_unmatched_closes_name_only_their_own_cash() {
+    let r = compute(
+        &[of(vec![
+            // A close with no lot: unmatched.
+            trade("2026-03-02", "UNM", "-10", "700.00", Effect::Closing),
+            // A sale whose cash has the buy's sign: a sign violation.
+            trade("2026-03-03", "SGN", "-5", "-200.00", Effect::Closing),
+        ])],
+        EOY,
+    );
+    assert_eq!(r.unmatched_closes, 1);
+    assert_eq!(r.sign_violations, 1);
+    assert_eq!(r.unmatched_cash, amt("700.00"));
+    assert_eq!(r.excluded_cash_flow, amt("500.00"));
+    let w = r
+        .warnings
+        .iter()
+        .find(|w| w.code == "realized_unmatched_closes")
+        .expect("named");
+    assert!(w.message.contains("$700.00 of closing"), "{}", w.message);
+}
+
+/// A provider's caveat rides every account book it splits into, and the
+/// unresolved-options warning says it once.
+#[test]
+fn a_providers_caveat_is_said_once_across_its_books() {
+    let mut second = option_trade(
+        "2026-02-02",
+        "XYZ 2026-03-20 call 50.00",
+        "1",
+        "-100.00",
+        Effect::Opening,
+        "2026-03-20",
+    );
+    second.account = Some("acct-sample-2".into());
+    let mut source = of(vec![
+        option_trade(
+            "2026-02-02",
+            "XYZ 2026-03-20 call 50.00",
+            "1",
+            "-100.00",
+            Effect::Opening,
+            "2026-03-20",
+        ),
+        second,
+    ]);
+    source.caveat = Some("the feed does not post expirations".into());
+    let r = compute(&[source], EOY);
+    let w = r
+        .warnings
+        .iter()
+        .find(|w| w.code == "realized_unresolved_options")
+        .expect("named");
+    assert_eq!(
+        w.message
+            .matches("the feed does not post expirations")
+            .count(),
+        1,
+        "{}",
+        w.message
+    );
+}
