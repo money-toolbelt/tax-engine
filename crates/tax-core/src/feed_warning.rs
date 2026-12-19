@@ -18,7 +18,9 @@
 use serde_json::Value;
 
 mod capture;
+mod stored;
 pub use capture::*;
+pub use stored::*;
 
 /// One warning, as the CLI wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
