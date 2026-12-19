@@ -679,6 +679,14 @@ fn capture_files(store: &Store, year: u16) -> Result<Vec<CaptureFile>, CliError>
     capture_store::read_year(store, DIR, year, TRADES_SCHEMA)
 }
 
+/// Keep a damaged book in the store's unreadable list under its filename.
+/// A wrong year or broker must never be silently used as a different book.
+pub(crate) fn valid_envelope(snap: &Value, year: Option<u16>, provider: &str) -> bool {
+    year.is_some_and(|y| snap["year"].as_u64() == Some(u64::from(y)))
+        && snap["provider"].as_str() == Some(provider)
+        && snap["sources"].as_object().is_some_and(|s| !s.is_empty())
+}
+
 /// Read every provider's trades capture for a tax year into typed
 /// [`ProviderTrades`] for the engine. A missing store/year is an **empty**
 /// result (no realized analysis runs), not an error.
@@ -852,6 +860,7 @@ fn attach_history_from(
             let found = prior.iter().position(|p| p.provider == current[i].provider);
             match found.map(|at| prior.swap_remove(at)) {
                 Some(p) if p.unreadable_sources == 0 => {
+                    current[i].absent_feed = current[i].absent_feed.or(p.absent_feed);
                     defaults[i].extend(p.default_accounts);
                     merge_facts(&mut facts[i], &p.account_facts);
                     if !p.missing_feeds.is_empty() {
@@ -908,6 +917,7 @@ fn attach_history_from(
                 Some(at) => {
                     let n = next.swap_remove(at);
                     if n.unreadable_sources == 0 {
+                        pt.absent_feed = pt.absent_feed.or(n.absent_feed);
                         pt.default_accounts.extend(n.default_accounts);
                         merge_facts(&mut pt.account_facts, &n.account_facts);
                         (n.trades, n.wash_only, NextYear::Read)
@@ -1135,6 +1145,65 @@ pub fn read_captures(
     capture_store::read_year_split(store, DIR, year, TRADES_SCHEMA)
 }
 
+/// A missing file never reaches the torn-file check. Check the provider
+/// dates in the previous stamps before quoting or applying a new balance.
+/// A closed provider can still have contributed to those amounts.
+pub fn check_replay(
+    books: &[ProviderTrades],
+    scenario: &crate::estimate::scenario::Scenario,
+) -> Result<(), CliError> {
+    use crate::dates;
+    use crate::estimate::scenario::TRADES_FILL_SOURCE;
+    let mut captures = BTreeMap::new();
+    for book in books {
+        if let Some(feed) = book.absent_feed {
+            return Err(CliError::Other(format!("missing {feed} in stored trades or lot history for {}. Restore the complete capture before replaying",book.provider)));
+        }
+        if book.unreadable_sources > 0
+            || book
+                .history
+                .as_ref()
+                .is_some_and(|h| h.gap.unreadable || matches!(h.next_year, NextYear::Unreadable))
+        {
+            return Err(CliError::Other(format!(
+                "unreadable trade source or lot history for {}",
+                book.provider
+            )));
+        }
+        let date = book
+            .as_of
+            .as_deref()
+            .and_then(|d| dates::parse_iso(d).ok())
+            .ok_or_else(|| {
+                CliError::Other(format!(
+                    "missing or invalid capture date for {}",
+                    book.provider
+                ))
+            })?;
+        captures.insert(&book.provider, date);
+    }
+    for stamp in scenario
+        .pulled
+        .iter()
+        .flat_map(|m| m.values())
+        .filter(|s| s.provider == TRADES_FILL_SOURCE)
+    {
+        let prior = stamp.captures.as_ref().filter(|c| !c.is_empty()).ok_or_else(|| {
+            CliError::Other("a saved trade figure lacks its provider dates. Reconcile the original captures before replaying".into())
+        })?;
+        for (provider, date) in prior {
+            if !matches!((captures.get(provider), dates::parse_iso(date)),
+                (Some(now), Ok(then)) if *now >= then)
+            {
+                return Err(CliError::Other(format!(
+                    "stored trades for {provider} are missing or older than the scenario. Restore the capture before replaying"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The stored capture for one provider, from a [`read_captures`] result — the
 /// envelope's keys stay THIS module's knowledge; the command layer picks a
 /// capture through this accessor rather than reaching into the JSON.
@@ -1183,6 +1252,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
     let sources = snapshot.get("sources").and_then(Value::as_object)?;
     let mut pt = ProviderTrades {
         provider,
+        unreadable_sources: usize::from(sources.is_empty()),
         as_of: capture_as_of(snapshot),
         ..ProviderTrades::default()
     };
@@ -1248,6 +1318,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
     if let Some(src) = source_for(&pt.provider) {
         for command in src.commands {
             if !sources.contains_key(command.schema) {
+                pt.absent_feed.get_or_insert(command.schema);
                 pt.missing_feeds.push(command.schema.to_string());
                 caveats.push(format!(
                     "the stored capture predates its {} feed — run `{reread}` with a \
@@ -1287,7 +1358,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
         let lift: Option<fn(&Value) -> Lifted> = command
             .map(|c| c.lift)
             .or_else(|| legacy_lift(&pt.provider, schema));
-        let Some(lift) = lift else {
+        let (Some(lift), Some(rows)) = (lift, rows) else {
             pt.unreadable_sources += 1;
             continue;
         };
@@ -1306,7 +1377,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
         if let Some(c) = command.and_then(|c| c.caveat) {
             caveats.push(c.to_string());
         }
-        for row in rows.into_iter().flatten().rev() {
+        for row in rows.iter().rev() {
             // The row's account, by its tag, and the account's tax status,
             // by the provider's stamp: a tax-advantaged, unstamped or
             // other-registration account's rows are no taxable trade of
@@ -1604,6 +1675,8 @@ fn occ_strike_cents(symbol: &str) -> Option<i64> {
     Some(thousandths / 10)
 }
 
+#[cfg(test)]
+mod replay_tests;
 #[cfg(test)]
 mod store_tests;
 #[cfg(test)]

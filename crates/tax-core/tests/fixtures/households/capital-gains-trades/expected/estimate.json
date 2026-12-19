@@ -1593,7 +1593,7 @@
     },
     {
       "code": "realized_scenario_divergence",
-      "message": "the scenario's short_term_gains ($500.00) differs from the figure computed from captured trades ($400.00) — the estimate above uses the scenario's; update it by hand, or clear it to 0 and re-run `tax pull` to refresh the derived fill"
+      "message": "the scenario's short_term_gains ($500.00) differs from the figure computed from captured trades ($400.00) — the estimate above uses the scenario's; preview `tax pull --stored-trades` for the same year. Reconcile hand entries separately against broker statements"
     }
   ]
 }

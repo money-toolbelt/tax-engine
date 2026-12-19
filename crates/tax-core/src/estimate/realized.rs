@@ -650,4 +650,7 @@ pub struct ProviderTrades {
     /// each read year's into [`LotHistory::feed_gaps`]; the engine reads
     /// them there.
     pub missing_feeds: Vec<String>,
+    /// First required payload absent from this book or its attached history.
+    /// An older revision of a present feed is a separate, reported caveat.
+    pub absent_feed: Option<&'static str>,
 }

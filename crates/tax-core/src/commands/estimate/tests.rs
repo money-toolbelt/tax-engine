@@ -157,6 +157,7 @@ fn the_added_realized_fields_carry_each_column() {
     }
     assert_eq!(realized["short_term"]["amount"], "500.00");
     assert_eq!(realized["long_term"]["amount"], "300.00");
+}
 
 fn registered(cli: &str, kind: &str, forms: &[&str]) -> crate::store::Entity {
     crate::store::Entity {

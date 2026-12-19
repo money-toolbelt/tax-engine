@@ -141,6 +141,7 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
             })
             .collect::<Vec<_>>(),
     });
+    let replay = crate::trades::check_replay(&captured_trades, &scenario);
     // Realized gains from captured trades, from the bundle: present only when
     // a trades capture exists for the year. Figures only — the analysis's own
     // warnings join the top-level `warnings[]` below, the same split the MA
@@ -221,6 +222,17 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         // which is at serde_json's recursion limit).
         payload["realized"]["education_rows"] = json!(r.education_rows);
         payload["realized"]["splits"] = json!(splits_json(r));
+        if let Some(repriced) = replay
+            .as_ref()
+            .ok()
+            .and_then(|_| crate::estimate::reprice_stamped_gains(&params, &scenario, &estimate, r))
+        {
+            payload["realized"]["recalculation"] = json!({
+                "federal_tax": repriced.total_liability.money(),
+                "balance_signed": repriced.balance.money(),
+                "balance_change": (repriced.balance - estimate.balance).money(),
+            });
+        }
         // Added in tax-engine, beside the predecessor's fields: the figure by
         // the month of each sale and by book and symbol.
         payload["realized"]["by_month"] = json!(by_month_json(r, year));
@@ -236,6 +248,9 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
     payload["facts"] = facts_view(store, year, as_of, &scenario);
     // Warnings sit last in the DTO so the text renderer ends on them.
     payload["warnings"] = warnings(&estimate);
+    if let (Err(reason), Some(arr)) = (replay, payload["warnings"].as_array_mut()) {
+        arr.push(json!({"code":"trade_replay_unavailable", "message":format!("Cannot reprice saved gains from stored trades. {reason}")}));
+    }
     // The headroom ran in the command (not the engine), so the engine's
     // `note_pending` can't reach it — surface the pending-param warning here when
     // the pending 401(k) limit actually moved a published figure (a 401(k) account
