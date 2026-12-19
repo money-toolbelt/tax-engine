@@ -19,6 +19,7 @@ pub mod due_dates;
 pub mod error;
 pub mod estimate;
 pub mod facts;
+pub mod feed_warning;
 pub mod figure_path;
 pub mod money;
 pub mod output;
