@@ -474,9 +474,10 @@ pub struct Fold {
     pub merged_waiting: bool,
     /// A history with no profile recorded was continued under this one.
     pub continued: bool,
-    /// The stub joined no history and no waiting file can keep it: the stored
-    /// history does not read and no profile is named, so there is no login to
-    /// keep it under. The collector reports the check as not saved.
+    /// The stub joined no history and no waiting file can keep it: no profile
+    /// is named, so there is no login to keep it under, and the stored history
+    /// does not read or is another login's. The collector reports the check as
+    /// not saved.
     pub not_kept: bool,
 }
 
@@ -504,14 +505,15 @@ pub fn fold(
     let other = matches!(stored, History::OtherLogin { .. });
     let torn = matches!(stored, History::Torn);
     let Some(profile) = names.first() else {
-        // No profile is named, as before profiles. A history recorded under one is
-        // refused before the read (`pull::held_by_others`).
+        // No profile is named, as before profiles. The collector refuses a
+        // history recorded under one before the read; if one gets here anyway,
+        // the stub is kept nowhere and `not_kept` says so.
         return Fold {
             history: (!other && !torn)
                 .then(|| merge(stored.held(), provider, year, as_of, stub))
                 .flatten(),
             waits: other || torn,
-            not_kept: torn,
+            not_kept: other || torn,
             ..Fold::default()
         };
     };

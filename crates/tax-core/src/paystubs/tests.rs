@@ -393,6 +393,13 @@ fn a_torn_history_is_never_written_over() {
     let done = fold(&History::Torn, &[], "insp", &[], 2026, "2026-03-01", &stub);
     assert!(done.waits && done.not_kept, "{done:?}");
     assert_eq!((done.history, done.waiting), (None, None));
+    // So with another login's history.
+    let other = History::OtherLogin {
+        recorded: "old".into(),
+        why: String::new(),
+    };
+    let done = fold(&other, &[], "insp", &[], 2026, "2026-03-01", &stub);
+    assert!(done.waits && done.not_kept, "{done:?}");
 }
 
 /// Of two waiting copies of one pay date, the present name's is kept: it is the
@@ -590,4 +597,47 @@ fn the_join_plan_year_by_year() {
     // No profile named: nothing to plan.
     let plan = plan_join(&store, &entities, "insp", &[], None, "2026-03-01").unwrap();
     assert!(plan.writes.is_empty() && plan.skipped.is_empty());
+}
+
+/// A data root that lists one waiting file and does not answer its read.
+struct Silent(CliError);
+
+impl crate::drive::DataRoot for Silent {
+    fn read(&self, _rel: &str) -> Result<Option<String>, CliError> {
+        Err(match &self.0 {
+            CliError::Upstream(m) => CliError::Upstream(m.clone()),
+            other => CliError::Other(other.to_string()),
+        })
+    }
+    fn list(&self, rel: &str) -> Result<Vec<crate::drive::FileEntry>, CliError> {
+        Ok(if rel == WAITING_DIR {
+            vec![crate::drive::FileEntry {
+                rel: "2026/insp.work.json".into(),
+                size: None,
+                modified: None,
+                hash: None,
+            }]
+        } else {
+            vec![]
+        })
+    }
+    fn display_path(&self, rel: &str) -> String {
+        rel.to_string()
+    }
+}
+
+/// A data root that does not answer is an error for the listing, not a file
+/// that does not parse: it would otherwise count as evidence it is not.
+#[test]
+fn a_data_root_that_does_not_answer_fails_the_waiting_listing() {
+    for fault in [
+        crate::drive::store_fault("timed out".into()),
+        CliError::Upstream("timed out".into()),
+    ] {
+        let store = Store::new(crate::drive::Backend::new(Silent(fault)));
+        let err = all_waiting(&store)
+            .err()
+            .expect("the read fails the listing");
+        assert!(crate::drive::is_failed_read(&err), "{err}");
+    }
 }
