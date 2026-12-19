@@ -30,6 +30,11 @@
 //!   capture has no basis here. It is left out, and the engine's
 //!   `realized_unmatched_closes` warning names it. The broker's 1099-B has
 //!   those rows.
+//! - **Return of capital.** A row's basis is the trade price's, which a
+//!   return of capital does not lower, and the engine never sees income
+//!   rows. Pass the payments ([`crate::estimate::return_of_capital::payments`])
+//!   to [`rows::caveats`], which names each row sold after its shares were
+//!   held through one. The writers do not adjust the basis.
 //! - **A date that does not parse.** The row's holding period is
 //!   [`rows::Term::Unknown`] and its box is `?`. [`rows::Book::unfilable`]
 //!   reports it, and the writers refuse the book with that reason.

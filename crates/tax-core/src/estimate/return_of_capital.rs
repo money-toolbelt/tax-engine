@@ -39,7 +39,7 @@ use super::account_tax::Treatment;
 use super::amount::Amount;
 use super::holdings::SymbolPosition;
 use super::investment_income::{IncomeKind, IncomeRow};
-use super::realized::{fmt_qty, parse_qty, Pair};
+use super::realized::{fmt_qty, parse_qty, Pair, TransferRecord};
 
 /// One symbol's return of capital at one provider this year.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -652,10 +652,12 @@ fn by_lot(
     // Earlier lots that could not be compared: ambiguous or incomplete in
     // the earlier capture, or ambiguous in the later one. A lot absent
     // from the later capture was sold, and its sale is named apart.
+    // A lot the later capture holds but cannot key (ambiguous, or with
+    // no date, quantity or basis) cannot be told from a sold one either.
     let mut uncompared = before.incomplete + before.ambiguous.values().sum::<usize>();
     for (key, basis_before) in &before.lots {
         let Some(basis_after) = after.lots.get(key) else {
-            if after.ambiguous.contains_key(key) {
+            if after.ambiguous.contains_key(key) || after.incomplete > 0 {
                 uncompared += 1;
             }
             continue;
@@ -679,8 +681,9 @@ fn by_lot(
     if unmoved.is_empty() && uncompared > 0 {
         return Err(format!(
             "{moved} lot(s) fell, but {uncompared} lot(s) of the earlier capture could not be \
-             compared (two lots share an acquisition date and quantity, or a lot states no \
-             date, quantity or basis), so a lot whose basis did not fall could be among them"
+             compared (in either capture, two lots share an acquisition date and quantity, or \
+             a lot states no date, quantity or basis), so a lot whose basis did not fall could \
+             be among them"
         ));
     }
     Ok((moved, drop, unmoved))
@@ -871,29 +874,58 @@ pub struct SoldAcross {
     pub quantity: String,
     /// The payment dates the slice was held through.
     pub dates: Vec<String>,
-    /// The symbol's return of capital at the provider for the year.
+    /// The return of capital of the payments those dates belong to.
     pub return_of_capital: Amount,
 }
 
-/// The year's sales (`pairs`, the realized engine's matched slices) of
-/// shares held when a return of capital was paid: opened before a payment
-/// date and closed on or after it. A short sale received none.
-pub fn sold_across(payments: &[Payment], pairs: &[Pair]) -> Vec<SoldAcross> {
+/// The sales (`pairs`, the realized engine's matched slices) of shares held
+/// when a return of capital was paid: opened before a payment date and
+/// closed on or after it. A short sale received none. `payments` may span
+/// years: a lot carried in from an earlier year is named for that year's
+/// payments. A transfer in kind of the symbol into the selling book
+/// (`transfers`, the engine's) counts the sending book's payments up to
+/// the day it sent the shares.
+pub fn sold_across(
+    payments: &[Payment],
+    pairs: &[Pair],
+    transfers: &[TransferRecord],
+) -> Vec<SoldAcross> {
     let mut out = Vec::new();
     for pair in pairs.iter().filter(|p| !p.short_sale) {
         let provider = crate::accounts::split(&pair.provider).0;
-        let Some(p) = payments
-            .iter()
-            .find(|p| p.provider == provider && p.symbol == pair.symbol)
-        else {
-            continue;
-        };
-        let dates: Vec<String> = p
-            .dates
-            .iter()
-            .filter(|d| pair.opened.as_str() < d.as_str() && d.as_str() <= pair.closed.as_str())
-            .cloned()
-            .collect();
+        // Each provider the shares may have been held at, and the last day
+        // they were there.
+        let mut held_at: Vec<(&str, &str)> = vec![(provider, pair.closed.as_str())];
+        for t in transfers.iter().filter(|t| t.symbol == pair.symbol) {
+            let (Some(from), Some(to), Some(sent)) = (&t.from, &t.to, &t.sent) else {
+                continue;
+            };
+            if crate::accounts::split(to).0 == provider && sent.as_str() <= pair.closed.as_str() {
+                held_at.push((crate::accounts::split(from).0, sent.as_str()));
+            }
+        }
+        let mut dates: BTreeSet<String> = BTreeSet::new();
+        let mut received = Amount::ZERO;
+        for p in payments.iter().filter(|p| p.symbol == pair.symbol) {
+            let Some(until) = held_at
+                .iter()
+                .filter(|(at, _)| *at == p.provider)
+                .map(|(_, until)| *until)
+                .max()
+            else {
+                continue;
+            };
+            let within: Vec<&String> = p
+                .dates
+                .iter()
+                .filter(|d| pair.opened.as_str() < d.as_str() && d.as_str() <= until)
+                .collect();
+            if within.is_empty() {
+                continue;
+            }
+            received += p.amount;
+            dates.extend(within.into_iter().cloned());
+        }
         if dates.is_empty() {
             continue;
         }
@@ -903,8 +935,8 @@ pub fn sold_across(payments: &[Payment], pairs: &[Pair]) -> Vec<SoldAcross> {
             opened: pair.opened.clone(),
             closed: pair.closed.clone(),
             quantity: fmt_qty(pair.traded_quantity()),
-            dates,
-            return_of_capital: p.amount,
+            dates: dates.into_iter().collect(),
+            return_of_capital: received,
         });
     }
     out

@@ -459,7 +459,23 @@ fn a_row_sold_across_a_return_of_capital_is_named() {
         w.message
     );
     assert!(!w.message.contains("sold 2026-02-01"), "{}", w.message);
-    assert!(w.message.contains("Form 8949 code B"), "{}", w.message);
+    assert!(
+        w.message
+            .contains("keep its basis in column (e) and enter the reduction as a positive"),
+        "{}",
+        w.message
+    );
+    let unreported = caveats(&book, Basis::NotReported, &paid);
+    let w = unreported
+        .iter()
+        .find(|w| w.code == "export_return_of_capital")
+        .expect("named");
+    assert!(
+        w.message
+            .contains("enter the basis less what the shares received in column (e)"),
+        "{}",
+        w.message
+    );
     assert!(!caveats(&book, Basis::Reported, &[])
         .iter()
         .any(|w| w.code == "export_return_of_capital"));

@@ -363,9 +363,11 @@ pub fn build_with(sources: &[ProviderTrades], as_of: &str, identity: WashIdentit
 /// Everything a filer must know about the rows, in order: the row-level
 /// warnings, the export's standing caveats, then the engine's warnings
 /// (unmatched closes, unresolved options, skipped rows). `return_of_capital`
-/// is the year's return of capital ([`return_of_capital::payments`] over the
-/// income rows, which the engine never sees): each row that sold shares held
-/// through one is named, since its basis is the trade price's.
+/// is the return of capital ([`return_of_capital::payments`] over the income
+/// rows, which the engine never sees) of every year since the oldest lot
+/// sold this year was bought: each row that sold shares held through a
+/// payment is named, since its basis is the trade price's, including a lot
+/// carried in from an earlier year or moved in kind from another broker.
 pub fn caveats(book: &Book, basis: Basis, return_of_capital: &[Payment]) -> Vec<Warning> {
     let mut out = book.warnings.clone();
     out.push(Warning {
@@ -427,14 +429,30 @@ pub fn caveats(book: &Book, basis: Basis, return_of_capital: &[Payment]) -> Vec<
             ),
         });
     }
-    let sold = return_of_capital::sold_across(return_of_capital, &book.realized.pairs);
+    let sold = return_of_capital::sold_across(
+        return_of_capital,
+        &book.realized.pairs,
+        &book.realized.transfers,
+    );
     if let Some(note) = return_of_capital::sold_note(&sold) {
+        // Form 8949 instructions, column (g), code B.
+        let step = match basis {
+            Basis::Reported => {
+                "the 1099-B reported the basis to the IRS (box A or D), so keep its basis \
+                 in column (e) and enter the reduction as a positive adjustment in column \
+                 (g) with code B"
+            }
+            Basis::NotReported | Basis::NoForm => {
+                "enter the basis less what the shares received in column (e), with no \
+                 adjustment for it"
+            }
+        };
         out.push(Warning {
             code: "export_return_of_capital".into(),
             message: format!(
-                "{note}. These rows carry the trade-price basis: where the 1099-B's basis \
-                 already took the return of capital, file the 1099-B's; otherwise lower the \
-                 row's basis by what its shares received (Form 8949 code B)"
+                "{note}. These rows carry the trade-price basis. Where the 1099-B's basis \
+                 already took the return of capital, file the 1099-B's figures; otherwise \
+                 {step}"
             ),
         });
     }

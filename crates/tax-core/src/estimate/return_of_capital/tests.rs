@@ -257,6 +257,16 @@ fn lots_that_cannot_be_compared_never_read_as_moved() {
     let c = chk(&p, snap("2026-03-01", &before), snap("2026-04-01", &fell));
     assert_eq!(c.outcome.status(), "unchecked");
 
+    // A lot the later capture states no basis for is not compared either.
+    let mut later_no_basis = lot("2025-06-01", "50", 0);
+    later_no_basis.cost_basis = None;
+    let later = [with_lots(vec![
+        lot("2025-01-10", "100", 498_700),
+        later_no_basis,
+    ])];
+    let c = chk(&p, snap("2026-03-01", &before), snap("2026-04-01", &later));
+    assert_eq!(c.outcome.status(), "unchecked");
+
     // Every lot compared and fallen: moved.
     let after = [with_lots(vec![
         lot("2025-01-10", "100", 498_700),
@@ -657,6 +667,7 @@ fn sales_of_shares_held_through_a_payment_are_named() {
             pair("2026-03-20", "2026-05-01"), // between: none
             pair("2026-03-15", "2026-07-01"), // opened on the first: the second only
         ],
+        &[],
     );
     assert_eq!(sold.len(), 2);
     assert_eq!(sold[0].dates, ["2026-03-15"]);
@@ -677,8 +688,48 @@ fn sales_of_shares_held_through_a_payment_are_named() {
     let mut split = pair("2026-01-05", "2026-04-01");
     split.quantity = 20_000_000;
     split.restated = crate::estimate::realized::Ratio::of(2, 1);
-    let sold = sold_across(&payments, &[split]);
+    let sold = sold_across(&payments, &[split], &[]);
     assert_eq!(sold[0].quantity, "10");
+
+    // A lot carried in from 2025, sold this year: the earlier year's
+    // payment names it too, and the amounts of both years add.
+    let earlier = Payment {
+        dates: vec!["2025-09-15".into()],
+        amount: Amount::from_cents(1_500),
+        ..payments[0].clone()
+    };
+    let both = [earlier, payments[0].clone()];
+    let sold = sold_across(&both, &[pair("2025-06-01", "2026-04-01")], &[]);
+    assert_eq!(sold[0].dates, ["2025-09-15", "2026-03-15"]);
+    assert_eq!(sold[0].return_of_capital, Amount::from_cents(3_500));
+
+    // Shares paid at schw, moved in kind to fid on 2026-05-01 and sold
+    // there: schw's payment before the move counts, its later one does not.
+    let at_schw = Payment {
+        provider: "schw".into(),
+        ..payments[0].clone()
+    };
+    let moved = crate::estimate::realized::TransferRecord {
+        symbol: "SMPLT".into(),
+        quantity: 10_000_000,
+        from: Some("schw".into()),
+        sent: Some("2026-05-01".into()),
+        to: Some("fid:1111".into()),
+        received: Some("2026-05-02".into()),
+        found: crate::estimate::realized::TransferFound::Recorded,
+        reference: None,
+        basis: Amount::ZERO,
+        lots: 1,
+        uncovered: 0,
+    };
+    let sold = sold_across(
+        std::slice::from_ref(&at_schw),
+        &[pair("2026-01-05", "2026-07-01")],
+        &[moved],
+    );
+    assert_eq!(sold[0].provider, "fid");
+    assert_eq!(sold[0].dates, ["2026-03-15"]);
+    assert!(sold_across(&[at_schw], &[pair("2026-01-05", "2026-07-01")], &[]).is_empty());
 }
 
 /// The JSON every surface publishes: a moved check's `basis_drop`, a
