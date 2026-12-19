@@ -1,0 +1,11 @@
+{
+  "schema": "estimate-scenario/v1",
+  "tax_year": 2026,
+  "filing_status": "single",
+  "note": "invented household: a brokerage account with a wash sale and a long-term sale",
+  "wages": "120000",
+  "federal_withholding_ytd": "15000",
+  "short_term_gains": "500",
+  "long_term_gains": "1500",
+  "prior_year": { "total_tax": "16000", "agi": "115000" }
+}

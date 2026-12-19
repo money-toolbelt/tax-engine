@@ -1,0 +1,11 @@
+{
+  "schema": "estimate-scenario/v1",
+  "tax_year": 2026,
+  "filing_status": "single",
+  "note": "invented household: one W-2 job, withholding only",
+  "wages": "85000",
+  "federal_withholding_ytd": "7000",
+  "planned_additional_withholding": "2000",
+  "interest": "250",
+  "prior_year": { "total_tax": "9000", "agi": "80000" }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "tax-trades/v1",
+  "provider": "schw",
+  "year": 2025,
+  "as_of": "2025-12-31",
+  "sources": {
+    "brokerage-transaction-list/v1": {
+      "schema": "brokerage-transaction-list/v1",
+      "items": [
+        { "id": "101", "date": "2025-01-10", "type": "TRADE", "symbol": "ABC", "quantity": "20",
+          "net_amount": { "amount": "-2000.00", "currency": "USD" }, "position_effect": "OPENING", "status": "VALID" }
+      ]
+    }
+  }
+}

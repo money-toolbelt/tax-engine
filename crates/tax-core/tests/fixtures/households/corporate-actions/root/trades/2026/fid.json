@@ -1,0 +1,322 @@
+{
+  "schema": "tax-trades/v1",
+  "provider": "fid",
+  "year": 2026,
+  "as_of": "2026-12-01",
+  "sources": {
+    "brokerage-transaction-list/v1": {
+      "schema": "brokerage-transaction-list/v1",
+      "items": [
+        {
+          "id": "fid-r14",
+          "date": "2026-10-01",
+          "type": "TRADE",
+          "symbol": "EXLEV",
+          "quantity": "-102",
+          "price": "11",
+          "net_amount": {
+            "amount": "1122.00",
+            "currency": "USD"
+          },
+          "position_effect": "CLOSING",
+          "activity_type": "sell",
+          "description": "YOU SOLD EXAMPLE LEVERAGED ETF (EXLEV) (Margin)",
+          "asset_type": "COLLECTIVE_INVESTMENT",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r13",
+          "date": "2026-09-14",
+          "type": "RECEIVE_AND_DELIVER",
+          "symbol": "EXLEV",
+          "net_amount": {
+            "amount": "5.50",
+            "currency": "USD"
+          },
+          "activity_type": "cash_in_lieu",
+          "description": "IN LIEU OF FRX SHARE LEU PAYOUT 000000AA3#REORLM0000000001 EXAMPLE LEVERAGED ETF (EXLEV) (Margin)",
+          "asset_type": "COLLECTIVE_INVESTMENT",
+          "corporate_action_id": "2026-09-14-000000AA3",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r12",
+          "date": "2026-09-14",
+          "type": "RECEIVE_AND_DELIVER",
+          "symbol": "EXLEV",
+          "quantity": "102",
+          "net_amount": {
+            "amount": "1122.00",
+            "currency": "USD"
+          },
+          "activity_type": "split",
+          "description": "REVERSE SPLIT R/S FROM 000000AA3#REOR M0000000001 EXAMPLE LEVERAGED ETF (EXLEV) (Margin)",
+          "asset_type": "COLLECTIVE_INVESTMENT",
+          "corporate_action_id": "2026-09-14-000000AA3",
+          "split_ratio": {
+            "new": "1",
+            "old": "20"
+          },
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r11",
+          "date": "2026-09-14",
+          "type": "RECEIVE_AND_DELIVER",
+          "quantity": "-2050",
+          "net_amount": {
+            "amount": "-1025.00",
+            "currency": "USD"
+          },
+          "activity_type": "split",
+          "description": "REVERSE SPLIT R/S TO 000000AB1#REOR M0000000000 EXAMPLE LEVERAGED ETF 1 FOR ... (000000AA3) (Margin)",
+          "corporate_action_id": "2026-09-14-000000AA3",
+          "split_ratio": {
+            "new": "1",
+            "old": "20"
+          },
+          "cusip": "000000AA3",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r10",
+          "date": "2026-07-17",
+          "type": "RECEIVE_AND_DELIVER",
+          "symbol": "EXLEV 260717C00003000",
+          "quantity": "3",
+          "net_amount": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "activity_type": "expiration",
+          "description": "EXPIRED CALL (EXLEV) EXAMPLE LEVERAGED ETF JUL 17 26 $3 as of 2026-07-17 (Margin)",
+          "asset_type": "OPTION",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r9",
+          "date": "2026-06-19",
+          "type": "RECEIVE_AND_DELIVER",
+          "symbol": "EXLEV 260619C00002000",
+          "quantity": "5",
+          "net_amount": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "activity_type": "expiration",
+          "description": "EXPIRED CALL (EXLEV) EXAMPLE LEVERAGED ETF JUN 19 26 $2 as of 2026-06-19 (Margin)",
+          "asset_type": "OPTION",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r8",
+          "date": "2026-05-15",
+          "type": "TRADE",
+          "symbol": "EXLEV 260717C00003000",
+          "quantity": "-3",
+          "price": "0.2",
+          "net_amount": {
+            "amount": "60.00",
+            "currency": "USD"
+          },
+          "position_effect": "OPENING",
+          "activity_type": "sell",
+          "description": "YOU SOLD OPENING TRANSACTION CALL (EXLEV) EXAMPLE LEVERAGED ETF JUL 17 26 $3 (100 SHS) (Margin)",
+          "asset_type": "OPTION",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r7",
+          "date": "2026-05-01",
+          "type": "TRADE",
+          "symbol": "EXLEV 260619C00002000",
+          "quantity": "-5",
+          "price": "0.3",
+          "net_amount": {
+            "amount": "150.00",
+            "currency": "USD"
+          },
+          "position_effect": "OPENING",
+          "activity_type": "sell",
+          "description": "YOU SOLD OPENING TRANSACTION CALL (EXLEV) EXAMPLE LEVERAGED ETF JUN 19 26 $2 (100 SHS) (Margin)",
+          "asset_type": "OPTION",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r6",
+          "date": "2026-03-20",
+          "type": "TRADE",
+          "symbol": "SAMPL",
+          "quantity": "-100",
+          "price": "55",
+          "net_amount": {
+            "amount": "5500.00",
+            "currency": "USD"
+          },
+          "position_effect": "CLOSING",
+          "activity_type": "sell",
+          "description": "YOU SOLD ASSIGNED CALLS AS OF 03-20-26 SAMPLE CORP (SAMPL) (Margin)",
+          "asset_type": "EQUITY",
+          "option_event": "assignment",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r5",
+          "date": "2026-03-20",
+          "type": "RECEIVE_AND_DELIVER",
+          "symbol": "SAMPL 260320C00055000",
+          "quantity": "1",
+          "net_amount": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "activity_type": "assignment",
+          "description": "ASSIGNED as of Mar-20-2026 CALL (SAMPL) SAMPLE CORP MAR 20 26 $55 (100 SHS) (Margin)",
+          "asset_type": "OPTION",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r4",
+          "date": "2026-03-03",
+          "type": "TRADE",
+          "symbol": "SAMPL 260320C00055000",
+          "quantity": "-1",
+          "price": "1.21",
+          "net_amount": {
+            "amount": "120.00",
+            "currency": "USD"
+          },
+          "position_effect": "OPENING",
+          "activity_type": "sell",
+          "description": "YOU SOLD OPENING TRANSACTION CALL (SAMPL) SAMPLE CORP MAR 20 26 $55 (100 SHS) (Margin)",
+          "asset_type": "OPTION",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r3",
+          "date": "2026-03-02",
+          "type": "TRADE",
+          "symbol": "SAMPL",
+          "quantity": "100",
+          "price": "50",
+          "net_amount": {
+            "amount": "-5000.00",
+            "currency": "USD"
+          },
+          "position_effect": "OPENING",
+          "activity_type": "buy",
+          "description": "YOU BOUGHT SAMPLE CORP (SAMPL) (Margin)",
+          "asset_type": "EQUITY",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r2",
+          "date": "2026-03-02",
+          "type": "TRADE",
+          "symbol": "EXLEV",
+          "quantity": "1050",
+          "price": "1",
+          "net_amount": {
+            "amount": "-1050.00",
+            "currency": "USD"
+          },
+          "position_effect": "OPENING",
+          "activity_type": "buy",
+          "description": "YOU BOUGHT EXAMPLE LEVERAGED ETF (EXLEV) (Margin)",
+          "asset_type": "COLLECTIVE_INVESTMENT",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        },
+        {
+          "id": "fid-r1",
+          "date": "2026-02-02",
+          "type": "TRADE",
+          "symbol": "EXLEV",
+          "quantity": "1000",
+          "price": "1.5",
+          "net_amount": {
+            "amount": "-1500.00",
+            "currency": "USD"
+          },
+          "position_effect": "OPENING",
+          "activity_type": "buy",
+          "description": "YOU BOUGHT EXAMPLE LEVERAGED ETF (EXLEV) (Margin)",
+          "asset_type": "COLLECTIVE_INVESTMENT",
+          "account_id": "1111",
+          "account_number": "\u20261111",
+          "account_name": "Individual (sample)",
+          "account_kind": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        }
+      ]
+    }
+  },
+  "revisions": {
+    "brokerage-transaction-list/v1": 1
+  }
+}
