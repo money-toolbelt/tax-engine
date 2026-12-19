@@ -1,7 +1,7 @@
 //! CSV writers for Form 8949 rows: the Form 8949 statement (TaxAct's field
 //! names) and Cash App Taxes' upload layout.
 
-use super::rows::{Basis, Disposition, Term};
+use super::rows::{Basis, Book, Term, Unfilable};
 use super::{plain, us_date};
 
 /// RFC 4180 field quoting: only when the field needs it.
@@ -40,10 +40,14 @@ pub const CSV_HEADER: [&str; 11] = [
 ];
 
 /// The Form 8949 statement as CSV: columns (a)–(h) plus the box and the
-/// holding period, one row per lot.
-pub fn csv(rows: &[Disposition], basis: Basis) -> String {
+/// holding period, one row per lot. A book with a known reason
+/// ([`Book::unfilable`]) is refused with that reason.
+pub fn csv(book: &Book, basis: Basis) -> Result<String, Unfilable> {
+    if let Some(why) = book.unfilable() {
+        return Err(why);
+    }
     let mut out = csv_line(&CSV_HEADER.map(String::from));
-    for row in rows {
+    for row in &book.rows {
         let wash = !row.wash_disallowed.is_zero();
         out.push_str(&csv_line(&[
             row.description(),
@@ -68,7 +72,7 @@ pub fn csv(rows: &[Disposition], basis: Basis) -> String {
             .into(),
         ]));
     }
-    out
+    Ok(out)
 }
 
 /// Cash App Taxes' upload header, in its required order.
@@ -83,10 +87,14 @@ pub const CASHAPP_HEADER: [&str; 7] = [
 ];
 
 /// The Cash App Taxes CSV: seven columns, MM/DD/YYYY dates, bare decimals,
-/// a blank wash column when nothing was disallowed.
-pub fn cashapp_csv(rows: &[Disposition], basis: Basis) -> String {
+/// a blank wash column when nothing was disallowed. A book with a known
+/// reason ([`Book::unfilable`]) is refused with that reason.
+pub fn cashapp_csv(book: &Book, basis: Basis) -> Result<String, Unfilable> {
+    if let Some(why) = book.unfilable() {
+        return Err(why);
+    }
     let mut out = csv_line(&CASHAPP_HEADER.map(String::from));
-    for row in rows {
+    for row in &book.rows {
         out.push_str(&csv_line(&[
             row.description(),
             us_date(&row.acquired),
@@ -101,7 +109,7 @@ pub fn cashapp_csv(rows: &[Disposition], basis: Basis) -> String {
             basis.letter(row.term).to_string(),
         ]));
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -113,7 +121,7 @@ mod tests {
     #[test]
     fn csv_matches_the_golden_file() {
         let book = golden_book();
-        let out = csv(&book.rows, Basis::Reported);
+        let out = csv(&book, Basis::Reported).expect("filable");
         assert_crlf(&out);
         assert_eq!(lf(&out), include_str!("testdata/form8949.csv.golden"));
     }
@@ -121,12 +129,33 @@ mod tests {
     #[test]
     fn cashapp_csv_matches_the_golden_file() {
         let book = golden_book();
-        let out = cashapp_csv(&book.rows, Basis::Reported);
+        let out = cashapp_csv(&book, Basis::Reported).expect("filable");
         assert_crlf(&out);
         assert_eq!(
             lf(&out),
             include_str!("testdata/form8949-cashapp.csv.golden")
         );
+    }
+
+    /// A book with undated rows, or rows that disagree with the engine, is
+    /// refused by both writers, with the reason.
+    #[test]
+    fn an_unfilable_book_is_refused() {
+        let mut undated = golden_book();
+        undated.undated_rows = 1;
+        assert_eq!(
+            csv(&undated, Basis::Reported),
+            Err(Unfilable::UndatedRows(1))
+        );
+        assert_eq!(
+            cashapp_csv(&undated, Basis::Reported),
+            Err(Unfilable::UndatedRows(1))
+        );
+        let mut diverged = golden_book();
+        diverged.rows_gain += crate::estimate::amount::Amount::parse("1.00").unwrap();
+        let why = csv(&diverged, Basis::Reported).expect_err("refused");
+        assert_eq!(why.code(), "export_engine_divergence");
+        assert!(cashapp_csv(&diverged, Basis::Reported).is_err());
     }
 
     #[test]

@@ -602,25 +602,42 @@ pub fn check(p: &Payment, w: &Window, before: Side, after: Side) -> Check {
 /// A lot's identity across two captures: its acquisition date and quantity.
 type LotKey = (String, i64);
 
+/// A capture's lots by identity, and the lots that have none.
+struct Keyed {
+    /// Each lot whose key is its own.
+    lots: BTreeMap<LotKey, Amount>,
+    /// Keys two or more lots share: ambiguous, so not compared.
+    ambiguous: BTreeMap<LotKey, usize>,
+    /// Lots without a date, a quantity or a basis.
+    incomplete: usize,
+}
+
 /// The lots of `rows` by identity; a key seen twice is ambiguous and left
-/// out, as is a lot without a date, a quantity or a basis.
-fn lots_by_key(rows: &[&SymbolPosition]) -> BTreeMap<LotKey, Amount> {
-    let mut seen: BTreeMap<LotKey, Option<Amount>> = BTreeMap::new();
+/// out, as is a lot without a date, a quantity or a basis. Both are
+/// counted, so a check never reads lots it could not compare as moved.
+fn lots_by_key(rows: &[&SymbolPosition]) -> Keyed {
+    let mut seen: BTreeMap<LotKey, (Amount, usize)> = BTreeMap::new();
+    let mut incomplete = 0;
     for lot in rows.iter().flat_map(|r| &r.lots) {
         let (Some(day), Some(qty), Some(basis)) = (
             lot.acquired.clone(),
             lot.quantity.as_deref().and_then(parse_qty),
             lot.cost_basis,
         ) else {
+            incomplete += 1;
             continue;
         };
         seen.entry((day, qty))
-            .and_modify(|b| *b = None)
-            .or_insert(Some(basis));
+            .and_modify(|(_, n)| *n += 1)
+            .or_insert((basis, 1));
     }
-    seen.into_iter()
-        .filter_map(|(k, b)| Some((k, b?)))
-        .collect()
+    let (lots, ambiguous): (BTreeMap<_, _>, BTreeMap<_, _>) =
+        seen.into_iter().partition(|(_, (_, n))| *n == 1);
+    Keyed {
+        lots: lots.into_iter().map(|(k, (b, _))| (k, b)).collect(),
+        ambiguous: ambiguous.into_iter().map(|(k, (_, n))| (k, n)).collect(),
+        incomplete,
+    }
 }
 
 fn by_lot(
@@ -632,8 +649,15 @@ fn by_lot(
     let mut moved = 0;
     let mut drop = Amount::ZERO;
     let mut unmoved = Vec::new();
-    for (key, basis_before) in &before {
-        let Some(basis_after) = after.get(key) else {
+    // Earlier lots that could not be compared: ambiguous or incomplete in
+    // the earlier capture, or ambiguous in the later one. A lot absent
+    // from the later capture was sold, and its sale is named apart.
+    let mut uncompared = before.incomplete + before.ambiguous.values().sum::<usize>();
+    for (key, basis_before) in &before.lots {
+        let Some(basis_after) = after.lots.get(key) else {
+            if after.ambiguous.contains_key(key) {
+                uncompared += 1;
+            }
             continue;
         };
         if basis_after < basis_before {
@@ -651,6 +675,13 @@ fn by_lot(
         return Err(
             "no lot is in both captures with the same acquisition date and quantity".to_string(),
         );
+    }
+    if unmoved.is_empty() && uncompared > 0 {
+        return Err(format!(
+            "{moved} lot(s) fell, but {uncompared} lot(s) of the earlier capture could not be \
+             compared (two lots share an acquisition date and quantity, or a lot states no \
+             date, quantity or basis), so a lot whose basis did not fall could be among them"
+        ));
     }
     Ok((moved, drop, unmoved))
 }
@@ -871,7 +902,7 @@ pub fn sold_across(payments: &[Payment], pairs: &[Pair]) -> Vec<SoldAcross> {
             symbol: pair.symbol.clone(),
             opened: pair.opened.clone(),
             closed: pair.closed.clone(),
-            quantity: fmt_qty(pair.quantity),
+            quantity: fmt_qty(pair.traded_quantity()),
             dates,
             return_of_capital: p.amount,
         });

@@ -1,6 +1,6 @@
 //! TXF v042 writer for Form 8949 rows ([`super::rows::Disposition`]).
 
-use super::rows::{Basis, Disposition, Term};
+use super::rows::{Basis, Book, Term, Unfilable};
 use super::{plain, us_date};
 
 /// TXF v042. The header names the version, the exporting program and the
@@ -8,8 +8,17 @@ use super::{plain, us_date};
 /// date acquired, date sold, cost basis, sales net, and the disallowed wash
 /// amount (an empty `$` line when there is none, per the spec's Example 2).
 /// Lines end CRLF, the Windows convention of the Quicken files TurboTax and
-/// H&R Block were built to read.
-pub fn txf(rows: &[Disposition], basis: Basis, program: &str, export_date_iso: &str) -> String {
+/// H&R Block were built to read. A book with a known reason
+/// ([`Book::unfilable`]) is refused with that reason, and nothing is written.
+pub fn txf(
+    book: &Book,
+    basis: Basis,
+    program: &str,
+    export_date_iso: &str,
+) -> Result<String, Unfilable> {
+    if let Some(why) = book.unfilable() {
+        return Err(why);
+    }
     let mut out = String::new();
     let mut line = |s: &str| {
         out.push_str(s);
@@ -19,7 +28,7 @@ pub fn txf(rows: &[Disposition], basis: Basis, program: &str, export_date_iso: &
     line(&format!("A{program}"));
     line(&format!("D {}", us_date(export_date_iso)));
     line("^");
-    for row in rows {
+    for row in &book.rows {
         line("TD");
         line(&format!("N{}", refnum(basis, row.term)));
         line("C1");
@@ -36,7 +45,7 @@ pub fn txf(rows: &[Disposition], basis: Basis, program: &str, export_date_iso: &
         }
         line("^");
     }
-    out
+    Ok(out)
 }
 
 /// The TXF v042 refnum (spec entries of 11/30/2011): 321/711/712
@@ -66,9 +75,21 @@ mod tests {
     #[test]
     fn txf_matches_the_golden_file() {
         let book = golden_book();
-        let out = txf(&book.rows, Basis::Reported, "tax-cli test", "2026-09-23");
+        let out = txf(&book, Basis::Reported, "tax-cli test", "2026-09-23").expect("filable");
         assert_crlf(&out);
         assert_eq!(lf(&out), include_str!("testdata/form8949.txf.golden"));
+    }
+
+    /// A book with undated rows is refused: refnums 673/715/716 are never
+    /// written through the public writer.
+    #[test]
+    fn an_undated_book_is_refused() {
+        let mut book = golden_book();
+        book.undated_rows = 2;
+        assert_eq!(
+            txf(&book, Basis::Reported, "tax-cli test", "2026-09-23"),
+            Err(Unfilable::UndatedRows(2))
+        );
     }
 
     #[test]

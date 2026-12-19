@@ -36,54 +36,48 @@ fn warning<'a>(r: &'a RealizedYtd, code: &str) -> Option<&'a str> {
         .map(|w| w.message.as_str())
 }
 
-/// The reverse split the fid rows carry: 2,050 old shares, 1-for-20, 102
-/// new whole shares and cash for the half share left over, then all 102
-/// sold. The whole basis is recovered against the sale and the cash; no
+/// An invented 1-for-40 reverse split: 500 old shares in two lots become
+/// 12 new whole shares and cash for the half share left over, then all 12
+/// are sold. The whole basis is recovered against the sale and the cash; no
 /// old share stays open.
 fn reverse_split_book() -> Vec<Trade> {
     vec![
-        trade("2026-02-02", "EXLEV", "1000", "-1500.00", Effect::Opening),
-        trade("2026-03-02", "EXLEV", "1050", "-1050.00", Effect::Opening),
-        leg(
-            "2026-09-14",
-            "",
-            "-2050",
-            "2026-09-14-000000AA3",
-            Some((1, 20)),
-        ),
-        leg("2026-09-14", "EXLEV", "102", "2026-09-14-000000AA3", None),
-        cash_in_lieu("2026-09-14", "EXLEV", "5.50", "2026-09-14-000000AA3"),
-        trade("2026-10-01", "EXLEV", "-102", "1122.00", Effect::Closing),
+        trade("2026-02-02", "RVSPL", "300", "-3000.00", Effect::Opening),
+        trade("2026-02-03", "RVSPL", "200", "-2000.00", Effect::Opening),
+        leg("2026-04-01", "", "-500", "rev-sample", Some((1, 40))),
+        leg("2026-04-01", "RVSPL", "12", "rev-sample", None),
+        cash_in_lieu("2026-04-01", "RVSPL", "5.00", "rev-sample"),
+        trade("2026-05-01", "RVSPL", "-12", "4500.00", Effect::Closing),
     ]
 }
 
 #[test]
 fn a_reverse_split_rescales_the_lots_and_sells_the_fraction_for_its_cash() {
     let r = compute(&[of(reverse_split_book())], EOY);
-    // 1,122.00 + 5.50 − 2,550.00: the loss the cash says, not a gain on 102
-    // old shares with 1,948 left open.
-    assert_eq!(r.short_term, amt("-1422.50"));
+    // 4,500.00 + 5.00 − 5,000.00: the loss the cash says, not a gain on 12
+    // old shares with 488 left open.
+    assert_eq!(r.short_term, amt("-495.00"));
     assert!(r.open_lots.is_empty(), "{:?}", r.open_lots);
     assert_eq!(r.open_cost_basis, Amount::ZERO);
     assert_eq!(r.unmatched_closes, 0);
-    // The half share: its pro-rata basis, 2,550 × 0.5 / 102.5.
+    // The half share: its pro-rata basis, 5,000 × 0.5 / 12.5.
     let half: Vec<&Pair> = r
         .pairs
         .iter()
-        .filter(|p| p.closed == "2026-09-14")
+        .filter(|p| p.closed == "2026-04-01")
         .collect();
     assert_eq!(half.iter().map(|p| p.quantity).sum::<i64>(), 500_000);
     assert_eq!(
         half.iter().map(|p| p.close_cash).sum::<Amount>(),
-        amt("5.50")
+        amt("5.00")
     );
-    // Pro rata over both lots: 0.243902 of the first, 0.256098 of the
-    // second, their basis 7.32 + 5.12 = 12.44 (2,550 × 0.5 / 102.5).
+    // Pro rata over both lots: 0.3 of the first, 0.2 of the second, their
+    // basis 120.00 + 80.00 = 200.00 (5,000 × 0.5 / 12.5).
     let basis: Vec<Amount> = half.iter().map(|p| p.open_cash).collect();
-    assert_eq!(basis, vec![amt("-7.32"), amt("-5.12")]);
+    assert_eq!(basis, vec![amt("-120.00"), amt("-80.00")]);
     // Each lot keeps its acquisition date.
     let opened: BTreeSet<&str> = r.pairs.iter().map(|p| p.opened.as_str()).collect();
-    assert_eq!(opened, BTreeSet::from(["2026-02-02", "2026-03-02"]));
+    assert_eq!(opened, BTreeSet::from(["2026-02-02", "2026-02-03"]));
     assert!(warning(&r, "realized_splits").is_none(), "{:?}", r.warnings);
     assert!(
         warning(&r, "realized_flat_open_lots").is_none(),
@@ -93,9 +87,9 @@ fn a_reverse_split_rescales_the_lots_and_sells_the_fraction_for_its_cash() {
     let s = &r.splits[0];
     assert_eq!(
         (s.symbol.as_str(), s.ratio, s.fraction),
-        ("EXLEV", Ratio::of(1, 20), 500_000)
+        ("RVSPL", Ratio::of(1, 40), 500_000)
     );
-    assert_eq!(s.held_before, 2_050_000_000);
+    assert_eq!(s.held_before, 500_000_000);
 }
 
 /// A sale before a forward split reports the shares it sold, while the
@@ -144,14 +138,15 @@ fn a_forward_split_posted_as_its_increase_scales_the_book() {
     assert!(warning(&r, "realized_splits").is_none(), "{:?}", r.warnings);
 }
 
-/// With no ratio on any row, the legs give it: 2,050 into 102 and cash is
-/// 1-for-20.
+/// With no ratio on any row, the legs give it: 500 into 12 and cash fits
+/// 1-for-39 first, the smallest ratio that leaves under a share; the loss
+/// is the same, since the whole basis is recovered either way.
 #[test]
 fn an_unstated_ratio_is_derived_from_the_legs() {
     let mut book = reverse_split_book();
     book[2].split.as_mut().unwrap().ratio = None;
     let r = compute(&[of(book)], EOY);
-    assert_eq!(r.short_term, amt("-1422.50"));
+    assert_eq!(r.short_term, amt("-495.00"));
     assert!(r.splits[0].derived);
 }
 
@@ -267,17 +262,17 @@ fn holdings_from_before_the_split_are_read_in_the_new_shares() {
 fn a_split_the_book_cannot_place_is_named() {
     let r = compute(
         &[of(vec![
-            trade("2026-01-05", "OLDSYM", "2050", "-2550.00", Effect::Opening),
-            leg("2026-09-14", "", "-2050", "x", Some((1, 20))),
-            leg("2026-09-14", "EXLEV", "102", "x", None),
-            cash_in_lieu("2026-09-14", "EXLEV", "5.50", "x"),
+            trade("2026-02-02", "OLDSYM", "500", "-5000.00", Effect::Opening),
+            leg("2026-04-01", "", "-500", "x", Some((1, 40))),
+            leg("2026-04-01", "RVSPL", "12", "x", None),
+            cash_in_lieu("2026-04-01", "RVSPL", "5.00", "x"),
         ])],
         EOY,
     );
     let w = warning(&r, "realized_splits").expect("named");
     assert!(w.contains("000000AA3"), "{w}");
     assert!(
-        w.contains("removed 2050 old shares and the book held 0"),
+        w.contains("removed 500 old shares and the book held 0"),
         "{w}"
     );
 }

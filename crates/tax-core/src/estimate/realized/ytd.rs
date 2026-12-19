@@ -61,8 +61,9 @@ pub struct RealizedYtd {
     /// Every matched slice: one lot (or the part of it) closed by one
     /// trade, with its § 1091 adjustments and its holding period. Σ
     /// [`Pair::gain`] over the pairs is `short_term + long_term`. The Form
-    /// 8949 export (`crate::export::rows`) writes one row per pair, so the
-    /// figure and the rows are one computation. The year's sales only.
+    /// 8949 export (`crate::export::rows`) writes one row per pair outside
+    /// § 1256; the § 1256 pairs go on Form 6781, so the rows plus
+    /// `section_1256.matched_pl` equal the figure. The year's sales only.
     pub pairs: Vec<Pair>,
     /// The lots open at the end of the year, one entry per run of shares
     /// with one basis and one holding period. Σ ([`OpenLot::cost`] +

@@ -205,6 +205,72 @@ fn published_lots_are_compared_one_by_one() {
     assert_eq!(c.outcome.status(), "unchecked");
 }
 
+/// Lots that cannot be told apart (one acquisition date, one quantity), or
+/// that state no basis, are not compared; when no compared lot stayed
+/// flat, the check is unchecked rather than moved, since a lot whose basis
+/// did not fall could be among them.
+#[test]
+fn lots_that_cannot_be_compared_never_read_as_moved() {
+    let p = Payment {
+        provider: "etrd".into(),
+        ..payment()
+    };
+    let with_lots = |lots: Vec<TaxLot>| SymbolPosition {
+        provider: "etrd".into(),
+        lots,
+        ..position("SMPLT", "250", 0)
+    };
+    let twins = |basis: i64| {
+        vec![
+            lot("2025-01-10", "100", 500_000),
+            lot("2025-06-01", "50", basis),
+            lot("2025-06-01", "50", basis),
+        ]
+    };
+    let before = [with_lots(twins(300_000))];
+    let fell = [with_lots(vec![
+        lot("2025-01-10", "100", 498_700),
+        lot("2025-06-01", "50", 300_000),
+        lot("2025-06-01", "50", 300_000),
+    ])];
+    let c = chk(&p, snap("2026-03-01", &before), snap("2026-04-01", &fell));
+    let Outcome::Unchecked { reason } = &c.outcome else {
+        panic!("{:?}", c.outcome);
+    };
+    assert!(
+        reason.contains("1 lot(s) fell, but 2 lot(s) of the earlier capture could not be compared"),
+        "{reason}"
+    );
+
+    // A lot with no basis in the earlier capture is not compared either.
+    let mut no_basis = lot("2025-06-01", "50", 0);
+    no_basis.cost_basis = None;
+    let before = [with_lots(vec![lot("2025-01-10", "100", 500_000), no_basis])];
+    let c = chk(&p, snap("2026-03-01", &before), snap("2026-04-01", &fell));
+    assert_eq!(c.outcome.status(), "unchecked");
+
+    // Ambiguous only in the later capture: the earlier lot is not compared.
+    let before = [with_lots(vec![
+        lot("2025-01-10", "100", 500_000),
+        lot("2025-06-01", "50", 300_000),
+    ])];
+    let c = chk(&p, snap("2026-03-01", &before), snap("2026-04-01", &fell));
+    assert_eq!(c.outcome.status(), "unchecked");
+
+    // Every lot compared and fallen: moved.
+    let after = [with_lots(vec![
+        lot("2025-01-10", "100", 498_700),
+        lot("2025-06-01", "50", 299_000),
+    ])];
+    let c = chk(&p, snap("2026-03-01", &before), snap("2026-04-01", &after));
+    assert_eq!(
+        c.outcome,
+        Outcome::Moved {
+            drop: Amount::from_cents(2_300)
+        }
+    );
+}
+
 /// The holes are named, never read as a basis that moved or did not.
 #[test]
 fn what_the_captures_cannot_answer_is_unchecked() {
@@ -606,4 +672,89 @@ fn sales_of_shares_held_through_a_payment_are_named() {
         assert!(n.contains(says), "{says}: {n}");
     }
     assert!(sold_note(&[]).is_none());
+
+    // A sale restated by a later 2-for-1 split names the shares it sold.
+    let mut split = pair("2026-01-05", "2026-04-01");
+    split.quantity = 20_000_000;
+    split.restated = crate::estimate::realized::Ratio::of(2, 1);
+    let sold = sold_across(&payments, &[split]);
+    assert_eq!(sold[0].quantity, "10");
+}
+
+/// The JSON every surface publishes: a moved check's `basis_drop`, a
+/// not-moved check's `unmoved`, the `no_symbol` entries, and each sale
+/// in `sold_value`.
+#[test]
+fn the_published_json_carries_each_outcome() {
+    let check = |outcome: Outcome, moved_lots: usize| Check {
+        payment: payment(),
+        before: Some("2026-03-01".into()),
+        after: Some("2026-04-01".into()),
+        outcome,
+        moved_lots,
+    };
+    let checks = [
+        check(
+            Outcome::Moved {
+                drop: Amount::from_cents(1_300),
+            },
+            2,
+        ),
+        check(
+            Outcome::NotMoved {
+                unmoved: vec![Unmoved {
+                    acquired: Some("2025-06-01".into()),
+                    quantity: "50".into(),
+                    basis: Amount::from_cents(300_000),
+                }],
+            },
+            1,
+        ),
+    ];
+    let no_symbol = [("schw".to_string(), Amount::from_cents(4_500))];
+    let v = value(&checks, &no_symbol, &[]);
+    assert_eq!(
+        v["payments"][0],
+        json!({
+            "provider": "fid",
+            "symbol": "SMPLT",
+            "return_of_capital": { "amount": "20.00", "currency": "USD" },
+            "dates": ["2026-03-15"],
+            "before": "2026-03-01",
+            "after": "2026-04-01",
+            "status": "moved",
+            "moved_lots": 2,
+            "basis_drop": { "amount": "13.00", "currency": "USD" },
+        })
+    );
+    assert_eq!(v["payments"][1]["status"], "not_moved");
+    assert_eq!(
+        v["payments"][1]["unmoved"],
+        json!([{ "acquired": "2025-06-01", "quantity": "50", "basis": { "amount": "3000.00", "currency": "USD" } }])
+    );
+    assert_eq!(
+        v["no_symbol"],
+        json!([{ "provider": "schw", "return_of_capital": { "amount": "45.00", "currency": "USD" } }])
+    );
+    let sold = [SoldAcross {
+        provider: "fid".into(),
+        symbol: "SMPLT".into(),
+        opened: "2026-01-05".into(),
+        closed: "2026-04-01".into(),
+        quantity: "10".into(),
+        dates: vec!["2026-03-15".into()],
+        return_of_capital: Amount::from_cents(2_000),
+    }];
+    assert_eq!(
+        sold_value(&sold),
+        json!([{
+            "provider": "fid",
+            "symbol": "SMPLT",
+            "opened": "2026-01-05",
+            "closed": "2026-04-01",
+            "quantity": "10",
+            "dates": ["2026-03-15"],
+            "return_of_capital": { "amount": "20.00", "currency": "USD" },
+        }])
+    );
 }

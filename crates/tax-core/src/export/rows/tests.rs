@@ -315,6 +315,154 @@ fn a_loss_washed_into_an_open_lot_is_carried() {
     assert_eq!(book.deferred_into_open_basis, amt("100.00"));
     assert!(book.agrees());
     assert!(book.warnings.is_empty());
+    let c = caveats(&book, Basis::Reported, &[]);
+    let w = c
+        .iter()
+        .find(|w| w.code == "export_wash_carried")
+        .expect("the open deferral is named");
+    assert!(
+        w.message.starts_with("$100.00 of the W adjustments")
+            && w.message
+                .contains("and $0.00 into shares bought in the next year"),
+        "{}",
+        w.message
+    );
+}
+
+/// One provider's `year`, with the adjacent years' trades attached.
+fn year_of(
+    year: u16,
+    earlier: Vec<Trade>,
+    trades: Vec<Trade>,
+    later: Vec<Trade>,
+) -> ProviderTrades {
+    use crate::estimate::realized::{HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason};
+    ProviderTrades {
+        history: Some(LotHistory {
+            year,
+            earlier,
+            gap: HistoryGap {
+                year: year - 2,
+                unreadable: false,
+            },
+            next_year: if later.is_empty() {
+                NextYear::Missing
+            } else {
+                NextYear::Read
+            },
+            later,
+            holdings: Holdings::Unverified(UnverifiedReason::NoCapture),
+            feed_gaps: Vec::new(),
+            earlier_wash_only: Vec::new(),
+            later_wash_only: Vec::new(),
+        }),
+        ..of("schw", trades)
+    }
+}
+
+fn december_loss() -> Vec<Trade> {
+    vec![
+        trade("2026-11-02", "DEC", "10", "-1000.00", Effect::Opening),
+        trade("2026-12-20", "DEC", "-10", "600.00", Effect::Closing),
+    ]
+}
+
+fn january_rebuy() -> Vec<Trade> {
+    vec![
+        trade("2027-01-05", "DEC", "10", "-620.00", Effect::Opening),
+        trade("2027-01-12", "DEC", "-10", "640.00", Effect::Closing),
+    ]
+}
+
+/// A December loss washed by a January buy: no row of this year takes it
+/// back, and the caveat names the part carried into the next year.
+#[test]
+fn a_loss_washed_into_the_next_year_is_named_as_carried() {
+    let book = build(
+        &[year_of(2026, vec![], december_loss(), january_rebuy())],
+        "2027-03-01",
+    );
+    assert_eq!(book.rows.len(), 1);
+    assert_eq!(
+        book.realized.wash_sales.deferred_into_next_year,
+        amt("400.00")
+    );
+    assert!(book.agrees(), "{}", book.reconciliation());
+    let c = caveats(&book, Basis::Reported, &[]);
+    let w = c
+        .iter()
+        .find(|w| w.code == "export_wash_carried")
+        .expect("the next-year deferral is named");
+    assert!(
+        w.message.starts_with("$0.00 of the W adjustments")
+            && w.message
+                .contains("and $400.00 into shares bought in the next year"),
+        "{}",
+        w.message
+    );
+}
+
+/// The next year: its January lot's row carries the earlier year's
+/// disallowed loss in its basis, and the caveat says so.
+#[test]
+fn an_earlier_years_wash_carried_into_a_row_is_named() {
+    let book = build(
+        &[year_of(2027, december_loss(), january_rebuy(), vec![])],
+        "2027-12-31",
+    );
+    assert_eq!(book.rows.len(), 1);
+    assert_eq!(book.rows[0].basis, amt("1020.00"));
+    assert!(book.agrees(), "{}", book.reconciliation());
+    let c = caveats(&book, Basis::Reported, &[]);
+    let w = c
+        .iter()
+        .find(|w| w.code == "export_wash_carried_in")
+        .expect("the carried-in loss is named");
+    assert!(
+        w.message.starts_with("$400.00 of the rows' basis"),
+        "{}",
+        w.message
+    );
+    assert!(!c.iter().any(|w| w.code == "export_wash_carried"));
+}
+
+/// A row that sold shares held through a return of capital is named, in
+/// the shares it traded; a row sold before the payment is not.
+#[test]
+fn a_row_sold_across_a_return_of_capital_is_named() {
+    let book = build(
+        &[of(
+            "fid",
+            vec![
+                trade("2026-01-05", "FND", "10", "-1000.00", Effect::Opening),
+                trade("2026-02-01", "FND", "-4", "420.00", Effect::Closing),
+                trade("2026-05-01", "FND", "-6", "650.00", Effect::Closing),
+            ],
+        )],
+        EOY,
+    );
+    let paid = [Payment {
+        provider: "fid".into(),
+        symbol: "FND".into(),
+        amount: amt("30.00"),
+        dates: vec!["2026-03-15".into()],
+    }];
+    let c = caveats(&book, Basis::Reported, &paid);
+    let w = c
+        .iter()
+        .find(|w| w.code == "export_return_of_capital")
+        .expect("named");
+    assert!(
+        w.message
+            .contains("FND 6 shares at fid bought 2026-01-05 and sold 2026-05-01"),
+        "{}",
+        w.message
+    );
+    assert!(!w.message.contains("sold 2026-02-01"), "{}", w.message);
+    assert!(w.message.contains("Form 8949 code B"), "{}", w.message);
+    assert!(!caveats(&book, Basis::Reported, &[])
+        .iter()
+        .any(|w| w.code == "export_return_of_capital"));
 }
 
 /// A loss washed by a purchase in a retirement account: the losing row
@@ -345,10 +493,10 @@ fn a_loss_washed_by_an_ira_purchase_carries_code_w() {
     assert_eq!(book.deferred_into_open_basis, Amount::ZERO);
     assert!(book.realized.open_lots.is_empty());
     assert!(book.agrees(), "{}", book.reconciliation());
-    let csv = super::super::csv::csv(&book.rows, Basis::Reported);
+    let csv = super::super::csv::csv(&book, Basis::Reported).expect("filable");
     let row = csv.lines().nth(1).expect("one row");
     assert!(row.contains(",W,W,100.00,"), "{row}");
-    let warnings = caveats(&book, Basis::Reported);
+    let warnings = caveats(&book, Basis::Reported, &[]);
     let w = warnings
         .iter()
         .find(|w| w.code == "export_wash_retirement")
@@ -621,15 +769,15 @@ fn codes(w: &[Warning]) -> Vec<&str> {
 #[test]
 fn more_rows_than_the_importers_take_is_named() {
     let at = round_trips(IMPORT_ROW_LIMIT);
-    assert!(!codes(&caveats(&at, Basis::Reported)).contains(&"export_row_limit"));
+    assert!(!codes(&caveats(&at, Basis::Reported, &[])).contains(&"export_row_limit"));
     let over = round_trips(IMPORT_ROW_LIMIT + 1);
-    assert!(codes(&caveats(&over, Basis::Reported)).contains(&"export_row_limit"));
+    assert!(codes(&caveats(&over, Basis::Reported, &[])).contains(&"export_row_limit"));
 }
 
 #[test]
 fn caveats_follow_the_basis_and_end_with_the_engine_warnings() {
     let book = golden_book();
-    let c = caveats(&book, Basis::NotReported);
+    let c = caveats(&book, Basis::NotReported, &[]);
     assert!(c[0].message.contains("box B (short-term) or E (long-term)"));
     assert!(c[0].message.contains("not-reported"));
     let tail = &c[c.len() - book.realized.warnings.len()..];

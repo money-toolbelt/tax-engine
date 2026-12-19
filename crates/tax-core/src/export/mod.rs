@@ -8,8 +8,9 @@
 //! The realized-gains engine (`estimate::realized::compute`) pairs the
 //! year's trades and runs the § 1091 pass; it keeps every matched slice as
 //! a `Pair` with its wash adjustments and holding period, and its
-//! `short_term + long_term` is the sum of those pairs. [`rows::build_with`] maps each pair to one Form 8949 row, so the
-//! figure and the rows are one computation. A disallowed loss is the row's
+//! `short_term + long_term` is the sum of those pairs. [`rows::build_with`]
+//! maps each pair outside § 1256 to one Form 8949 row, so the figure and
+//! the rows are one computation. A disallowed loss is the row's
 //! column (g) adjustment with code W; loss deferred into replacement shares
 //! raises the basis of the rows that later sell those specific shares; the
 //! part deferred into shares still open at year end is carried
@@ -30,7 +31,12 @@
 //!   `realized_unmatched_closes` warning names it. The broker's 1099-B has
 //!   those rows.
 //! - **A date that does not parse.** The row's holding period is
-//!   [`rows::Term::Unknown`] and its box is `?`; no file is written.
+//!   [`rows::Term::Unknown`] and its box is `?`. [`rows::Book::unfilable`]
+//!   reports it, and the writers refuse the book with that reason.
+//!
+//! Every writer takes the whole [`rows::Book`] and returns
+//! `Result<String, rows::Unfilable>`: a book whose rows disagree with the
+//! engine, or that holds an undated row, writes no file.
 //!
 //! ## Formats
 //!

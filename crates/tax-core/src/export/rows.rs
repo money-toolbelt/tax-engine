@@ -12,6 +12,7 @@ use crate::estimate::amount::Amount;
 use crate::estimate::engine::Warning;
 pub use crate::estimate::realized::Term;
 use crate::estimate::realized::{self, Pair, ProviderTrades, RealizedYtd, WashIdentity};
+use crate::estimate::return_of_capital::{self, Payment};
 
 /// TaxAct's import cap (the predecessor's docs/export.md), applied to every
 /// format as a conservative default: the TXF importers publish no cap. The
@@ -361,8 +362,11 @@ pub fn build_with(sources: &[ProviderTrades], as_of: &str, identity: WashIdentit
 
 /// Everything a filer must know about the rows, in order: the row-level
 /// warnings, the export's standing caveats, then the engine's warnings
-/// (unmatched closes, unresolved options, skipped rows).
-pub fn caveats(book: &Book, basis: Basis) -> Vec<Warning> {
+/// (unmatched closes, unresolved options, skipped rows). `return_of_capital`
+/// is the year's return of capital ([`return_of_capital::payments`] over the
+/// income rows, which the engine never sees): each row that sold shares held
+/// through one is named, since its basis is the trade price's.
+pub fn caveats(book: &Book, basis: Basis, return_of_capital: &[Payment]) -> Vec<Warning> {
     let mut out = book.warnings.clone();
     out.push(Warning {
         code: "export_basis_assumption".into(),
@@ -420,6 +424,17 @@ pub fn caveats(book: &Book, basis: Basis) -> Vec<Warning> {
                  acquired includes the washed shares' holding period (§ 1223(3)). The \
                  broker's 1099-B shows it only when the wash was inside one account",
                 wash.carried_in.money()
+            ),
+        });
+    }
+    let sold = return_of_capital::sold_across(return_of_capital, &book.realized.pairs);
+    if let Some(note) = return_of_capital::sold_note(&sold) {
+        out.push(Warning {
+            code: "export_return_of_capital".into(),
+            message: format!(
+                "{note}. These rows carry the trade-price basis: where the 1099-B's basis \
+                 already took the return of capital, file the 1099-B's; otherwise lower the \
+                 row's basis by what its shares received (Form 8949 code B)"
             ),
         });
     }
