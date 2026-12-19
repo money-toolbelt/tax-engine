@@ -35,6 +35,7 @@ pub mod pub15t;
 pub mod realized;
 pub mod rental_projection;
 pub mod retirement;
+pub mod return_of_capital;
 pub mod savings;
 pub mod scenario;
 pub mod schedule_e;
