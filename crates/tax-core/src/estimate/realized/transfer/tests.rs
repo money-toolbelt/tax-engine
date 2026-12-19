@@ -1,4 +1,4 @@
-use super::super::tests::trade;
+use super::super::tests::{amt, trade};
 use super::super::*;
 use super::*;
 
@@ -136,6 +136,59 @@ fn no_evidence_leaves_the_transfer_unlinked() {
                 // A sale covered by the book's own buy: no evidence.
                 trade("2026-03-04", "AAA", "1", "-10", Effect::Infer),
                 trade("2026-03-05", "AAA", "-1", "11", Effect::Infer),
+            ],
+        ),
+    ];
+    assert_eq!(link(&mut books), 0);
+}
+
+/// Shares an assignment delivered are the book's: a sale of them is no
+/// evidence of a transfer in, so another book's transfer out is not
+/// inferred into it.
+#[test]
+fn assigned_shares_are_no_evidence_of_a_transfer_in() {
+    let mut assigned = trade("2026-02-20", "PUTX", "1", "0", Effect::Infer);
+    assigned.delivery = Some(Delivery {
+        symbol: "AAA".into(),
+        quantity: parse_qty("100").unwrap(),
+        net_amount: amt("-1000.00"),
+    });
+    let mut books = vec![
+        book(
+            "two",
+            vec![
+                assigned,
+                trade("2026-03-09", "AAA", "-100", "1100", Effect::Infer),
+            ],
+        ),
+        book(
+            "one",
+            vec![
+                trade("2026-01-05", "AAA", "100", "-500", Effect::Infer),
+                transfer("2026-03-02", "AAA", "-100"),
+            ],
+        ),
+    ];
+    assert_eq!(link(&mut books), 0);
+}
+
+/// A date-only feed can list a day's sell before its buy: the day's end is
+/// what counts, so that is no shortfall either.
+#[test]
+fn a_same_day_sell_listed_first_is_no_evidence() {
+    let mut books = vec![
+        book(
+            "two",
+            vec![
+                trade("2026-03-09", "AAA", "-5", "60", Effect::Infer),
+                trade("2026-03-09", "AAA", "5", "-50", Effect::Infer),
+            ],
+        ),
+        book(
+            "one",
+            vec![
+                trade("2026-01-05", "AAA", "5", "-50", Effect::Infer),
+                transfer("2026-03-02", "AAA", "-5"),
             ],
         ),
     ];

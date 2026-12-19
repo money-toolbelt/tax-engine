@@ -443,22 +443,29 @@ fn infer_receipt(books: &[ProviderTrades], from: usize, sent: &Trade) -> Option<
 /// on or after it holding more than the trades explain. With the day and
 /// date of the first such evidence.
 fn evidence(book: &ProviderTrades, symbol: &str, from_day: i64) -> Option<(i64, i64, String)> {
+    // Every row that moves the symbol: its own quantity, and an exercise's or
+    // assignment's share leg ([`super::split::flow`]).
     let mut trades: Vec<&Trade> = rows(book, Span::Earlier)
         .iter()
         .chain(rows(book, Span::Year))
-        .filter(|t| t.valid && t.symbol == symbol)
+        .filter(|t| t.valid && super::split::flow(t, symbol) != 0)
         .collect();
     trades.sort_by(|a, b| a.date.cmp(&b.date));
     let mut position = 0i64;
     let mut deepest = 0i64;
     let mut first: Option<(i64, String)> = None;
-    for t in &trades {
+    // The position is judged at each day's end: a date-only feed can list a
+    // day's sell before its buy, which the replay orders.
+    for (i, t) in trades.iter().enumerate() {
+        // A transfer in still waiting for its sender (its link is unset)
+        // holds shares the book cannot account for either.
+        position += super::split::flow(t, symbol);
+        if trades.get(i + 1).is_some_and(|next| next.date == t.date) {
+            continue;
+        }
         let Some(day) = iso_days(&t.date) else {
             continue;
         };
-        // A transfer in still waiting for its sender (its link is unset)
-        // holds shares the book cannot account for either.
-        position += t.quantity;
         if day >= from_day && position < 0 {
             deepest = deepest.max(-position);
             if first.is_none() {
@@ -472,7 +479,7 @@ fn evidence(book: &ProviderTrades, symbol: &str, from_day: i64) -> Option<(i64, 
             let explained: i64 = trades
                 .iter()
                 .filter(|t| t.date.as_str() <= held.as_of.as_str())
-                .map(|t| t.quantity)
+                .map(|t| super::split::flow(t, symbol))
                 .sum();
             let excess = held.equities.get(symbol).copied().unwrap_or(0) - explained;
             if excess > 0 {

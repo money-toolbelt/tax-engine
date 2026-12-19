@@ -486,10 +486,21 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
         });
     };
     let wash = &out.wash_sales;
+    // A long-held lot's loss washes too: the figure raised is then each
+    // disallowed sale's own term.
+    let raised = if out
+        .pairs
+        .iter()
+        .any(|p| p.term == Term::Long && !p.wash_disallowed.is_zero())
+    {
+        "the figure of each disallowed sale's term, short-term or long-term"
+    } else {
+        "the short-term figure"
+    };
     let mut wash_msg = format!(
         "§ 1091 wash sales ARE detected ({} identity): {} of losses disallowed across \
          {} sale(s), of which {} deferred into still-open replacement shares RAISED \
-         the short-term figure (a replacement closed within the year nets out inside \
+         {raised} (a replacement closed within the year nets out inside \
          the same figure) and {} was a chained cascade (a loss deferred from an \
          earlier wash that washed again). Each sold lot is tested on its own, \
          replacement shares are matched in purchase order and used once, and a \
@@ -620,7 +631,7 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
                  position predates them) — their P/L is NOT computable and {} of closing \
                  cash flow is EXCLUDED from the figure",
                 out.unmatched_closes,
-                out.excluded_cash_flow.money()
+                out.unmatched_cash.money()
             ),
         );
     }
@@ -887,7 +898,8 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
             format!(
                 "an account's realized P/L (before § 1091 adjustments) equals its net \
                  trading cash, less the basis of the lots it carried into the year and \
-                 closed, plus the cash in the lots it opened and still holds, but the \
+                 closed, plus the cash in the lots it opened and still holds and the lot \
+                 cash transfers moved in, net of what they moved out, but the \
                  realized P/L differs from that expected figure by more than {}",
                 CashCheck::TOLERANCE.money(),
             )
@@ -946,11 +958,11 @@ pub(super) fn push_account_warnings(
                      purchase (Pub 550) but is not extended to a child's, so the loss stands."
                 ),
                 Unapplied::Unplaced => format!(
-                    " In retirement accounts whose registration tax-cli does not place: {buys}. \
-                     If the account is a return taxpayer's own, the purchase washes the loss \
-                     for good (Rev. Rul. 2008-5); tax-cli's map of the provider's registrations \
-                     (src-tauri/src/stamps.rs) needs the registration before the pass can \
-                     apply it."
+                    " In retirement accounts whose registration the engine does not place: \
+                     {buys}. If the account is a return taxpayer's own, the purchase washes the \
+                     loss for good (Rev. Rul. 2008-5); the engine's map of the provider's \
+                     registrations (`crates/tax-core/src/stamps.rs`) needs the registration \
+                     before the pass can apply it."
                 ),
             });
         }
@@ -1014,11 +1026,21 @@ pub(super) fn cash_check_line(provider: &str, check: &CashCheck) -> String {
             check.unmatched_closes,
         );
     }
+    // A transfer's lot cash is a term of the expected figure only when one
+    // moved, so an account with none keeps the shorter line.
+    let transferred = if check.transferred.is_zero() {
+        String::new()
+    } else {
+        format!(
+            ", plus the lot cash transfers moved in, net of what they moved out, {}",
+            check.transferred.money()
+        )
+    };
     format!(
         "{provider}: realized {} against an expected {} (net trading cash {}, less the basis \
          of carried-in lots the year closed {}, plus the cash in lots the year opened and \
-         still holds {}), a difference of {}, with {} unresolved option position(s) holding \
-         {} and {} unmatched close(s) carrying {}",
+         still holds {}{transferred}), a difference of {}, with {} unresolved option \
+         position(s) holding {} and {} unmatched close(s) carrying {}",
         check.realized.money(),
         check.expected().money(),
         check.net_cash.money(),

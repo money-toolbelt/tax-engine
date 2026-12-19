@@ -23,20 +23,21 @@ pub struct RealizedYtd {
     /// Closing cash flow excluded from the P/L because it could not be paired
     /// (unmatched closes' unmatched share + sign-violating closes).
     pub excluded_cash_flow: Amount,
+    /// The unmatched closes' share of `excluded_cash_flow`, which the
+    /// unmatched-closes warning names; the rest is the sign violations'.
+    pub unmatched_cash: Amount,
     /// Remaining net cash outlay of lots still open at the end of the capture
     /// (a long lot contributes its unreturned cost positively; an open short's
     /// proceeds contribute negatively). Carried, not taxed.
     pub open_cost_basis: Amount,
-    /// Net premium cash of option positions the capture CANNOT resolve: open
-    /// option lots past their expiration (no closing order and no
-    /// expiration, exercise or assignment event visible — worthless expiry
-    /// cannot be told apart from assignment), plus mixed open/close (roll)
-    /// orders whose net
-    /// premium cannot be split. Equals the would-be P/L under the
-    /// worthless-expiry reading for the expired lots; deliberately NOT in
-    /// `short_term`, and named in `warnings[]`.
+    /// Net premium cash of option lots past their expiration that the
+    /// capture cannot resolve (no closing order and no expiration, exercise
+    /// or assignment event visible — worthless expiry cannot be told apart
+    /// from assignment). Equals the would-be P/L under the worthless-expiry
+    /// reading; deliberately NOT in `short_term`, and named in `warnings[]`.
+    /// A multi-leg order is apportioned between its legs and is not here.
     pub unresolved_options: Amount,
-    /// Expired-unresolved option lots + mixed orders behind that figure.
+    /// The expired, unresolved option lots behind that figure.
     pub unresolved_option_lots: usize,
     /// Rows skipped for a non-VALID status.
     pub skipped_invalid: usize,
@@ -50,8 +51,9 @@ pub struct RealizedYtd {
     pub labels: BTreeMap<String, String>,
     /// The § 1091 wash-sale analysis over the whole household book (all
     /// providers and accounts the capture sees, their retirement accounts'
-    /// purchases included) — `short_term` above is ALREADY adjusted by
-    /// `deferred_into_open_basis` and `disallowed_by_retirement`.
+    /// purchases included) — `short_term` and `long_term` above are ALREADY
+    /// adjusted by `deferred_into_open_basis` and `disallowed_by_retirement`,
+    /// each disallowance in the term of the sale it was disallowed on.
     pub wash_sales: WashSales,
     /// The § 1256 contracts (Form 6781) and their 60/40 split, stated in
     /// the `realized_section_1256` warning when anything is found.

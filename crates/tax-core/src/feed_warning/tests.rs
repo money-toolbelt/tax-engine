@@ -22,20 +22,6 @@ fn warnings_read_whatever_their_shape_and_none_reads_as_none() {
     assert_eq!(of(&json!({ "warnings": { "code": "x" } })).len(), 1);
 }
 
-#[test]
-fn a_union_keeps_each_distinct_warning_once() {
-    let mut base = json!({ "schema": "brokerage-transaction-list/v1" });
-    let a = json!({ "warnings": [{ "code": "short-read", "message": "m1" }] });
-    let b = json!({ "warnings": [
-        { "code": "short-read", "message": "m1" },
-        { "code": "short-read", "message": "m2" }
-    ]});
-    merge_into(&mut base, &a);
-    merge_into(&mut base, &b);
-    merge_into(&mut base, &json!({}));
-    assert_eq!(base["warnings"].as_array().unwrap().len(), 2);
-}
-
 /// fid's `history-gap` names the days its history misses, so it taints
 /// only their months; a walk warning, or a gap whose days miss the read,
 /// taints every month of the read.

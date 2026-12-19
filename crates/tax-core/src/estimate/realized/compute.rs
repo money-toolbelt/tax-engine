@@ -116,6 +116,7 @@ pub fn compute_with(
         matched_pairs: 0,
         unmatched_closes: 0,
         excluded_cash_flow: Amount::ZERO,
+        unmatched_cash: Amount::ZERO,
         open_cost_basis: Amount::ZERO,
         unresolved_options: Amount::ZERO,
         unresolved_option_lots: 0,
@@ -201,7 +202,8 @@ pub fn compute_with(
                 source.unidentified.cash.money(),
             ));
         }
-        if let Some(c) = &source.caveat {
+        // An account book carries its provider's caveat: said once.
+        if let Some(c) = source.caveat.as_ref().filter(|c| !caveats.contains(c)) {
             caveats.push(c.clone());
         }
         for inst in &source.section_1256_non_trade {
@@ -275,7 +277,7 @@ pub(super) enum Unapplied {
     /// A retirement account that is someone else's: a minor's or custodial
     /// IRA, or one a trust or an estate inherited.
     NotHousehold,
-    /// A retirement account whose registration tax-cli does not place.
+    /// A retirement account whose registration the engine does not place.
     Unplaced,
 }
 
@@ -565,6 +567,7 @@ impl YearCounts {
         out.skipped_invalid += self.skipped_invalid;
         out.sign_violations += self.sign_violations;
         out.excluded_cash_flow += self.excluded_cash_flow;
+        out.unmatched_cash += self.unmatched_cash;
         out.matched_pairs += self.matched_pairs;
         out.unmatched_closes += self.unmatched_closes;
         out.section_1256.trade_rows += self.section_1256_rows.len();

@@ -248,7 +248,12 @@ fn actions(book: &ProviderTrades) -> Vec<Action> {
     let mut out: Vec<(String, Action)> = Vec::new();
     for span in SPANS {
         for (index, t) in rows(book, span).iter().enumerate() {
-            let Some(leg) = t.split.as_ref().filter(|_| t.effect == Effect::Split) else {
+            // A row that is not VALID (a cancelled posting) is no split.
+            let Some(leg) = t
+                .split
+                .as_ref()
+                .filter(|_| t.effect == Effect::Split && t.valid)
+            else {
                 continue;
             };
             let key = format!(
@@ -444,13 +449,13 @@ fn held(book: &ProviderTrades, symbol: &str, date: &str) -> i64 {
     SPANS
         .iter()
         .flat_map(|&span| rows(book, span))
-        .filter(|t| t.date.as_str() < date && t.effect != Effect::Split)
+        .filter(|t| t.valid && t.date.as_str() < date && t.effect != Effect::Split)
         .map(|t| flow(t, symbol))
         .sum()
 }
 
 /// What a row moves of `symbol`: its own quantity, or its share leg's.
-fn flow(t: &Trade, symbol: &str) -> i64 {
+pub(super) fn flow(t: &Trade, symbol: &str) -> i64 {
     let own = if t.symbol == symbol && t.effect != Effect::Expiration {
         t.quantity
     } else {
@@ -506,6 +511,20 @@ fn restate_row(
     if t.effect == Effect::Split || t.date.as_str() >= date || t.date.is_empty() {
         return true;
     }
+    // A row that is not VALID moves no position: it is restated on its own,
+    // outside the running rounding, so it can neither raise a removed-shares
+    // problem nor make a fraction.
+    if !t.valid {
+        if t.symbol == old && t.effect != Effect::Expiration {
+            t.quantity = ratio.apply(t.quantity);
+            t.symbol = new.to_string();
+        }
+        if let Some(d) = t.delivery.as_mut().filter(|d| d.symbol == old) {
+            d.quantity = ratio.apply(d.quantity);
+            d.symbol = new.to_string();
+        }
+        return true;
+    }
     let mut touched = false;
     if t.symbol == old && t.effect != Effect::Expiration {
         *before += t.quantity;
@@ -555,6 +574,10 @@ fn scale_holdings(book: &mut ProviderTrades, old: &str, new: &str, date: &str, r
     }
     if let Some(q) = held.equities.remove(old) {
         *held.equities.entry(new.to_string()).or_default() += ratio.apply(q);
+    }
+    // A quantity that did not parse stays unverified under the new symbol.
+    if old != new && held.unknown.remove(old) {
+        held.unknown.insert(new.to_string());
     }
 }
 

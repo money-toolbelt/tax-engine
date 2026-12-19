@@ -1301,3 +1301,76 @@ fn no_section_1256_rows_is_stated_in_the_scope() {
         scope.message
     );
 }
+
+/// A long-held lot's loss washes too, and the warning then says the figure
+/// raised is the sale's own term, not the short-term one.
+#[test]
+fn a_washed_long_term_loss_names_its_own_term() {
+    let r = compute(
+        &[of(vec![
+            trade("2025-01-02", "LTW", "10", "-1000.00", Effect::Opening),
+            trade("2026-03-02", "LTW", "-10", "800.00", Effect::Closing),
+            trade("2026-03-10", "LTW", "10", "-810.00", Effect::Opening),
+        ])],
+        EOY,
+    );
+    assert_eq!(r.pairs[0].term, Term::Long);
+    assert!(!r.pairs[0].wash_disallowed.is_zero());
+    let w = r
+        .warnings
+        .iter()
+        .find(|w| w.code == "realized_wash_sales")
+        .expect("the wash is named");
+    assert!(
+        w.message
+            .contains("RAISED the figure of each disallowed sale's term"),
+        "{}",
+        w.message
+    );
+    // A short-term wash keeps the short-term wording.
+    let r = compute(
+        &[of(vec![
+            trade("2026-01-02", "STW", "10", "-1000.00", Effect::Opening),
+            trade("2026-03-02", "STW", "-10", "800.00", Effect::Closing),
+            trade("2026-03-10", "STW", "10", "-810.00", Effect::Opening),
+        ])],
+        EOY,
+    );
+    let w = r
+        .warnings
+        .iter()
+        .find(|w| w.code == "realized_wash_sales")
+        .expect("the wash is named");
+    assert!(
+        w.message.contains("RAISED the short-term figure"),
+        "{}",
+        w.message
+    );
+}
+
+/// A non-flat account's cash-check line names every term of the expected
+/// figure, the lot cash transfers moved among them when any did.
+#[test]
+fn the_cash_check_line_names_the_transfer_term() {
+    let mut check = CashCheck {
+        realized: amt("100.00"),
+        net_cash: amt("300.00"),
+        carried: amt("-50.00"),
+        held: amt("40.00"),
+        transferred: amt("-20.00"),
+        flat: false,
+        unresolved_lots: 0,
+        unresolved_cash: Amount::ZERO,
+        unmatched_closes: 0,
+        unmatched_cash: Amount::ZERO,
+    };
+    assert_eq!(check.expected(), amt("190.00"));
+    let line = cash_check_line("schw", &check);
+    assert!(line.contains("against an expected $190.00"), "{line}");
+    assert!(
+        line.contains("plus the lot cash transfers moved in, net of what they moved out, $-20.00"),
+        "{line}"
+    );
+    check.transferred = Amount::ZERO;
+    assert!(!cash_check_line("schw", &check).contains("transfers"));
+}

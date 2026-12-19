@@ -13,8 +13,7 @@
 //! capture unions them across its windows), and every screen that reads
 //! the provider's rows names them: the holdings join, the loss-harvest
 //! screen, the wash-sale look-back, the realized figure and the income
-//! fill. A provider that emits none is read exactly as before. [`stored`]
-//! lists every stored capture that still carries one, for `tax doctor`.
+//! fill. A provider that emits none is read exactly as before.
 
 use serde_json::Value;
 
@@ -203,34 +202,6 @@ pub struct Warned {
     /// `transactions`), else its schema.
     pub feed: String,
     pub warnings: Vec<FeedWarning>,
-}
-
-/// Fold one more response's warnings into the union DTO a capture stores,
-/// keeping each distinct warning once and the first response's order. The
-/// collector's write side; kept for its tests until the collector owns it.
-#[cfg(test)]
-fn merge_into(base: &mut Value, more: &Value) {
-    let Some(incoming) = more.get("warnings").and_then(Value::as_array) else {
-        return;
-    };
-    if incoming.is_empty() {
-        return;
-    }
-    let Some(obj) = base.as_object_mut() else {
-        return;
-    };
-    let list = obj
-        .entry("warnings")
-        .or_insert_with(|| Value::Array(Vec::new()));
-    if !list.is_array() {
-        *list = Value::Array(vec![list.take()]);
-    }
-    let list = list.as_array_mut().expect("an array by the line above");
-    for w in incoming {
-        if !list.contains(w) {
-            list.push(w.clone());
-        }
-    }
 }
 
 /// The sentence naming each warned feed and its warnings, then what follows
