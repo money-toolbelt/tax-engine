@@ -265,7 +265,7 @@ pub(super) struct AccountFigures {
     pub(super) assets: Option<Amount>,
 }
 
-/// Whether a brokerage account-list row is a § 529 account: the family's
+/// Whether a brokerage account-list row is a § 529 account: a
 /// 529 registration on a row not flagged retirement. Such an account's
 /// balance is education savings — in the money picture, never retirement
 /// money and never spendable cash (its brokerage source is `NoCash`).
