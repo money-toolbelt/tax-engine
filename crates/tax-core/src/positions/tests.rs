@@ -1912,7 +1912,11 @@ fn a_left_out_newest_capture_is_named_by_every_reader() {
 
     let view = read_positions(&store, None).unwrap();
     assert_eq!(view["left_out"].as_array().unwrap().len(), 4);
-    assert_eq!(view["left_out"][1]["reason"], "unparsed");
+    assert_eq!(view["left_out"][1]["code"], "unparsed");
+    assert_eq!(
+        view["left_out"][1]["reason"],
+        "it is not a readable positions snapshot (it does not parse)"
+    );
 
     let held = symbol_positions(&store).unwrap();
     let left_out = |i: usize| crate::estimate::holdings::Uncovered::CaptureLeftOut {
@@ -1972,4 +1976,28 @@ fn a_left_out_captures_remedy_follows_its_reason() {
     .find(|n| n.contains("left out"))
     .unwrap();
     assert!(note.ends_with(&newer), "{note}");
+}
+
+/// A read of dated captures keeps why each one does not read.
+#[test]
+fn a_dated_read_names_why_each_capture_does_not_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store_at(tmp.path());
+    let put = |rel: &str, text: &str| store.backend().write_file(rel, text).unwrap();
+    put(
+        "positions/2027-01-02/m1f.json",
+        &json!({ "schema": "tax-position/v2", "provider": "m1f" }).to_string(),
+    );
+    put("positions/2027-01-02/rhd.json", "{ torn");
+    let wanted: Vec<(String, String)> = ["m1f", "rhd", "sfi"]
+        .iter()
+        .map(|p| ("2027-01-02".to_string(), p.to_string()))
+        .collect();
+    let read = read_snapshots_why(&store, &wanted).unwrap();
+    let codes: Vec<&str> = read
+        .iter()
+        .map(|r| r.as_ref().map_or_else(LeftOutWhy::as_str, |_| "read"))
+        .collect();
+    assert_eq!(codes, ["other_version", "unparsed", "not_a_snapshot"]);
+    store.take_notes();
 }

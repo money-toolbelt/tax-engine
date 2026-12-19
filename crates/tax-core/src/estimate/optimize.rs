@@ -76,7 +76,9 @@ pub struct DebtPosition {
     /// changes it (`positions::debts`); `None` otherwise.
     pub treatment_note: Option<String>,
     /// APR parsed from the provider's percent string; `None` when it was absent or
-    /// unparseable — such a debt cannot be ranked and is reported as skipped.
+    /// unparseable, or when the debt's newest capture was left out (`left_out`
+    /// then says why and what to do) — such a debt cannot be ranked and is
+    /// reported as skipped.
     pub apr: Option<Rate>,
     /// True when the APR is a PARTIAL blend (a multi-loan book where some
     /// positive-balance loans carried no rate) — the ranking still runs on

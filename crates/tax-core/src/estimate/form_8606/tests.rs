@@ -696,7 +696,8 @@ fn a_value_captured_before_december_31_is_provisional_and_dated() {
         "$50000.00",
         "as of rhd 2026-10-20",
         "standing in for the 2026-12-31 balance",
-        "from December 31 to January 7 reads the year-end balance",
+        "whose figures are dated December 31 to January 7 reads the year-end balance",
+        "first import an export dated in it, then pull",
         "`tax note figure ira.taxpayer.year_end_value`",
     ] {
         assert!(w.contains(needle), "{needle}: {w}");

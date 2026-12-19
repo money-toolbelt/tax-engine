@@ -289,11 +289,25 @@ pub fn reading_of(as_of: &str, year: u16) -> Reading {
 /// One capture a provider's year-end value could read: the date directory
 /// it is stored under (the pull's date) and the date its figures are as of
 /// ([`positions::data_as_of`]). The two differ for an offline feed, whose
-/// stored import is as old as the feed says.
+/// stored import is as old as the feed says. A capture whose figures cannot
+/// be read (a torn file, another version, another login's) is a candidate
+/// all the same, dated by its directory ([`Candidate::unread`]): when it is
+/// the one chosen, it is reported unreadable and the figure is refused,
+/// never read from an older capture in its place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub dir: String,
     pub data: String,
+}
+
+impl Candidate {
+    /// A capture whose figures cannot be read: dated by its directory.
+    pub fn unread(dir: &str) -> Self {
+        Candidate {
+            dir: dir.to_string(),
+            data: dir.to_string(),
+        }
+    }
 }
 
 /// The capture the year's value reads, among a provider's `candidates`
@@ -975,10 +989,10 @@ pub struct Inputs<'a> {
     pub married: bool,
     pub designations: &'a [IraAccountDesignation],
     /// The captures [`pick`] chose that did not read as a position
-    /// snapshot (absent, malformed or mis-tagged), as `(provider, as_of)`:
-    /// a blocker when the provider's feeds type an IRA or a designation
-    /// names it, else only named.
-    pub unreadable: &'a [(String, String)],
+    /// snapshot, each with why ([`positions::read_snapshots_why`]): a
+    /// blocker when the provider's feeds type an IRA or a designation names
+    /// it, else only named.
+    pub unreadable: &'a [positions::LeftOut],
 }
 
 /// Derive every person's December 31 value from the chosen captures (see
@@ -997,12 +1011,28 @@ pub fn derive(inputs: &Inputs) -> Derivation {
     let mut excluded: Vec<(String, String)> = Vec::new();
     let mut unread: Vec<(String, String)> = Vec::new();
     let mut blockers: Vec<String> = Vec::new();
-    for (provider, as_of) in unreadable {
+    for positions::LeftOut {
+        provider,
+        as_of,
+        why,
+    } in unreadable
+    {
+        // A good file (another version, another login's) keeps its own
+        // remedy; a lost one is the capture this year's value reads, so a
+        // new pull does not replace it.
+        let remedy = match why {
+            positions::LeftOutWhy::Unparsed | positions::LeftOutWhy::NotASnapshot => {
+                "restore the file from a copy if one exists — it is the capture this year's \
+                 value reads, so a new pull does not replace it; otherwise state the December \
+                 31 value by hand (`tax note figure ira.<owner>.year_end_value`)"
+                    .to_string()
+            }
+            good => good.remedy(),
+        };
         let problem = format!(
-            "its capture of {as_of} (`{}`) does not read as a position snapshot — it is the \
-             capture this year's value reads, so a new capture does not replace it; restore \
-             or remove the file and pull again",
-            positions::rel(as_of, provider)
+            "its capture of {as_of} (`{}`) is left out: {} — {remedy}",
+            positions::rel(as_of, provider),
+            why.reason()
         );
         // Only a provider whose feeds type an IRA, or one a designation
         // names, could hold an IRA the sum would miss.

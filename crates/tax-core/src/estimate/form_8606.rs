@@ -782,9 +782,11 @@ fn year_end_reading_note(who: &str, h: &Pending, warn: &mut Warnings) {
                  8606 line 6) is provisional: {} is the captured traditional IRA balance as of \
                  {} (`tax pull`'s positions fill), standing in for the {year_end} balance; \
                  the market, contributions, a broker match and conversions between that date \
-                 and December 31 change it. `tax pull --only positions` from December 31 to \
-                 January {YEAR_END_WINDOW_DAYS} reads the year-end balance; {hand}. Only the \
-                 captured accounts are in it",
+                 and December 31 change it. A capture whose figures are dated December 31 to \
+                 January {YEAR_END_WINDOW_DAYS} reads the year-end balance (`tax pull --only \
+                 positions` in that window; for an imported feed, first import an export dated \
+                 in it, then pull, at any later time); {hand}. Only the captured accounts are \
+                 in it",
                 h.year_end.money(),
                 r.describe()
             ),

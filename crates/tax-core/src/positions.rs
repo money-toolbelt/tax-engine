@@ -581,8 +581,8 @@ pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError
             json!({
                 "provider": l.provider,
                 "as_of": l.as_of,
-                "reason": l.why.as_str(),
-                "why": l.why.reason(),
+                "code": l.why.as_str(),
+                "reason": l.why.reason(),
                 "remedy": l.why.remedy(),
             })
         })
@@ -621,15 +621,21 @@ pub enum LeftOutWhy {
     /// Another login's capture: the store's sentence for it
     /// ([`crate::capture_store::one_login_why`]), which says what to do.
     OtherLogin(String),
+    /// No file, or one not tagged as a position snapshot: only a reader of
+    /// one dated capture names it ([`read_snapshots_why`]); a reader of the
+    /// newest captures passes over such a file.
+    NotASnapshot,
 }
 
 impl LeftOutWhy {
-    /// The stable machine tag (`unparsed`, `other_version`, `other_login`).
+    /// The stable machine tag (`unparsed`, `other_version`, `other_login`,
+    /// `not_a_snapshot`).
     pub fn as_str(&self) -> &'static str {
         match self {
             LeftOutWhy::Unparsed => "unparsed",
             LeftOutWhy::OtherVersion(_) => "other_version",
             LeftOutWhy::OtherLogin(_) => "other_login",
+            LeftOutWhy::NotASnapshot => "not_a_snapshot",
         }
     }
 
@@ -643,6 +649,9 @@ impl LeftOutWhy {
                 "it is a {found} snapshot, which this reader ({POSITION_SCHEMA}) cannot read"
             ),
             LeftOutWhy::OtherLogin(_) => "it is another login's capture".to_string(),
+            LeftOutWhy::NotASnapshot => {
+                "it is absent, or not tagged as a position snapshot".to_string()
+            }
         }
     }
 
@@ -657,6 +666,10 @@ impl LeftOutWhy {
                  (a pull writes {found} again)"
             ),
             LeftOutWhy::OtherLogin(sentence) => sentence.clone(),
+            LeftOutWhy::NotASnapshot => "restore the capture from a copy if one exists; \
+                                         otherwise the next pull's capture takes its place as \
+                                         the newest"
+                .to_string(),
         }
     }
 }
@@ -766,20 +779,28 @@ pub fn read_snapshots(
     store: &Store,
     wanted: &[(String, String)],
 ) -> Result<Vec<Option<Value>>, CliError> {
+    Ok(read_snapshots_why(store, wanted)?
+        .into_iter()
+        .map(Result::ok)
+        .collect())
+}
+
+/// [`read_snapshots`], keeping why each capture that does not read was
+/// left out ([`LeftOutWhy::NotASnapshot`] for one absent or not tagged as a
+/// position snapshot), so a reader that needs a dated capture can say what
+/// to do about it.
+pub fn read_snapshots_why(
+    store: &Store,
+    wanted: &[(String, String)],
+) -> Result<Vec<Result<Value, LeftOutWhy>>, CliError> {
     let rels: Vec<String> = wanted
         .iter()
         .map(|(as_of, provider)| rel(as_of, provider))
         .collect();
-    let read = store.backend().read_files(&rels)?;
-    let read: Vec<(String, Option<Value>)> = rels
+    Ok(read_why(store, rels)?
         .into_iter()
-        .zip(read)
-        .map(|(rel, c)| {
-            let snap = noted_snapshot(store, &rel, c.as_deref());
-            (rel, snap)
-        })
-        .collect();
-    crate::capture_store::one_login(store, read)
+        .map(|r| r.map_err(|why| why.unwrap_or(LeftOutWhy::NotASnapshot)))
+        .collect())
 }
 
 /// [`parse_snapshot`] for a read the store's notes hear about: a file at
@@ -891,6 +912,30 @@ fn read_latest_snapshots_inner(
     best: &BTreeMap<String, (String, String)>,
 ) -> Result<Latest, CliError> {
     let rels: Vec<String> = best.values().map(|(_date, path)| path.clone()).collect();
+    let mut out = Latest::default();
+    for ((provider, (date, _)), read) in best.iter().zip(read_why(store, rels)?) {
+        match read {
+            Ok(snap) => out.snapshots.push(snap),
+            Err(Some(why)) => out.left_out.push(LeftOut {
+                provider: provider.clone(),
+                as_of: date.clone(),
+                why,
+            }),
+            // Absent, or not a positions snapshot at all: not one.
+            Err(None) => {}
+        }
+    }
+    Ok(out)
+}
+
+/// The files at `rels` read in one batch, each as a snapshot or why not:
+/// `Err(Some(why))` for one a reader must name (it does not parse, is under
+/// another version, or is another login's), `Err(None)` for one absent or
+/// under an unrelated schema. Each one named is noted too.
+fn read_why(
+    store: &Store,
+    rels: Vec<String>,
+) -> Result<Vec<Result<Value, Option<LeftOutWhy>>>, CliError> {
     let contents = store.backend().read_files(&rels)?;
     let mut read: Vec<(String, Option<Value>)> = Vec::new();
     let mut why: Vec<Option<LeftOutWhy>> = Vec::new();
@@ -903,25 +948,16 @@ fn read_latest_snapshots_inner(
         read.push((rel, snap));
     }
     let kept = crate::capture_store::one_login_why(store, read)?;
-    let mut out = Latest::default();
-    for (((provider, (date, _)), snap), why) in best.iter().zip(kept).zip(why) {
-        let why = match (snap, why) {
-            (Ok(snap), _) => {
-                out.snapshots.push(snap);
-                continue;
-            }
-            (Err(_), Some(why)) => why,
-            (Err(Some(sentence)), None) => LeftOutWhy::OtherLogin(sentence),
-            // Absent, or not a positions snapshot at all: not one.
-            (Err(None), None) => continue,
-        };
-        out.left_out.push(LeftOut {
-            provider: provider.clone(),
-            as_of: date.clone(),
-            why,
-        });
-    }
-    Ok(out)
+    Ok(kept
+        .into_iter()
+        .zip(why)
+        .map(|(snap, why)| match (snap, why) {
+            (Ok(snap), _) => Ok(snap),
+            (Err(_), Some(why)) => Err(Some(why)),
+            (Err(Some(sentence)), None) => Err(Some(LeftOutWhy::OtherLogin(sentence))),
+            (Err(None), None) => Err(None),
+        })
+        .collect())
 }
 
 /// The date a capture's figures are as of: the oldest `as_of` its envelope

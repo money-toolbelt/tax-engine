@@ -739,6 +739,14 @@ fn an_ira_with_no_readable_balance_refuses_its_owners_figure_only() {
 
 /// The rhd capture read, beside one unreadable capture of `provider`.
 fn with_unreadable(provider: &str, designations: &[IraAccountDesignation]) -> Derivation {
+    unreadable_as(provider, designations, positions::LeftOutWhy::Unparsed)
+}
+
+fn unreadable_as(
+    provider: &str,
+    designations: &[IraAccountDesignation],
+    why: positions::LeftOutWhy,
+) -> Derivation {
     derive(&Inputs {
         year: 2026,
         snapshots: &[rhd("2026-10-20")],
@@ -746,7 +754,11 @@ fn with_unreadable(provider: &str, designations: &[IraAccountDesignation]) -> De
         today: TODAY,
         married: false,
         designations,
-        unreadable: &[(provider.into(), "2026-10-21".into())],
+        unreadable: &[positions::LeftOut {
+            provider: provider.into(),
+            as_of: "2026-10-21".into(),
+            why,
+        }],
     })
 }
 
@@ -1240,5 +1252,36 @@ fn an_offline_capture_is_picked_by_its_figures_date() {
     assert_eq!(
         pick(&stale, 2026),
         Some(("2026-12-20", Reading::Provisional))
+    );
+}
+
+/// A good file the reader cannot read is never to be removed: the blocker
+/// says what its reason calls for.
+#[test]
+fn an_unreadable_capture_is_refused_with_its_own_remedy() {
+    let newer = positions::LeftOutWhy::OtherVersion("tax-position/v2".into());
+    let why = refused(unreadable_as("m1f", &[], newer).owner_value(IraOwner::Taxpayer));
+    assert!(why.contains("is a tax-position/v2 snapshot"), "{why}");
+    assert!(why.contains("keep the file"), "{why}");
+    assert!(!why.contains("remove"), "{why}");
+    // A torn file is restored, or the value stated by hand: a pull does not
+    // replace the capture the year's value reads.
+    let why = refused(with_unreadable("m1f", &[]).owner_value(IraOwner::Taxpayer));
+    assert!(
+        why.contains("does not parse") && why.contains("restore the file"),
+        "{why}"
+    );
+    assert!(why.contains("ira.<owner>.year_end_value") && !why.contains("remove"));
+}
+
+#[test]
+fn a_capture_whose_figures_cannot_be_read_is_still_picked() {
+    // The year-end capture is torn: it is chosen by its directory date, so
+    // the figure is refused rather than read from December 20.
+    let mut candidates = live(&["2026-12-20"]);
+    candidates.push(Candidate::unread("2027-01-02"));
+    assert_eq!(
+        pick(&candidates, 2026),
+        Some(("2027-01-02", Reading::YearEnd))
     );
 }

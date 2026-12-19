@@ -94,7 +94,7 @@ pub fn debts(store: &Store, year: Option<u16>) -> Result<Vec<DebtPosition>, CliE
             left_out: Some(format!(
                 "its newest capture ({}) is left out: {} — {}",
                 text("as_of"),
-                text("why"),
+                text("reason"),
                 text("remedy")
             )),
         });
