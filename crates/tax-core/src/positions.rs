@@ -396,26 +396,40 @@ pub const POSITION_SOURCES: &[PositionSource] = &[
         account: None,
         cost: None,
     },
-    // SoFi — checking and savings accounts through the same net-worth/v1
-    // profile, so cash balances land beside the brokerages and the
-    // emergency-fund rungs can eventually read machine-fed cash. Captures
-    // once a SoFi entity with `source_cli: sfi` exists.
+    // SoFi — checking and savings accounts (net-worth/v1, so their
+    // balances land beside the brokerages), and beside them SoFi
+    // Invest's holdings (sofi-cli v0.4.0, `sfi invest positions list`: the
+    // brokerage profile's position-list/v1, every row naming its account),
+    // which the realized replay and the wash-sale scan read as any broker's.
+    // The Invest feed is supplementary: an sfi from before v0.4.0 has no
+    // `invest` and the bank figures still land. Its account list is not
+    // captured: the net worth's figures are authoritative in a snapshot,
+    // and SoFi's covers the bank accounts only. Captures once a SoFi entity
+    // with `source_cli: sfi` exists.
     PositionSource {
         source_cli: "sfi",
         kind: PositionKind::Asset,
         interest_treatment: None,
-        commands: &[PositionCommand {
-            args: &["net-worth", "--json"],
-            schema: "net-worth/v1",
-            required: true,
-            holdings: true,
-        }],
+        commands: &[
+            PositionCommand {
+                args: &["net-worth", "--json"],
+                schema: "net-worth/v1",
+                required: true,
+                holdings: true,
+            },
+            PositionCommand {
+                args: &["invest", "positions", "list", "--json"],
+                schema: crate::brokerage::POSITIONS_SCHEMA,
+                required: false,
+                holdings: true,
+            },
+        ],
         cash: crate::cash::CashRule::ByType(crate::cash::sfi_class),
         ira: crate::ira_positions::IraRule::Untyped,
         unpriced: None,
         silent_relogin: None,
-        account: None,
-        cost: None,
+        account: Some(crate::stamps::SFI),
+        cost: Some(BROKERAGE_COST),
     },
 ];
 

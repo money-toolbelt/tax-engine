@@ -193,3 +193,43 @@ fn the_owner_readers_place_each_retirement_registration() {
         WashOwner::Household
     );
 }
+
+/// sfi's Invest rows stamp as etrd's do, tag each account by its SoFi
+/// id, and place no retirement registration, since none has been seen.
+#[test]
+fn the_sfi_adapter_stamps_invest_rows_as_etrd_does() {
+    let row = |reg: Option<&str>, ret: Option<bool>| {
+        let mut row = serde_json::json!({ "symbol": "AAA", "account_id": "sample-1",
+                                          "account_number": "SAMPLE2222" });
+        if let Some(reg) = reg {
+            row["registration"] = serde_json::json!(reg);
+        }
+        if let Some(ret) = ret {
+            row["is_retirement"] = serde_json::json!(ret);
+        }
+        row
+    };
+    assert_eq!(
+        sfi(&row(Some("INDIVIDUAL"), Some(false))),
+        AccountTax::Household
+    );
+    assert_eq!(sfi(&row(Some("JOINT"), Some(false))), AccountTax::Household);
+    assert_eq!(
+        sfi(&row(Some("ROTH_IRA"), Some(true))),
+        AccountTax::Retirement
+    );
+    assert_eq!(
+        sfi(&row(Some("CUSTODIAL"), Some(false))),
+        AccountTax::NotHousehold("CUSTODIAL".into())
+    );
+    assert_eq!(sfi(&row(None, None)), AccountTax::Unstamped);
+    // Each row's account is its SoFi id.
+    let tag = SFI.tag_of(&row(Some("INDIVIDUAL"), Some(false))).unwrap();
+    assert_eq!(tag.number.as_deref(), Some("sample-1"));
+    assert_eq!(tag.kind, "individual");
+    // No SoFi retirement registration has been seen live: none is placed.
+    assert!(matches!(
+        sfi_owner(&serde_json::json!({ "registration": "ROTH_IRA" })),
+        WashOwner::Unknown(_)
+    ));
+}
