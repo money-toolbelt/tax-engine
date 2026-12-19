@@ -363,11 +363,11 @@ pub fn build_with(sources: &[ProviderTrades], as_of: &str, identity: WashIdentit
 /// Everything a filer must know about the rows, in order: the row-level
 /// warnings, the export's standing caveats, then the engine's warnings
 /// (unmatched closes, unresolved options, skipped rows). `return_of_capital`
-/// is the return of capital ([`return_of_capital::payments`] over the income
-/// rows, which the engine never sees) of every year since the oldest lot
-/// sold this year was bought: each row that sold shares held through a
-/// payment is named, since its basis is the trade price's, including a lot
-/// carried in from an earlier year or moved in kind from another broker.
+/// is the return of capital ([`return_of_capital::payments`] over each
+/// year's income rows, which the engine never sees) of every year since the
+/// oldest lot sold this year was bought: each row that sold shares held
+/// through a payment's date is named, since its basis is the trade price's,
+/// whichever broker held the shares then ([`return_of_capital::sold_across`]).
 pub fn caveats(book: &Book, basis: Basis, return_of_capital: &[Payment]) -> Vec<Warning> {
     let mut out = book.warnings.clone();
     out.push(Warning {
@@ -429,11 +429,7 @@ pub fn caveats(book: &Book, basis: Basis, return_of_capital: &[Payment]) -> Vec<
             ),
         });
     }
-    let sold = return_of_capital::sold_across(
-        return_of_capital,
-        &book.realized.pairs,
-        &book.realized.transfers,
-    );
+    let sold = return_of_capital::sold_across(return_of_capital, &book.realized.pairs);
     if let Some(note) = return_of_capital::sold_note(&sold) {
         // Form 8949 instructions, column (g), code B.
         let step = match basis {

@@ -667,7 +667,6 @@ fn sales_of_shares_held_through_a_payment_are_named() {
             pair("2026-03-20", "2026-05-01"), // between: none
             pair("2026-03-15", "2026-07-01"), // opened on the first: the second only
         ],
-        &[],
     );
     assert_eq!(sold.len(), 2);
     assert_eq!(sold[0].dates, ["2026-03-15"]);
@@ -688,7 +687,7 @@ fn sales_of_shares_held_through_a_payment_are_named() {
     let mut split = pair("2026-01-05", "2026-04-01");
     split.quantity = 20_000_000;
     split.restated = crate::estimate::realized::Ratio::of(2, 1);
-    let sold = sold_across(&payments, &[split], &[]);
+    let sold = sold_across(&payments, &[split]);
     assert_eq!(sold[0].quantity, "10");
 
     // A lot carried in from 2025, sold this year: the earlier year's
@@ -699,37 +698,20 @@ fn sales_of_shares_held_through_a_payment_are_named() {
         ..payments[0].clone()
     };
     let both = [earlier, payments[0].clone()];
-    let sold = sold_across(&both, &[pair("2025-06-01", "2026-04-01")], &[]);
+    let sold = sold_across(&both, &[pair("2025-06-01", "2026-04-01")]);
     assert_eq!(sold[0].dates, ["2025-09-15", "2026-03-15"]);
     assert_eq!(sold[0].return_of_capital, Amount::from_cents(3_500));
 
-    // Shares paid at schw, moved in kind to fid on 2026-05-01 and sold
-    // there: schw's payment before the move counts, its later one does not.
+    // A payment recorded at schw names fid's lot held through its date:
+    // the fund paid every share then, so a lot moved in kind (in any year,
+    // over any number of moves) or held where no income was read is named.
     let at_schw = Payment {
         provider: "schw".into(),
         ..payments[0].clone()
     };
-    let moved = crate::estimate::realized::TransferRecord {
-        symbol: "SMPLT".into(),
-        quantity: 10_000_000,
-        from: Some("schw".into()),
-        sent: Some("2026-05-01".into()),
-        to: Some("fid:1111".into()),
-        received: Some("2026-05-02".into()),
-        found: crate::estimate::realized::TransferFound::Recorded,
-        reference: None,
-        basis: Amount::ZERO,
-        lots: 1,
-        uncovered: 0,
-    };
-    let sold = sold_across(
-        std::slice::from_ref(&at_schw),
-        &[pair("2026-01-05", "2026-07-01")],
-        &[moved],
-    );
+    let sold = sold_across(&[at_schw], &[pair("2026-01-05", "2026-07-01")]);
     assert_eq!(sold[0].provider, "fid");
-    assert_eq!(sold[0].dates, ["2026-03-15"]);
-    assert!(sold_across(&[at_schw], &[pair("2026-01-05", "2026-07-01")], &[]).is_empty());
+    assert_eq!(sold[0].dates, ["2026-03-15", "2026-06-15"]);
 }
 
 /// The JSON every surface publishes: a moved check's `basis_drop`, a

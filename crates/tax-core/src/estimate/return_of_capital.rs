@@ -39,14 +39,15 @@ use super::account_tax::Treatment;
 use super::amount::Amount;
 use super::holdings::SymbolPosition;
 use super::investment_income::{IncomeKind, IncomeRow};
-use super::realized::{fmt_qty, parse_qty, Pair, TransferRecord};
+use super::realized::{fmt_qty, parse_qty, Pair};
 
-/// One symbol's return of capital at one provider this year.
+/// One symbol's return of capital at one provider, over the income rows
+/// [`payments`] was given (a tax year's, for the checks).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payment {
     pub provider: String,
     pub symbol: String,
-    /// The year's total (box 3).
+    /// The total of those rows (box 3).
     pub amount: Amount,
     /// Each payment's date, oldest first, once each.
     pub dates: Vec<String>,
@@ -71,8 +72,9 @@ impl Payment {
     }
 }
 
-/// The year's household return of capital, by provider and symbol, and the
-/// return of capital no symbol names (per provider). A retirement account's
+/// The household's return of capital in `rows` (a tax year's, for the
+/// checks), by provider and symbol, and the return of capital no symbol
+/// names (per provider). A retirement account's
 /// is in neither (its basis decides no tax), and a row the account policy
 /// refuses is the policy's to name.
 pub fn payments(rows: &[IncomeRow]) -> (Vec<Payment>, Vec<(String, Amount)>) {
@@ -874,69 +876,49 @@ pub struct SoldAcross {
     pub quantity: String,
     /// The payment dates the slice was held through.
     pub dates: Vec<String>,
-    /// The return of capital of the payments those dates belong to.
+    /// The total of the payments (each one provider's, over the rows they
+    /// were read from) with a date among `dates`, at every provider: what
+    /// the household was paid on the symbol, not this slice's share of it.
     pub return_of_capital: Amount,
 }
 
 /// The sales (`pairs`, the realized engine's matched slices) of shares held
 /// when a return of capital was paid: opened before a payment date and
-/// closed on or after it. A short sale received none. `payments` may span
-/// years: a lot carried in from an earlier year is named for that year's
-/// payments. A transfer in kind of the symbol into the selling book
-/// (`transfers`, the engine's) counts the sending book's payments up to
-/// the day it sent the shares.
-pub fn sold_across(
-    payments: &[Payment],
-    pairs: &[Pair],
-    transfers: &[TransferRecord],
-) -> Vec<SoldAcross> {
+/// closed on or after it. A short sale received none. A fund pays a return
+/// of capital on every share held on its date, at whichever broker holds
+/// it, so a payment at any provider names each lot of the symbol held
+/// through its date: a lot moved in kind, or held where no income capture
+/// was read, is named too. `payments` may span years (each year's
+/// [`payments`]), so a lot carried in from an earlier year is named for
+/// that year's dates.
+pub fn sold_across(payments: &[Payment], pairs: &[Pair]) -> Vec<SoldAcross> {
     let mut out = Vec::new();
     for pair in pairs.iter().filter(|p| !p.short_sale) {
-        let provider = crate::accounts::split(&pair.provider).0;
-        // Each provider the shares may have been held at, and the last day
-        // they were there.
-        let mut held_at: Vec<(&str, &str)> = vec![(provider, pair.closed.as_str())];
-        for t in transfers.iter().filter(|t| t.symbol == pair.symbol) {
-            let (Some(from), Some(to), Some(sent)) = (&t.from, &t.to, &t.sent) else {
-                continue;
-            };
-            if crate::accounts::split(to).0 == provider && sent.as_str() <= pair.closed.as_str() {
-                held_at.push((crate::accounts::split(from).0, sent.as_str()));
-            }
-        }
         let mut dates: BTreeSet<String> = BTreeSet::new();
-        let mut received = Amount::ZERO;
+        let mut paid = Amount::ZERO;
         for p in payments.iter().filter(|p| p.symbol == pair.symbol) {
-            let Some(until) = held_at
-                .iter()
-                .filter(|(at, _)| *at == p.provider)
-                .map(|(_, until)| *until)
-                .max()
-            else {
-                continue;
-            };
             let within: Vec<&String> = p
                 .dates
                 .iter()
-                .filter(|d| pair.opened.as_str() < d.as_str() && d.as_str() <= until)
+                .filter(|d| pair.opened.as_str() < d.as_str() && d.as_str() <= pair.closed.as_str())
                 .collect();
             if within.is_empty() {
                 continue;
             }
-            received += p.amount;
+            paid += p.amount;
             dates.extend(within.into_iter().cloned());
         }
         if dates.is_empty() {
             continue;
         }
         out.push(SoldAcross {
-            provider: provider.to_string(),
+            provider: crate::accounts::split(&pair.provider).0.to_string(),
             symbol: pair.symbol.clone(),
             opened: pair.opened.clone(),
             closed: pair.closed.clone(),
             quantity: fmt_qty(pair.traded_quantity()),
             dates: dates.into_iter().collect(),
-            return_of_capital: received,
+            return_of_capital: paid,
         });
     }
     out
