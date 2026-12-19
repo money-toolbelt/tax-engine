@@ -291,50 +291,79 @@ pub fn reading_of(as_of: &str, year: u16) -> Reading {
 /// ([`positions::data_as_of`]). The two differ for an offline feed, whose
 /// stored import is as old as the feed says. A capture whose figures cannot
 /// be read (a torn file, another version, another login's) is a candidate
-/// all the same, dated by its directory ([`Candidate::unread`]): when it is
-/// the one chosen, it is reported unreadable (refusing the figure if its
-/// provider could hold a counted IRA), never read from an older capture in
-/// its place.
+/// all the same, dated by its directory ([`Candidate::unread`]). An
+/// unreadable year-end capture is chosen over any provisional one, and
+/// reported unreadable (refusing the figure if its provider could hold a
+/// counted IRA), never read from an older capture in its place. Among
+/// provisional captures, a readable one is chosen over an unreadable one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub dir: String,
     pub data: String,
+    /// Whether its figures read; `false` for [`Candidate::unread`].
+    pub readable: bool,
 }
 
 impl Candidate {
+    /// A readable capture: its directory date and its figures' date.
+    pub fn read(dir: &str, data: &str) -> Self {
+        Candidate {
+            dir: dir.to_string(),
+            data: data.to_string(),
+            readable: true,
+        }
+    }
+
     /// A capture whose figures cannot be read: dated by its directory.
     pub fn unread(dir: &str) -> Self {
         Candidate {
             dir: dir.to_string(),
             data: dir.to_string(),
+            readable: false,
         }
     }
 }
 
 /// The capture the year's value reads, among a provider's `candidates`
 /// (any order), judged by each one's figures' date: the earliest in the
-/// year-end window ([`reading_of`]), else whichever of the latest before
-/// December 31 and the earliest after it is nearer December 31 (the one
-/// before on a tie), provisionally. Of captures with the same figures'
-/// date, the latest pull is read. Returns the chosen capture's directory
-/// date and its reading; `None` without candidates.
+/// year-end window ([`reading_of`]), a readable one first; else, among the
+/// readable captures (all of them when none reads), whichever of the latest
+/// before December 31 and the earliest after it is nearer December 31 (the
+/// one before on a tie), provisionally. Of captures with the same figures'
+/// date, the latest pull is read. An unreadable provisional capture is
+/// therefore chosen only when no capture reads, and any readable pull
+/// takes its place. Returns the chosen capture's directory date and its
+/// reading; `None` without candidates.
 pub fn pick(candidates: &[Candidate], year: u16) -> Option<(&str, Reading)> {
     let end = year_end(year);
     // Earliest figures' date, then the latest pull.
     let earliest = |a: &&Candidate, b: &&Candidate| a.data.cmp(&b.data).then(b.dir.cmp(&a.dir));
-    let in_window = candidates
+    let in_window: Vec<&Candidate> = candidates
         .iter()
         .filter(|c| reading_of(&c.data, year) == Reading::YearEnd)
-        .min_by(earliest);
+        .collect();
+    let in_window = in_window
+        .iter()
+        .copied()
+        .filter(|c| c.readable)
+        .min_by(earliest)
+        .or_else(|| in_window.iter().copied().min_by(earliest));
+    let any_readable = candidates.iter().any(|c| c.readable);
+    let usable: Vec<&Candidate> = candidates
+        .iter()
+        .filter(|c| c.readable || !any_readable)
+        .collect();
     let chosen = match in_window {
         Some(c) => c,
         None => {
-            let before = candidates
+            let before = usable
                 .iter()
+                .copied()
                 .filter(|c| c.data.as_str() < end.as_str())
                 .max_by(|a, b| a.data.cmp(&b.data).then(a.dir.cmp(&b.dir)));
-            let after = candidates
+            let after = usable
                 .iter()
+                .copied()
                 .filter(|c| c.data.as_str() >= end.as_str())
                 .min_by(earliest);
             let distance =
@@ -990,9 +1019,11 @@ pub struct Inputs<'a> {
     pub married: bool,
     pub designations: &'a [IraAccountDesignation],
     /// The captures [`pick`] chose that did not read as a position
-    /// snapshot, each with why ([`positions::read_snapshots_why`]): a
-    /// blocker when the provider's feeds type an IRA or a designation names
-    /// it, else only named.
+    /// snapshot, each with why ([`positions::read_snapshots_why`]). A
+    /// closed provider's provisional capture is excluded (its designations
+    /// do not resolve). Any other is a blocker when the provider's feeds
+    /// type an IRA or a designation names it, else only named; a
+    /// designation naming it points at the capture and its remedy.
     pub unreadable: &'a [positions::LeftOut],
 }
 
@@ -1015,6 +1046,9 @@ pub fn derive(inputs: &Inputs) -> Derivation {
     // The closed providers whose provisional capture did not read: their
     // designations are refused below as a closed provider's are.
     let mut closed_unread: Vec<&str> = Vec::new();
+    // The open providers whose chosen capture did not read, and why: a
+    // designation naming one points at that capture, not at a new pull.
+    let mut open_unread: Vec<(&str, String)> = Vec::new();
     for positions::LeftOut {
         provider,
         as_of,
@@ -1041,7 +1075,8 @@ pub fn derive(inputs: &Inputs) -> Derivation {
         // A good file (another version, another login's) keeps its own
         // remedy. A lost year-end capture is the one this year's value
         // reads, so a new pull does not replace it; a lost provisional one
-        // gives way to a newer capture.
+        // is chosen only when no capture reads ([`pick`]), so any readable
+        // pull takes its place.
         let remedy = match why {
             positions::LeftOutWhy::Unparsed | positions::LeftOutWhy::NotASnapshot => {
                 match reading_of(as_of, year) {
@@ -1050,9 +1085,10 @@ pub fn derive(inputs: &Inputs) -> Derivation {
                          year's value reads, so a new pull does not replace it; otherwise \
                          {by_hand}"
                     ),
-                    Reading::Provisional => "restore the file from a copy if one exists, or \
-                                             pull again: a newer capture takes its place"
-                        .to_string(),
+                    Reading::Provisional => format!(
+                        "restore the file from a copy if one exists, or pull again: any capture \
+                         that reads takes its place; otherwise {by_hand}"
+                    ),
                 }
             }
             positions::LeftOutWhy::OtherLogin(sentence) => format!("{sentence}; or {by_hand}"),
@@ -1068,6 +1104,7 @@ pub fn derive(inputs: &Inputs) -> Derivation {
         let types_iras =
             positions::source_for(provider).is_some_and(|s| !matches!(s.ira, IraRule::Untyped));
         let designated = designations.iter().any(|d| d.provider == *provider);
+        open_unread.push((provider.as_str(), problem.clone()));
         if types_iras || designated {
             blockers.push(format!(
                 "`{provider}`: {problem}, so whatever IRAs it holds cannot be counted"
@@ -1102,6 +1139,14 @@ pub fn derive(inputs: &Inputs) -> Derivation {
              is now",
             r.designation.provider
         ));
+    }
+    for r in resolutions.iter_mut() {
+        if let Some((_, problem)) = open_unread
+            .iter()
+            .find(|(p, _)| *p == r.designation.provider.as_str())
+        {
+            r.result = Err(format!("`{}`: {problem}", r.designation.provider));
+        }
     }
     // (component index, account index) of each undesignated traditional IRA
     // no entity owner places.

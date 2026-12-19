@@ -96,23 +96,14 @@ fn not_derived(r: Result<OwnerValue, OwnerValueError>) -> bool {
 
 /// Live captures: each one's figures are as of its pull.
 fn live(dates: &[&str]) -> Vec<Candidate> {
-    dates
-        .iter()
-        .map(|d| Candidate {
-            dir: d.to_string(),
-            data: d.to_string(),
-        })
-        .collect()
+    dates.iter().map(|d| Candidate::read(d, d)).collect()
 }
 
 /// Captures as `(directory date, figures' date)`.
 fn offline(dates: &[(&str, &str)]) -> Vec<Candidate> {
     dates
         .iter()
-        .map(|(dir, data)| Candidate {
-            dir: dir.to_string(),
-            data: data.to_string(),
-        })
+        .map(|(dir, data)| Candidate::read(dir, data))
         .collect()
 }
 
@@ -1335,7 +1326,10 @@ fn a_lost_provisional_capture_gives_way_to_a_new_pull() {
     // 2026-10-21 is provisional: pulling again replaces it.
     let why = refused(with_unreadable("m1f", &[]).owner_value(IraOwner::Taxpayer));
     assert!(
-        why.contains("pull again: a newer capture takes its place"),
+        why.contains(
+            "pull again: any capture that reads takes its place; otherwise state the \
+                      December 31 value by hand"
+        ),
         "{why}"
     );
     assert!(!why.contains("does not replace it"), "{why}");
@@ -1346,4 +1340,47 @@ fn a_lost_provisional_capture_gives_way_to_a_new_pull() {
         why.contains("keep the file; or state the December 31 value by hand"),
         "{why}"
     );
+}
+
+/// A torn provisional capture never outranks one that reads: a later pull
+/// after December 31, or one further from it, still takes its place. A torn
+/// year-end capture is chosen over any provisional one, and the torn one
+/// is chosen only when nothing reads.
+#[test]
+fn an_unreadable_provisional_capture_gives_way_to_any_that_reads() {
+    // Torn after the window; a later live pull is farther from December 31.
+    let mut c = live(&["2027-03-01"]);
+    c.push(Candidate::unread("2027-02-01"));
+    assert_eq!(pick(&c, 2026), Some(("2027-03-01", Reading::Provisional)));
+    // Torn just before December 31; the new pull is farther away.
+    let mut c = live(&["2027-04-01"]);
+    c.push(Candidate::unread("2026-12-28"));
+    assert_eq!(pick(&c, 2026), Some(("2027-04-01", Reading::Provisional)));
+    // Nothing reads: the torn capture is chosen, so the figure is refused.
+    let c = vec![Candidate::unread("2027-02-01")];
+    assert_eq!(pick(&c, 2026), Some(("2027-02-01", Reading::Provisional)));
+    // A torn year-end capture outranks a readable provisional one...
+    let mut c = live(&["2026-12-20"]);
+    c.push(Candidate::unread("2027-01-02"));
+    assert_eq!(pick(&c, 2026), Some(("2027-01-02", Reading::YearEnd)));
+    // ...but not a readable year-end one.
+    let mut c = live(&["2027-01-05"]);
+    c.push(Candidate::unread("2027-01-02"));
+    assert_eq!(pick(&c, 2026), Some(("2027-01-05", Reading::YearEnd)));
+}
+
+/// A designation naming a provider whose chosen capture did not read points
+/// at that capture and its remedy, not at a new pull.
+#[test]
+fn a_designation_on_an_unreadable_capture_names_it() {
+    let other = positions::LeftOutWhy::OtherVersion("tax-position/v2".into());
+    let d_ = unreadable_as(
+        "m1f",
+        &[designate("m1f", "SAMPLE1", IraOwner::Taxpayer)],
+        other,
+    );
+    let why = d_.designations[0].result.clone().unwrap_err();
+    assert!(why.contains("its capture of 2026-10-21"), "{why}");
+    assert!(!why.contains("no captured position"), "{why}");
+    assert!(!why.contains("tax pull --only positions"), "{why}");
 }
