@@ -1264,9 +1264,25 @@ fn an_unreadable_capture_is_refused_with_its_own_remedy() {
     assert!(why.contains("is a tax-position/v2 snapshot"), "{why}");
     assert!(why.contains("keep the file"), "{why}");
     assert!(!why.contains("remove"), "{why}");
-    // A torn file is restored, or the value stated by hand: a pull does not
-    // replace the capture the year's value reads.
-    let why = refused(with_unreadable("m1f", &[]).owner_value(IraOwner::Taxpayer));
+    // A torn year-end file is restored, or the value stated by hand: a pull
+    // does not replace the capture the year's value reads.
+    let torn = positions::LeftOut {
+        provider: "m1f".into(),
+        as_of: "2027-01-02".into(),
+        why: positions::LeftOutWhy::Unparsed,
+    };
+    let why = refused(
+        derive(&Inputs {
+            year: 2026,
+            snapshots: &[rhd("2026-10-20")],
+            entities: &[],
+            today: TODAY,
+            married: false,
+            designations: &[],
+            unreadable: std::slice::from_ref(&torn),
+        })
+        .owner_value(IraOwner::Taxpayer),
+    );
     assert!(
         why.contains("does not parse") && why.contains("restore the file"),
         "{why}"
@@ -1283,5 +1299,51 @@ fn a_capture_whose_figures_cannot_be_read_is_still_picked() {
     assert_eq!(
         pick(&candidates, 2026),
         Some(("2027-01-02", Reading::YearEnd))
+    );
+}
+
+#[test]
+fn a_closed_providers_provisional_unreadable_capture_is_excluded() {
+    let closed = [entity("m1f", Some(Owner::Taxpayer), "closed")];
+    let run_closed = |designations: &[IraAccountDesignation]| {
+        derive(&Inputs {
+            year: 2026,
+            snapshots: &[rhd("2026-10-20")],
+            entities: &closed,
+            today: TODAY,
+            married: false,
+            designations,
+            unreadable: &[positions::LeftOut {
+                provider: "m1f".into(),
+                as_of: "2026-10-21".into(),
+                why: positions::LeftOutWhy::Unparsed,
+            }],
+        })
+    };
+    let d_ = run_closed(&[]);
+    assert!(d_.blockers.is_empty(), "{:?}", d_.blockers);
+    assert_eq!(d_.excluded[0].0, "m1f");
+    assert_eq!(d_.owner_value(IraOwner::Taxpayer).unwrap().total, d(12_000));
+    // Its designation is refused as a closed provider's is.
+    let d_ = run_closed(&[designate("m1f", "SAMPLE1", IraOwner::Taxpayer)]);
+    let why = d_.designations[0].result.clone().unwrap_err();
+    assert!(why.contains("entity is closed"), "{why}");
+}
+
+#[test]
+fn a_lost_provisional_capture_gives_way_to_a_new_pull() {
+    // 2026-10-21 is provisional: pulling again replaces it.
+    let why = refused(with_unreadable("m1f", &[]).owner_value(IraOwner::Taxpayer));
+    assert!(
+        why.contains("pull again: a newer capture takes its place"),
+        "{why}"
+    );
+    assert!(!why.contains("does not replace it"), "{why}");
+    // Another login's capture also offers the hand figure.
+    let other = positions::LeftOutWhy::OtherLogin("keep the file".into());
+    let why = refused(unreadable_as("m1f", &[], other).owner_value(IraOwner::Taxpayer));
+    assert!(
+        why.contains("keep the file; or state the December 31 value by hand"),
+        "{why}"
     );
 }

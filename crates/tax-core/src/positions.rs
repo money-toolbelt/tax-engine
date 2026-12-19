@@ -595,10 +595,11 @@ pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError
     }))
 }
 
-/// A provider's newest capture that a read left out, and why: a file that
-/// does not parse, one under another version of the snapshot schema, or
-/// another login's capture. The household's figures read without it would
-/// be built as if the provider held nothing, so every reader names it.
+/// A provider's capture that a read left out, and why: its newest one
+/// ([`Latest::left_out`]), or a dated one a reader needed
+/// (`ira_positions::Inputs::unreadable`, which may also be
+/// [`LeftOutWhy::NotASnapshot`]). The household's figures read without it
+/// would be built as if the provider held nothing, so every reader names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftOut {
     pub provider: String,

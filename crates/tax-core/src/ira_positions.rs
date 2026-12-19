@@ -292,8 +292,9 @@ pub fn reading_of(as_of: &str, year: u16) -> Reading {
 /// stored import is as old as the feed says. A capture whose figures cannot
 /// be read (a torn file, another version, another login's) is a candidate
 /// all the same, dated by its directory ([`Candidate::unread`]): when it is
-/// the one chosen, it is reported unreadable and the figure is refused,
-/// never read from an older capture in its place.
+/// the one chosen, it is reported unreadable (refusing the figure if its
+/// provider could hold a counted IRA), never read from an older capture in
+/// its place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub dir: String,
@@ -1011,22 +1012,50 @@ pub fn derive(inputs: &Inputs) -> Derivation {
     let mut excluded: Vec<(String, String)> = Vec::new();
     let mut unread: Vec<(String, String)> = Vec::new();
     let mut blockers: Vec<String> = Vec::new();
+    // The closed providers whose provisional capture did not read: their
+    // designations are refused below as a closed provider's are.
+    let mut closed_unread: Vec<&str> = Vec::new();
     for positions::LeftOut {
         provider,
         as_of,
         why,
     } in unreadable
     {
+        // A closed provider's provisional reading is money that has left,
+        // whether its file reads: excluded, as a readable one is.
+        if cli_status(entities, provider) == Some(EntityStatus::Closed)
+            && reading_of(as_of, year) == Reading::Provisional
+        {
+            closed_unread.push(provider.as_str());
+            excluded.push((
+                provider.clone(),
+                format!(
+                    "entity closed — its last reading ({as_of}) is not a year-end reading, \
+                     money that has left"
+                ),
+            ));
+            continue;
+        }
+        let by_hand = "state the December 31 value by hand (`tax note figure \
+                       ira.<owner>.year_end_value`)";
         // A good file (another version, another login's) keeps its own
-        // remedy; a lost one is the capture this year's value reads, so a
-        // new pull does not replace it.
+        // remedy. A lost year-end capture is the one this year's value
+        // reads, so a new pull does not replace it; a lost provisional one
+        // gives way to a newer capture.
         let remedy = match why {
             positions::LeftOutWhy::Unparsed | positions::LeftOutWhy::NotASnapshot => {
-                "restore the file from a copy if one exists — it is the capture this year's \
-                 value reads, so a new pull does not replace it; otherwise state the December \
-                 31 value by hand (`tax note figure ira.<owner>.year_end_value`)"
-                    .to_string()
+                match reading_of(as_of, year) {
+                    Reading::YearEnd => format!(
+                        "restore the file from a copy if one exists — it is the capture this \
+                         year's value reads, so a new pull does not replace it; otherwise \
+                         {by_hand}"
+                    ),
+                    Reading::Provisional => "restore the file from a copy if one exists, or \
+                                             pull again: a newer capture takes its place"
+                        .to_string(),
+                }
             }
+            positions::LeftOutWhy::OtherLogin(sentence) => format!("{sentence}; or {by_hand}"),
             good => good.remedy(),
         };
         let problem = format!(
@@ -1064,6 +1093,16 @@ pub fn derive(inputs: &Inputs) -> Derivation {
             )),
         })
         .collect();
+    for r in resolutions
+        .iter_mut()
+        .filter(|r| closed_unread.contains(&r.designation.provider.as_str()))
+    {
+        r.result = Err(format!(
+            "`{}`'s entity is closed and it has no year-end capture — designate where the IRA \
+             is now",
+            r.designation.provider
+        ));
+    }
     // (component index, account index) of each undesignated traditional IRA
     // no entity owner places.
     let mut pending: Vec<(usize, usize)> = Vec::new();

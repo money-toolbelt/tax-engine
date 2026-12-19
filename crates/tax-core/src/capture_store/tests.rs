@@ -80,7 +80,8 @@ fn each_left_out_snapshot_is_noted() {
         notes
             .iter()
             .any(|n| n.starts_with("positions/2026-06-01/vgd.json")
-                && n.contains("newer snapshot of `vgd` is of `work`")),
+                && n.contains("newer snapshot of `vgd` is of `work`")
+                && n.contains("Keep the file")),
         "{notes:?}"
     );
     // Taken, they are gone; read twice, each is there once.

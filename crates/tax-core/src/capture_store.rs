@@ -283,7 +283,9 @@ pub fn one_login_why(
         if let Some((cli, now)) = other {
             let why = format!(
                 "{rel} is of the login `{now}` of `{cli}`, and a newer snapshot of `{cli}` is \
-                 of `{}`; it is left out so one login's holdings never stand in for the other's",
+                 of `{}`; it is left out so one login's holdings never stand in for the other's. \
+                 Keep the file: a pull of `{now}` makes its holdings count again, and a figure \
+                 that needs them as of that date can be stated by hand",
                 newest[&cli].1
             );
             store.note(why.clone());
