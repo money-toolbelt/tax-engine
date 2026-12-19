@@ -157,6 +157,78 @@ fn the_added_realized_fields_carry_each_column() {
     }
     assert_eq!(realized["short_term"]["amount"], "500.00");
     assert_eq!(realized["long_term"]["amount"], "300.00");
+
+fn registered(cli: &str, kind: &str, forms: &[&str]) -> crate::store::Entity {
+    crate::store::Entity {
+        id: cli.into(),
+        name: format!("{cli} (sample)"),
+        kind: kind.into(),
+        expected_forms: forms.iter().map(|f| f.to_string()).collect(),
+        aliases: vec![],
+        exclude_tokens: vec![],
+        status: "active".into(),
+        years_seen: vec![],
+        source_cli: Some(cli.into()),
+        source_profile: None,
+        former_source_profiles: Vec::new(),
+        notes: None,
+        ein: None,
+        owner: None,
+        taxpayer_share: None,
+        property: None,
+        account: None,
+    }
+}
+
+/// Each kind of income is checked on its own: a feed that reads dividends
+/// but no interest is short of interest only, and one that reads both is
+/// short of nothing.
+#[test]
+fn investment_coverage_checks_each_kind_of_income_independently() {
+    let entities: Vec<_> = ["m1f", "sfi", "rhd"]
+        .into_iter()
+        .map(|cli| registered(cli, "brokerage", &["1099-DIV", "1099-INT"]))
+        .collect();
+    let warnings = investment_coverage(&entities);
+    let missing = |cli: &str| {
+        warnings
+            .iter()
+            .find(|w| w["code"] == "investment_capture_gap" && w["provider"] == cli)
+            .map(|w| w["missing"].clone())
+    };
+    assert_eq!(missing("sfi"), Some(json!(["dividends"])));
+    assert_eq!(missing("m1f"), Some(json!(["interest"])));
+    assert_eq!(missing("rhd"), None);
+}
+
+/// A provider read for balances only is short of every figure its forms
+/// carry, and says harvested amounts alone prove no loss. A property
+/// manager's 1099 is no brokerage's, and a closed entity is not checked.
+#[test]
+fn a_balance_only_provider_is_short_of_its_tax_figures() {
+    let mut closed = registered("schw", "brokerage", &["1099-B"]);
+    closed.status = "closed".into();
+    let entities = [
+        registered("rpmfl", "property", &["1099"]),
+        registered("wfr", "brokerage", &["1099-B", "1099-INT", "1099-DIV"]),
+        closed,
+    ];
+    let warnings = investment_coverage(&entities);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    let w = &warnings[0];
+    assert_eq!(w["provider"], "wfr");
+    assert_eq!(
+        w["missing"],
+        json!([
+            "realized gains and losses after wash sales",
+            "dividends",
+            "interest"
+        ])
+    );
+    assert!(w["message"]
+        .as_str()
+        .unwrap()
+        .ends_with("Harvest activity amounts alone do not establish losses."));
 }
 
 /// The split names a rental ledger the reader left out in its caveats, as
