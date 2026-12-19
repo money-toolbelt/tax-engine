@@ -454,7 +454,9 @@ fn evidence(book: &ProviderTrades, symbol: &str, from_day: i64) -> Option<(i64, 
                 && (t.symbol == symbol || t.delivery.as_ref().is_some_and(|d| d.symbol == symbol))
         })
         .collect();
-    trades.sort_by(|a, b| a.date.cmp(&b.date));
+    // A day's option events after its orders, as the replay schedules them:
+    // an expiration closes the side the day's orders left.
+    trades.sort_by(|a, b| (&a.date, a.is_option_event()).cmp(&(&b.date, b.is_option_event())));
     let moved = |t: &Trade, position: i64| -> i64 {
         // The side held on the instrument: an expiration closes it.
         let side = position.signum() as i8;

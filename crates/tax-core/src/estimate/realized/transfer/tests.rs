@@ -196,15 +196,28 @@ fn a_same_day_sell_listed_first_is_no_evidence() {
 }
 
 /// A contract a book wrote and let expire is closed by the expiration, so
-/// the book's later positions capture shows no shortfall in it.
+/// the book's later positions capture shows no shortfall in it, also when it
+/// was written on its expiry day and the feed lists the expiration first.
 #[test]
 fn an_expired_written_contract_is_no_evidence() {
+    for (written_on, listed_first) in [("2026-02-02", false), ("2026-03-20", true)] {
+        assert_eq!(expired_written(written_on, listed_first), 0, "{written_on}");
+    }
+}
+
+fn expired_written(written_on: &str, listed_first: bool) -> usize {
     let sym = "XYZ 2026-03-20 call 50.00";
-    let mut written = trade("2026-02-02", sym, "-1", "100", Effect::Opening);
+    let mut written = trade(written_on, sym, "-1", "100", Effect::Opening);
     written.expires = Some("2026-03-20".into());
     let mut expired = trade("2026-03-20", sym, "1", "0", Effect::Expiration);
     expired.expires = Some("2026-03-20".into());
-    let mut receiver = book("two", vec![written, expired]);
+    // A date-only feed may list the expiration first on a shared day.
+    let rows = if listed_first {
+        vec![expired, written]
+    } else {
+        vec![written, expired]
+    };
+    let mut receiver = book("two", rows);
     receiver.history = Some(LotHistory {
         year: 2026,
         earlier: Vec::new(),
@@ -237,5 +250,5 @@ fn an_expired_written_contract_is_no_evidence() {
             ],
         ),
     ];
-    assert_eq!(link(&mut books), 0);
+    link(&mut books)
 }
