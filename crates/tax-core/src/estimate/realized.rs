@@ -136,7 +136,19 @@ mod wash;
 mod ytd;
 
 #[cfg(test)]
+mod events_tests;
+#[cfg(test)]
+mod history_tests;
+#[cfg(test)]
+mod retirement_tests;
+#[cfg(test)]
+mod section_1256_tests;
+#[cfg(test)]
+mod split_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transfer_tests;
 
 pub use compute::*;
 pub use phantom::*;
