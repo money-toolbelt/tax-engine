@@ -404,7 +404,14 @@ fn first_year(
     });
     let waiting = crate::paystubs::all_waiting(store)?
         .into_iter()
-        .filter(|w| w.provider == cli && w.stubs > 0 && w.year <= last && theirs(&w.profile))
+        // A file that does not parse still says, by its name, that a check of
+        // this login waited that year.
+        .filter(|w| {
+            w.provider == cli
+                && (w.stubs > 0 || w.unreadable.is_some())
+                && w.year <= last
+                && theirs(&w.profile)
+        })
         .map(|w| w.year);
     Ok(captured.chain(waiting).min())
 }

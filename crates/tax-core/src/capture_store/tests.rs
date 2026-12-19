@@ -204,6 +204,14 @@ fn the_files_of_a_replaced_login_by_year() {
     assert!(missing(&store2, &entities, None, "2026-09-01")
         .unwrap()
         .is_empty());
+    // A waiting file of 2023 that does not parse still shows the open login
+    // there that year.
+    store2
+        .backend()
+        .write_file(&crate::paystubs::waiting_rel(2023, "vgd", "home2"), "{")
+        .unwrap();
+    let all = rels(missing(&store2, &entities, None, "2026-09-01").unwrap());
+    assert_eq!(all, ["trades/2023/vgd.json"]);
     // No login replaced: the closed entity's profile is the one read now.
     let (_tmp3, store3) = household(&["home"]);
     put(&store3, "trades/2026/vgd.json", "home", "2026");

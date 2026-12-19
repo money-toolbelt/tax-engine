@@ -387,8 +387,12 @@ fn a_torn_history_is_never_written_over() {
     );
     assert!(done.waits && done.history.is_none(), "{done:?}");
     assert!(done.waiting.is_some());
+    assert!(!done.not_kept);
+    // With no profile named there is no waiting file to keep it in, and the
+    // fold says so.
     let done = fold(&History::Torn, &[], "insp", &[], 2026, "2026-03-01", &stub);
-    assert!(done.waits && done.history.is_none(), "{done:?}");
+    assert!(done.waits && done.not_kept, "{done:?}");
+    assert_eq!((done.history, done.waiting), (None, None));
 }
 
 /// Of two waiting copies of one pay date, the present name's is kept: it is the

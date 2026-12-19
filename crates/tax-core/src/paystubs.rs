@@ -50,7 +50,8 @@ pub enum History {
     Held(Value),
     /// The file does not read, or is under another schema or another version of
     /// this one: never merged into, never written over. A check read beside it
-    /// waits until the file is repaired.
+    /// waits until the file is repaired, under the profile it was read with;
+    /// with none named it is kept nowhere ([`Fold::not_kept`]).
     Torn,
     /// The file is sound and another login's: never merged into, never written
     /// over. The text names both profiles, the file and the fix.
@@ -183,14 +184,15 @@ pub struct Waiting {
     pub provider: String,
     pub profile: String,
     pub stubs: usize,
-    /// Why the file does not read ([`read_waiting`]), when it does not. Its
+    /// Why the file does not parse ([`read_waiting`]), when it does not. Its
     /// stubs are then not counted, and only a read of this login's own files
-    /// fails on it.
+    /// fails on it. Its name still says a check of this login waited that year.
     pub unreadable: Option<String>,
 }
 
-/// Every file of waiting stubs, for `tax doctor`. One that does not read is
-/// listed with why, so one provider's bad file does not stop the listing.
+/// Every file of waiting stubs, for `tax doctor`. One that does not parse is
+/// listed with why, so one provider's bad file does not stop the listing. A
+/// data root that does not answer is an error ([`crate::drive::is_failed_read`]).
 pub fn all_waiting(store: &Store) -> Result<Vec<Waiting>, CliError> {
     let mut out = Vec::new();
     for rel in store.backend().list_files_recursive(WAITING_DIR)? {
@@ -206,6 +208,7 @@ pub fn all_waiting(store: &Store) -> Result<Vec<Waiting>, CliError> {
             continue;
         };
         match read_waiting(store, year, &provider, &profile) {
+            Err(e) if crate::drive::is_failed_read(&e) => return Err(e),
             Ok(Some(held)) => out.push(Waiting {
                 year,
                 provider,
@@ -471,6 +474,10 @@ pub struct Fold {
     pub merged_waiting: bool,
     /// A history with no profile recorded was continued under this one.
     pub continued: bool,
+    /// The stub joined no history and no waiting file can keep it: the stored
+    /// history does not read and no profile is named, so there is no login to
+    /// keep it under. The collector reports the check as not saved.
+    pub not_kept: bool,
 }
 
 /// Fold `stub`, read as the login `names` (its present profile first; empty with
@@ -479,8 +486,9 @@ pub struct Fold {
 /// takes it only when the figures prove one login ([`proves_one_login`]).
 /// Otherwise the stub waits and the history stays as it is, byte for byte. A
 /// history that does not read ([`History::Torn`]) takes nothing either: the
-/// stub waits beside it. One that is no check of `year` belongs to neither,
-/// and changes nothing.
+/// stub waits beside it under the present profile, or, with none named, is
+/// kept nowhere ([`Fold::not_kept`]). One that is no check of `year` belongs to
+/// neither, and changes nothing.
 pub fn fold(
     stored: &History,
     waiting: &[(String, Value)],
@@ -503,6 +511,7 @@ pub fn fold(
                 .then(|| merge(stored.held(), provider, year, as_of, stub))
                 .flatten(),
             waits: other || torn,
+            not_kept: torn,
             ..Fold::default()
         };
     };
@@ -543,6 +552,7 @@ pub fn fold(
         waiting: None,
         waits: false,
         merged_waiting,
+        not_kept: false,
     }
 }
 
