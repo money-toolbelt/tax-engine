@@ -1,0 +1,731 @@
+//! The core `tax-estimate/v1` DTO: the engine's [`Estimate`] as JSON, with
+//! the rental projection, the plan check's report, the Massachusetts layer
+//! and the figure trails beside it ([`core_payload`]). `tax estimate`
+//! prints it with its side analyses added; the predecessor's snapshot
+//! recorder, which is not ported, recorded it as is. Its own module so the
+//! estimate command and a recorder can both build on it without depending
+//! on each other.
+
+use serde_json::{json, Value};
+
+use crate::estimate::amount::{percent, Amount};
+use crate::estimate::annualized::{Annualized, Penalty};
+use crate::estimate::credits::{DependentCare, Education};
+use crate::estimate::depreciation::{percent_label, WorksheetDepreciation};
+use crate::estimate::engine::{Actc, Installment, PlannedWithholding, SaleOutcome};
+use crate::estimate::form_4797::Section1231;
+use crate::estimate::scenario::{Scenario, ScheduleEProperty};
+use crate::estimate::state_ma::MaEstimate;
+use crate::estimate::Estimate;
+use crate::provenance;
+
+/// One rental worksheet as DTO: every line's ledger/hand figure under
+/// `lines`, the owner-paid adders under `owner_paid` (only the non-zero
+/// ones; `null` when the block is unused, so it reads as absent rather than
+/// a wall of zeros), and the property's net — which is rents − (lines +
+/// owner_paid), the engine's own arithmetic, restated here so a surface can
+/// show "repairs 820.20 + 600.00 owner-paid" without re-deriving the sum.
+/// `depreciation` is the schedule computed from the worksheet's recorded
+/// assets (`null` when it records none).
+pub(super) fn rental_value(
+    w: &ScheduleEProperty,
+    computed: Option<&WorksheetDepreciation>,
+) -> Value {
+    let lines: serde_json::Map<String, Value> = w
+        .lines()
+        .iter()
+        .map(|(k, v)| (k.to_string(), json!(v.money())))
+        .collect();
+    let owner_paid = if w.owner_paid.is_empty() {
+        Value::Null
+    } else {
+        w.owner_paid
+            .lines()
+            .iter()
+            .filter(|(_, v)| !v.is_zero())
+            .map(|(k, v)| (k.to_string(), json!(v.money())))
+            .collect::<serde_json::Map<String, Value>>()
+            .into()
+    };
+    json!({
+        "property": w.property,
+        "lines": lines,
+        "owner_paid": owner_paid,
+        "expenses": w.expenses().money(),
+        "net": w.net().money(),
+        "depreciation": computed.map(depreciation_value),
+    })
+}
+
+/// A worksheet's computed depreciation schedule as DTO: whether the line
+/// took the computed figure or a hand override, the totals, and each asset's
+/// Table A-6 row.
+fn depreciation_value(c: &WorksheetDepreciation) -> Value {
+    json!({
+        "source": if c.hand.is_some() { "override" } else { "computed" },
+        "computed_full_year": c.full_year.money(),
+        "computed_allowed": c.allowed.money(),
+        "accumulated": c.accumulated.money(),
+        "override": c.hand.map(|h| h.money()),
+        "assets": c.assets.iter().map(|a| json!({
+            "label": a.label,
+            "recovery": a.recovery.as_str(),
+            "placed_in_service": a.placed_in_service,
+            "depreciable_basis": a.depreciable_basis.money(),
+            "recovery_year": a.recovery_year.max(0),
+            "percent": percent_label(a.percent_milli),
+            "full_year": a.full_year.money(),
+            "allowed": a.allowed.money(),
+            "accumulated": a.accumulated.money(),
+        })).collect::<Vec<Value>>(),
+    })
+}
+
+/// What the core estimate is assembled from: the engine's estimate and MA
+/// layer, and the scenario run it came from.
+pub(super) struct Core<'a> {
+    pub estimate: &'a Estimate,
+    pub ma: Option<&'a MaEstimate>,
+    pub year: u16,
+    pub scenario_path: &'a str,
+    pub rental_patch: &'a [(usize, Value)],
+    pub rental_projection: Value,
+    pub plan_source: &'a super::plan_source::PlanSource,
+    /// The checked, projected scenario the estimate ran on.
+    pub scenario: &'a Scenario,
+    /// The stored file it was read from — the provenance readers' input.
+    pub raw: &'a Value,
+    /// Its projected figures (`crate::projections`), which their trails name.
+    pub projections: &'a crate::projections::Projections,
+}
+
+/// The core `tax-estimate/v1` body: the estimate with the rental
+/// projection beside its worksheets, where the withholding plan's numbers
+/// came from, the Massachusetts layer, and the figure trails. A snapshot
+/// records exactly this; `tax estimate` adds its side analyses to it.
+pub(super) fn core_payload(c: &Core) -> Value {
+    let mut payload = dto(c.estimate, c.year, c.scenario_path);
+    // What the rental projection added, beside the worksheets it added to:
+    // each `income.rental[]` row gains its year-to-date lines and net.
+    super::rental_projection::patch_rental_rows(&mut payload, c.rental_patch);
+    payload["rental_projection"] = c.rental_projection.clone();
+    // Where each number of the withholding plan came from — the paystub the
+    // YTD was pulled from, or the scenario as written (`plan_source`).
+    payload["payments"]["withholding_plan_source"] = c.plan_source.report().clone();
+    // Massachusetts part-year layer (Form 1-NR/PY): present only when the
+    // scenario carries an `ma` block. Deliberately separate from the federal
+    // totals — MA has its own balance, and the safe-harbor math is
+    // federal-only. All judgement lives in `estimate::state_ma`.
+    if let Some(m) = c.ma {
+        payload["ma"] = json!({
+            "resident_days": m.resident_days,
+            "days_in_year": m.days_in_year,
+            "flat_income": m.flat_income.money(),
+            "short_term_gains": m.short_term.money(),
+            // MA's capital loss ordering (M.G.L. c. 62 § 2(c)(2), (4)):
+            // the nets, what each loss reduced, and the carryforwards.
+            "capital_losses": {
+                "short_term_net": m.capital.short_term_net.money(),
+                "long_term_net": m.capital.long_term_net.money(),
+                "short_term_carried_in": m.capital.short_term_carried_in.money(),
+                "long_term_carried_in": m.capital.long_term_carried_in.money(),
+                "short_term_against_interest_dividends":
+                    m.capital.short_term_against_interest.money(),
+                "short_term_against_long_term": m.capital.short_term_against_long_term.money(),
+                "long_term_against_short_term": m.capital.long_term_against_short_term.money(),
+                "long_term_against_interest_dividends":
+                    m.capital.long_term_against_interest.money(),
+                "offset_limit": m.capital.offset_limit.money(),
+                "short_term_carryforward_to_next_year":
+                    m.capital.short_term_carryforward_to_next_year.money(),
+                "long_term_carryforward_to_next_year":
+                    m.capital.long_term_carryforward_to_next_year.money(),
+            },
+            "exemptions": m.exemptions.money(),
+            "flat_taxable": m.flat_taxable.money(),
+            "flat_tax": m.flat_tax.money(),
+            "short_term_tax": m.short_term_tax.money(),
+            "surtax": m.surtax.money(),
+            "total_tax": m.total_tax.money(),
+            // Line 42a (the scenario's `ma.withholding`, the same name and
+            // meaning) and line 42b (`ma.withholding_1099`). Their total is
+            // output only: no scenario figure is named `withholding_total`.
+            "withholding": m.withholding.money(),
+            "withholding_1099": m.withholding_1099.money(),
+            "withholding_total": m.withholding_total.money(),
+            "balance": {
+                "amount": m.balance.abs().money(),
+                "kind": if m.balance.is_negative() { "refund" } else { "due" },
+            },
+        });
+    }
+    if let Some(note) = &c.scenario.note {
+        payload["scenario_note"] = Value::String(note.clone());
+    }
+    // Provenance of the pulled figures (which provider, what date), so the UI can
+    // show how stale the estimate's inputs are.
+    if let Some(pulled) = &c.scenario.pulled {
+        if let Ok(v) = serde_json::to_value(pulled) {
+            payload["pulled"] = v;
+        }
+    }
+    // The hand ledger beside it, verbatim (typed, like `pulled`).
+    if let Some(sources) = &c.scenario.sources {
+        if let Ok(v) = serde_json::to_value(sources) {
+            payload["sources"] = v;
+        }
+    }
+    // And the trail of EVERY input figure, by path: `sourced` (the hand
+    // ledger), `pulled` (a machine stamp) or `none` — read from the raw
+    // scenario in this command layer, never by the engine (`provenance`).
+    payload["provenance"] = Value::Object(provenance::provenance_map(c.raw, c.projections));
+    payload
+}
+
+pub(super) fn dto(e: &Estimate, year: u16, scenario_path: &str) -> Value {
+    let c = &e.capital;
+    let p = &e.passive;
+    let it = &e.deduction.itemized;
+    let sh = &e.safe_harbor;
+    // 1040 line 4a (null when every distribution is fully taxable with no
+    // Form 8606, or there is none) and line 4b.
+    let ira_4a = e.ira_distributions().map(|a| a.money());
+    let ira_4b = e.ira_taxable().money();
+    // Form 8606 per spouse (`taxpayer`, `spouse`), null without IRA basis,
+    // conversions or distributions.
+    let ira_8606 = (!e.ira_8606.is_empty()).then(|| {
+        e.ira_8606
+            .iter()
+            .map(|f| (f.owner.as_str().to_string(), f.json()))
+            .collect::<serde_json::Map<String, Value>>()
+    });
+
+    // The object below is at `json!`'s recursion limit; later blocks are
+    // set on it afterwards.
+    let mut dto = json!({
+        "tax_year": year,
+        "as_of": e.as_of,
+        "filing_status": e.filing_status.as_str(),
+        "filing_status_label": e.filing_status.label(),
+        "scenario_path": scenario_path,
+        "income": {
+            "wages": e.wages.money(),
+            // Form 2441 line 26 → 1040 line 1e: benefits over what is
+            // excludable, in gross income beside the box-1 wages.
+            "taxable_dependent_care_benefits": e.taxable_care_benefits().money(),
+            // 1040 line 1z: box-1 wages plus line 1e.
+            "total_wages": e.total_wages.money(),
+            "interest": e.interest.money(),
+            // 1040 line 2a: reported, in no taxable figure.
+            "tax_exempt_interest": e.tax_exempt_interest.money(),
+            "ordinary_dividends": e.ordinary_dividends.money(),
+            "qualified_dividends": e.qualified_dividends.money(),
+            "schedule_e_net": e.schedule_e_net.money(),
+            "rental": e
+                .schedule_e
+                .iter()
+                .enumerate()
+                .map(|(i, w)| rental_value(w, e.depreciation.worksheet(i)))
+                .collect::<Vec<Value>>(),
+            "capital": {
+                "short_term_gains": c.short_term_gains.money(),
+                "long_term_gains": c.long_term_gains.money(),
+                // Schedule D line 13, inside `long_term_net`.
+                "capital_gain_distributions": c.capital_gain_distributions.money(),
+                "carryforward_applied": c.carryforward_applied.money(),
+                "short_term_carryforward_applied": c.short_term_carryforward_applied.money(),
+                "long_term_carryforward_applied": c.long_term_carryforward_applied.money(),
+                "short_term_net": c.short_term_net.money(),
+                "long_term_net": c.long_term_net.money(),
+                "net_total": c.net_total.money(),
+                "ordinary_component": c.ordinary_component.money(),
+                "preferential_component": c.preferential_component.money(),
+                "loss_cap": c.loss_cap.money(),
+                "deductible_loss": c.deductible_loss.money(),
+                "carryforward_to_next_year": c.carryforward_to_next_year.money(),
+                "short_term_carryforward_to_next_year": c
+                    .short_term_carryforward_to_next_year
+                    .money(),
+                "long_term_carryforward_to_next_year": c
+                    .long_term_carryforward_to_next_year
+                    .money(),
+            },
+            "passive": {
+                "rental_net": p.rental_net.money(),
+                "prior_suspended": p.prior_suspended.money(),
+                "special_allowance": p.special_allowance.money(),
+                "allowance_magi": p.allowance_magi.money(),
+                "allowed": p.allowed.money(),
+                "suspended_carryforward": p.suspended_carryforward.money(),
+                "non_passive": p.non_passive,
+                "disposed": p.disposed,
+                "released": p.released.money(),
+                "sale": e.rental_sale.as_ref().map(sale_outcome),
+            },
+            "section_1231_loss": e.section_1231_loss.money(),
+            "section_1231": section_1231(&e.section_1231),
+            "ira_distributions": ira_4a,
+            "ira_taxable": ira_4b,
+            "gross": e.gross_income.money(),
+            "agi": e.agi.money(),
+        },
+        "adjustments": {
+            "hsa": e.adjustments.hsa.json(),
+            "ira": e.adjustments.ira.as_ref().map(|i| i.json()),
+            "student_loan_interest": {
+                "paid": e.adjustments.student_loan_interest.paid.money(),
+                "capped": e.adjustments.student_loan_interest.capped.money(),
+                "magi": e.adjustments.student_loan_interest.magi.money(),
+                "phaseout_start": e.adjustments.student_loan_interest.phaseout_start.money(),
+                "phaseout_end": e.adjustments.student_loan_interest.phaseout_end.money(),
+                "deductible": e.adjustments.student_loan_interest.deductible.money(),
+                "barred_mfs": e.adjustments.student_loan_interest.barred_mfs,
+            },
+            "total": e.adjustments.total.money(),
+        },
+        "deduction": {
+            "standard": e.deduction.standard.money(),
+            "itemized": {
+                "medical_paid": it.medical_paid.money(),
+                "medical_floor": it.medical_floor.money(),
+                "medical_deductible": it.medical_deductible.money(),
+                "salt_paid": it.salt_paid.money(),
+                "salt_cap": it.salt_cap.money(),
+                "salt_deductible": it.salt_deductible.money(),
+                "mortgage_interest": it.mortgage_interest.money(),
+                "charitable_paid": it.charitable_paid.money(),
+                "charitable_floor": it.charitable_floor.money(),
+                "charitable_deductible": it.charitable_deductible.money(),
+                "total": it.total.money(),
+            },
+            "chosen": e.deduction.chosen.as_str(),
+            "amount": e.deduction.amount.money(),
+        },
+        "taxable_income": {
+            "total": e.tax.taxable_income.money(),
+            "ordinary": e.tax.ordinary_income.money(),
+            "preferential": e.tax.preferential_income.money(),
+        },
+        "tax": {
+            "ordinary": e.tax.ordinary_tax.money(),
+            "ordinary_bands": ordinary_bands(e),
+            "marginal_ordinary_rate": e.tax.marginal_ordinary_rate.map(|r| json!(percent(r))).unwrap_or(Value::Null),
+            "marginal_ordinary_rate_decimal": e.tax.marginal_ordinary_rate.map(|r| json!(r.to_string())).unwrap_or(Value::Null),
+            "unrecaptured_1250": e.tax.unrecaptured_1250.money(),
+            "unrecaptured_1250_at_ordinary": e.tax.unrecaptured_1250_at_ordinary.money(),
+            "unrecaptured_1250_at_25": e.tax.unrecaptured_1250_at_25.money(),
+            "unrecaptured_1250_tax": e.tax.unrecaptured_1250_tax.money(),
+            "preferential": e.tax.preferential_tax.money(),
+            "preferential_bands": e.tax.preferential_bands.iter().map(|b| json!({
+                "rate": percent(b.rate),
+                "rate_decimal": b.rate.to_string(),
+                "income": b.income.money(),
+                "tax": b.tax.money(),
+            })).collect::<Vec<_>>(),
+            "stacked": e.tax.stacked_tax.money(),
+            "all_ordinary": e.tax.all_ordinary_tax.money(),
+            "worksheet_cap_applied": e.tax.worksheet_cap_applied,
+            "before_credits": e.tax.before_credits.money(),
+        },
+        "amt": {
+            "amti": e.amt.amti.money(),
+            "addback": e.amt.addback.money(),
+            "exemption": e.amt.exemption.money(),
+            "base": e.amt.base.money(),
+            "tentative": e.amt.tentative.money(),
+            "amount": e.amt.amt.money(),
+        },
+        "credits": {
+            "child_tax_credit": {
+                "children": e.ctc.children,
+                "claimed": e.ctc.claimed.money(),
+                "phaseout_reduction": e.ctc.phaseout_reduction.money(),
+                "after_phaseout": e.ctc.after_phaseout.money(),
+                "tax_limit": e.ctc.tax_limit.money(),
+                "allowed": e.ctc.allowed.money(),
+                "limited_by_tax": e.ctc.limited_by_tax,
+                "additional": actc(&e.ctc.additional),
+            },
+            "dependent_care": e.dependent_care.as_ref().map(dependent_care),
+            "education": e.education.as_ref().map(education),
+            // Schedule 3 line 8 → 1040 line 20, and 1040 line 29.
+            "other_nonrefundable": e.other_nonrefundable_credits().money(),
+            "refundable_aotc": e.refundable_aotc().money(),
+        },
+        "total_tax": e.total_tax.money(),
+        "surtaxes": {
+            "additional_medicare": {
+                "rate": percent(e.additional_medicare.rate),
+                "rate_decimal": e.additional_medicare.rate.to_string(),
+                "threshold": e.additional_medicare.threshold.money(),
+                "wages_over_threshold": e.additional_medicare.wages_over_threshold.money(),
+                "liability": e.additional_medicare.liability.money(),
+                "withheld": e.additional_medicare.withheld.money(),
+            },
+            "niit": {
+                "rate": percent(e.niit.rate),
+                "rate_decimal": e.niit.rate.to_string(),
+                "threshold": e.niit.threshold.money(),
+                "net_investment_income": e.niit.net_investment_income.money(),
+                "magi_over_threshold": e.niit.magi_over_threshold.money(),
+                "base": e.niit.base.money(),
+                "liability": e.niit.liability.money(),
+            },
+        },
+        "total_liability": e.total_liability.money(),
+        // The liability measured against its income bases (null when the base
+        // is not positive); the marginal ordinary rate lives under `tax`.
+        "effective_rate": {
+            "on_agi": e.effective_rate_agi.map(|r| json!(percent(r))).unwrap_or(Value::Null),
+            "on_agi_decimal": e.effective_rate_agi.map(|r| json!(r.to_string())).unwrap_or(Value::Null),
+            "on_taxable": e.effective_rate_taxable.map(|r| json!(percent(r))).unwrap_or(Value::Null),
+            "on_taxable_decimal": e.effective_rate_taxable.map(|r| json!(r.to_string())).unwrap_or(Value::Null),
+        },
+        "payments": {
+            "federal_withholding_ytd": e.payments.federal_withholding_ytd.money(),
+            "planned_additional_withholding": e.payments.planned_additional_withholding.money(),
+            "withholding_total": e.payments.withholding_total.money(),
+            "additional_medicare_withheld": e.payments.additional_medicare_withheld.money(),
+            "withholding_credit": e.payments.withholding_credit.money(),
+            "estimated_payments_total": e.payments.estimated_payments_total.money(),
+            "total": e.payments.total.money(),
+            "refundable_credits": e.payments.refundable_credits.money(),
+            "total_with_refundable_credits": e.payments.total_with_refundable_credits.money(),
+            // The structured rest-of-year plan behind the planned figure, when
+            // the scenario supplied one — the regular/extra split for surfaces
+            // (serialized by the type's own `json()`, shared with the checkup).
+            "withholding_plan": e.payments.withholding_plan.as_ref().map(PlannedWithholding::json),
+        },
+        "balance": {
+            "kind": e.balance_kind(),
+            "amount": e.balance.abs().money(),
+            "signed": e.balance.money(),
+        },
+        "safe_harbor": {
+            "targets": sh.targets.iter().map(|t| json!({
+                "id": t.id,
+                "label": t.label,
+                "amount": t.amount.money(),
+                "available": t.available,
+            })).collect::<Vec<_>>(),
+            "binding": { "id": sh.binding_id, "label": sh.binding_label },
+            "required": sh.required.money(),
+            "projected_payments": sh.projected_payments.money(),
+            "shortfall": sh.shortfall.money(),
+            "de_minimis_threshold": sh.de_minimis_threshold.money(),
+            "de_minimis_applies": sh.de_minimis_applies,
+            "status": sh.status,
+            "prior_year_multiplier": sh.prior_year_multiplier.map(|m| m.to_string()),
+            "schedule": sh.schedule.iter().map(installment).collect::<Vec<_>>(),
+            "schedule_total": sh.schedule_total.money(),
+            // The verdict explained in engine-owned prose parts — surfaces
+            // render these verbatim (the engine owns tax prose, not the UI).
+            "explain": {
+                "rule": {
+                    "id": sh.explain.rule_id,
+                    "text": sh.explain.rule,
+                    "multiplier": sh.explain.multiplier.to_string(),
+                    "prior_year_tax": sh.explain.prior_year_tax.map(|a| a.money()),
+                    "prior_year_agi": sh.explain.prior_year_agi.map(|a| a.money()),
+                },
+                "floor": sh.explain.floor.money(),
+                "projected_withholding": {
+                    "ytd": sh.explain.projected_withholding.ytd.money(),
+                    "remaining_regular": sh.explain.projected_withholding.remaining_regular.money(),
+                    "remaining_extra": sh.explain.projected_withholding.remaining_extra.money(),
+                    "planned_lump": sh.explain.projected_withholding.planned_lump.money(),
+                    "additional_medicare":
+                        sh.explain.projected_withholding.additional_medicare.money(),
+                    "total": sh.explain.projected_withholding.total.money(),
+                },
+                "shortfall_after_withholding": sh.explain.shortfall_after_withholding.money(),
+                "per_check_equivalent": sh.explain.per_check_equivalent.map(|a| a.money()),
+                "withholding_timing_note": sh.explain.withholding_timing_note,
+            },
+            // Form 2210 Schedule AI beside the regular installments, and the
+            // § 6654 penalty under each (engine-computed; `null` never on a
+            // top-level estimate).
+            "annualized": e.annualized.as_ref().map(annualized_value),
+        },
+    });
+    // Set beside the literal (whose depth is at `json!`'s recursion limit):
+    // Form 6251 line 2g (1099-DIV box 13, 1099-INT box 9); Schedule 3 line 1;
+    // backup withholding, 1099 box 4, and a retirement distribution's
+    // withholding, 1099-R box 4 (both 1040 line 25b), inside
+    // `withholding_credit` and the projected withholding.
+    dto["amt"]["private_activity_bond_interest"] =
+        json!(e.amt.private_activity_bond_interest.money());
+    dto["credits"]["foreign_tax"] = foreign_tax(&e.foreign_tax);
+    dto["payments"]["backup_withholding"] = json!(e.payments.backup_withholding.money());
+    dto["payments"]["retirement_withholding"] = json!(e.payments.retirement_withholding.money());
+    dto["safe_harbor"]["explain"]["projected_withholding"]["backup"] =
+        json!(sh.explain.projected_withholding.backup.money());
+    dto["safe_harbor"]["explain"]["projected_withholding"]["retirement"] =
+        json!(sh.explain.projected_withholding.retirement.money());
+    dto["ira_8606"] = json!(ira_8606);
+    dto
+}
+
+/// The Schedule AI block of the DTO: the four columns (named by the form's
+/// lines), how each income figure was dated, and the penalty under both
+/// methods.
+pub(super) fn annualized_value(a: &Annualized) -> Value {
+    let penalty = |p: &Penalty| {
+        json!({
+            "total": p.total.money(),
+            "rows": p.rows.iter().map(|r| json!({
+                "due": r.due,
+                "required": r.required.money(),
+                "credited": r.credited.money(),
+                "underpayment": r.underpayment.money(),
+                "penalty": r.penalty.money(),
+            })).collect::<Vec<_>>(),
+        })
+    };
+    json!({
+        "columns": a.columns.iter().map(|c| json!({
+            "period_end": c.period_end,
+            "months": c.months,
+            "factor": c.factor.to_string(),
+            "applicable_pct": c.applicable_pct.to_string(),
+            "annualized_agi": c.annualized_agi.money(),
+            "annualized_taxable_income": c.annualized_taxable_income.money(),
+            "annualized_tax": c.annualized_tax.money(),
+            "cumulative_target": c.cumulative_target.money(),
+            "prior_required": c.prior_required.money(),
+            "annualized_installment": c.annualized_installment.money(),
+            "regular_installment": c.regular_installment.money(),
+            "carried_reduction": c.carried_reduction.money(),
+            "regular_with_recapture": c.regular_with_recapture.money(),
+            "required": c.required.money(),
+            "projected": c.projected,
+        })).collect::<Vec<_>>(),
+        "figures": a.figures.iter().map(|f| json!({
+            "field": f.field,
+            "basis": f.basis.as_str(),
+            "source": f.source,
+            "through": f.through,
+            "undated": f.undated.money(),
+        })).collect::<Vec<_>>(),
+        "penalty": {
+            "regular": penalty(&a.regular),
+            "annualized": penalty(&a.annualized),
+            "savings": a.savings.money(),
+            "lowers_penalty": a.lowers_penalty,
+            "through": a.penalty_through,
+            "waived": a.waived,
+        },
+        "explain": a.explain,
+    })
+}
+
+pub(super) fn installment(i: &Installment) -> Value {
+    json!({
+        "due": i.due,
+        "cumulative_required": i.cumulative_required.money(),
+        "cumulative_credited": i.cumulative_credited.money(),
+        "status": i.status,
+        "pay": i.pay.money(),
+    })
+}
+
+/// The structured rental sale's outcome as DTO.
+pub(super) fn sale_outcome(s: &SaleOutcome) -> Value {
+    json!({
+        "amount_realized": s.amount_realized.money(),
+        "gain_basis": s.gain_basis.money(),
+        "loss_basis": s.loss_basis.money(),
+        "fmv_used": s.fmv_used,
+        "zone": s.zone.as_str(),
+        "gain": s.gain.money(),
+        "loss_1231": s.loss_1231.money(),
+        "disallowed_loss_267": s.disallowed_loss_267.money(),
+        "unrecaptured_1250": s.unrecaptured_1250.money(),
+        "included": s.included,
+        "releases_passive_losses": s.releases_passive_losses,
+        "depreciation": s.depreciation.as_ref().map(|d| json!({
+            "close_date": d.close_date,
+            "full_year": d.full_year.money(),
+            "half_months": d.half_months,
+            "prorated": d.prorated.money(),
+        })),
+        "closing": s.closing.as_ref().map(closing_settlement),
+    })
+}
+
+/// The closing statement's prorations settled, as DTO.
+pub(super) fn closing_settlement(c: &crate::estimate::closing::Settlement) -> Value {
+    let credit = |c: &crate::estimate::closing::Credit| {
+        json!({
+            "amount": c.amount.money(),
+            "origin": c.origin.as_str(),
+            "basis": c.basis,
+        })
+    };
+    json!({
+        "contract": c.contract.money(),
+        "property_tax_credit_to_seller": credit(&c.property_tax_credit_to_seller),
+        "property_tax_credit_to_buyer": credit(&c.property_tax_credit_to_buyer),
+        "rent_credit_to_buyer": credit(&c.rent_credit_to_buyer),
+        "deposits_transferred": credit(&c.deposits_transferred),
+        "buyer_share_seller_paid": c.buyer_share_seller_paid.money(),
+        "seller_share_buyer_pays": c.seller_share_buyer_pays.money(),
+        "amount_realized_adjustment": c.amount_realized_adjustment.money(),
+        "amount_realized": c.amount_realized().money(),
+        "amount_realized_basis": c.amount_realized_basis,
+        "cash_adjustment": c.cash_adjustment.money(),
+        "notes": c.notes,
+    })
+}
+
+/// Form 4797 Part I as DTO: the netting, the § 1231(c) lookback by loss
+/// year, and the ledger the next year opens with.
+pub(super) fn section_1231(s: &Section1231) -> Value {
+    json!({
+        "sale_gain": s.sale_gain.money(),
+        "sale_loss": s.sale_loss.money(),
+        "other": s.other.money(),
+        "net": s.net.money(),
+        "lookback_total": s.lookback_total().money(),
+        "lookback": s.lookback.iter().map(|l| json!({
+            "year": l.year,
+            "available": l.available.money(),
+            "recaptured": l.recaptured.money(),
+        })).collect::<Vec<_>>(),
+        "recaptured": s.recaptured.money(),
+        "long_term": s.long_term.money(),
+        "ordinary": s.ordinary.money(),
+        "unrecaptured_1250": s.unrecaptured_1250.money(),
+        "losses_to_next_year": s.next_year_ledger()
+            .into_iter()
+            .map(|(year, amount)| (year, json!(amount.money())))
+            .collect::<serde_json::Map<_, _>>(),
+    })
+}
+
+/// Schedule 3 line 1: `path` is `none`, `direct` (the § 904(j) election, no
+/// Form 1116) or `form_1116` (over the limit: no credit taken); `note` is
+/// the engine's sentence, null without foreign tax.
+fn foreign_tax(f: &crate::estimate::foreign_tax::ForeignTaxCredit) -> Value {
+    json!({
+        "paid": f.paid.money(),
+        "limit": f.limit.money(),
+        "path": f.path.as_str(),
+        "credit": f.credit.money(),
+        "not_credited": f.not_credited.money(),
+        "note": f.sentence(),
+    })
+}
+
+/// Form 2441 line by line; `benefits` (Part III) is null unless benefits
+/// were received.
+fn dependent_care(d: &DependentCare) -> Value {
+    json!({
+        "qualifying_persons": d.qualifying_persons,
+        "qualifying_persons_assumed": d.qualifying_persons_assumed,
+        "expenses_paid": d.expenses_paid.money(),
+        "dollar_limit": d.dollar_limit.money(),
+        "benefits": d.benefits.as_ref().map(|b| json!({
+            "received": b.received.money(),
+            "grace_used": b.grace_used.money(),
+            "forfeited": b.forfeited.money(),
+            "net": b.net.money(),
+            "expenses": b.expenses.money(),
+            "limited_to_expenses": b.limited_to_expenses.money(),
+            "earned_income": b.earned_income.money(),
+            "spouse_earned_income": b.spouse_earned_income.money(),
+            "limited_to_earned_income": b.limited_to_earned_income.money(),
+            "exclusion_limit": b.exclusion_limit.money(),
+            "excluded": b.excluded.money(),
+            "taxable": b.taxable.money(),
+        })),
+        "limit_after_benefits": d.limit_after_benefits.map(Amount::money),
+        "expenses_after_benefits": d.expenses_after_benefits.map(Amount::money),
+        "expense_limit": d.expense_limit.money(),
+        "earned_income": d.earned_income.money(),
+        "spouse_earned_income": d.spouse_earned_income.money(),
+        "spouse_earned_income_given": d.spouse_earned_income_given,
+        "eligible_expenses": d.eligible_expenses.money(),
+        "agi": d.agi.money(),
+        "rate": percent(d.rate),
+        "rate_decimal": d.rate.to_string(),
+        "tentative": d.tentative.money(),
+        "tax_limit": d.tax_limit.money(),
+        "credit": d.credit.money(),
+        "barred_mfs": d.barred_mfs,
+    })
+}
+
+/// Form 8863 line by line, with each student's Part III.
+fn education(e: &Education) -> Value {
+    json!({
+        "students": e.students.iter().map(|s| json!({
+            "label": s.label,
+            "credit": s.credit.as_str(),
+            "qualified_expenses": s.qualified_expenses.money(),
+            "tax_free_assistance": s.tax_free_assistance.money(),
+            "adjusted_expenses": s.adjusted_expenses.money(),
+            "aotc": s.aotc.money(),
+        })).collect::<Vec<_>>(),
+        "implied_student": e.implied_student,
+        "magi": e.magi.money(),
+        "phaseout_start": e.phaseout_start.money(),
+        "phaseout_end": e.phaseout_end.money(),
+        "phaseout_fraction": e.phaseout_fraction.to_string(),
+        "aotc_tentative": e.aotc_tentative.money(),
+        "aotc_after_phaseout": e.aotc_after_phaseout.money(),
+        "aotc_refundable": e.aotc_refundable.money(),
+        "aotc_nonrefundable": e.aotc_nonrefundable.money(),
+        "llc_expenses": e.llc_expenses.money(),
+        "llc_capped": e.llc_capped.money(),
+        "llc_tentative": e.llc_tentative.money(),
+        "llc_after_phaseout": e.llc_after_phaseout.money(),
+        "tax_limit": e.tax_limit.money(),
+        "nonrefundable": e.nonrefundable.money(),
+        "barred_mfs": e.barred_mfs,
+    })
+}
+
+/// Schedule 8812 Part II — the refundable Additional Child Tax Credit, line
+/// by line (`social_security` is null unless Part II-B was reached).
+fn actc(a: &Actc) -> Value {
+    json!({
+        "unused": a.unused.money(),
+        "refundable_cap": a.refundable_cap.money(),
+        "capped": a.capped.money(),
+        "earned_income": a.earned_income.money(),
+        "earned_income_over_threshold": a.earned_income_over_threshold.money(),
+        "earned_income_limit": a.earned_income_limit.money(),
+        "social_security": a.social_security.as_ref().map(|ss| json!({
+            "social_security_tax": ss.social_security_tax.money(),
+            "medicare_tax": ss.medicare_tax.money(),
+            "additional_medicare_withheld": ss.additional_medicare_withheld.money(),
+            "total": ss.total.money(),
+            "earned_income_credit": ss.earned_income_credit.money(),
+            "net": ss.net.money(),
+        })),
+        "refundable_limit": a.refundable_limit.money(),
+        "amount": a.amount.money(),
+        "limited_by": a.limited_by.as_str(),
+    })
+}
+
+/// The ordinary bracket ladder of one return — each bracket's range, the
+/// income slice landing in it, and the tax on that slice (the rows sum to the
+/// ordinary tax). One projection for the plain estimate and `--split`.
+pub(super) fn ordinary_bands(e: &Estimate) -> Vec<Value> {
+    e.tax
+        .ordinary_bands
+        .iter()
+        .map(|b| {
+            json!({
+                "rate": percent(b.rate),
+                "rate_decimal": b.rate.to_string(),
+                "from": b.from.money(),
+                "up_to": b.up_to.map(|a| json!(a.money())).unwrap_or(Value::Null),
+                "income": b.income.money(),
+                "tax": b.tax.money(),
+            })
+        })
+        .collect()
+}
