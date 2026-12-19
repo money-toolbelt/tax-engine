@@ -503,9 +503,9 @@ pub fn read_dir(store: &Store, year_dir: &str, schema: &str) -> Result<Vec<Captu
 
 /// One `<provider>.json` read by name, split as [`read_dir_split`] splits a
 /// directory; no file reads as empty. With no listing in front of the read, it
-/// answers for the file itself, and a write built on the answer is confirmed
-/// against it even when the answer was "no file"
-/// ([`crate::cache::CachedRemote::confirm_rewrite`]).
+/// answers for the file itself. A write built on the answer is the
+/// collector's, which must confirm the file is unchanged (or still absent)
+/// when it writes: nothing in tax-core writes.
 pub fn read_one_split(
     store: &Store,
     rel: &str,

@@ -115,4 +115,38 @@ mod tests {
         assert!(stored_for(&stored, "rpmfl").is_some());
         assert!(stored_for(&stored, "pmac").is_none());
     }
+
+    /// The year's ledgers: a sound one is read; a torn one and another login's
+    /// are left out, and each is named once in the store's notes.
+    #[test]
+    fn a_torn_or_other_login_ledger_is_left_out_and_named() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::new(crate::drive::Backend::Mount(tmp.path().to_path_buf()));
+        let entity = |cli: &str| {
+            serde_json::from_value(json!({ "id": cli, "name": cli, "kind": "property",
+                "source_cli": cli, "source_profile": "home" }))
+            .unwrap()
+        };
+        store
+            .save_entities(vec![entity("rpmfl"), entity("pmac")])
+            .unwrap();
+        let ledger = |cli: &str| assemble(cli, 2026, "2026-09-20", &[]);
+        write(&store, &rel(2026, "rpmfl"), &ledger("rpmfl")).unwrap();
+        let mut newer = ledger("pmac");
+        newer["schema"] = json!("tax-rental/v2");
+        write(&store, &rel(2026, "pmac"), &newer).unwrap();
+        let mut other = ledger("rpmfl");
+        other["provider"] = json!("rpmfl");
+        other["profile"] = json!("gone");
+        write(&store, "rental/2026/rpmfl-other.json", &other).unwrap();
+
+        let read = read_captures(&store, 2026).unwrap();
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0]["provider"], "rpmfl");
+        assert!(read[0].get("profile").is_none());
+        let notes = store.take_notes();
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(notes.iter().any(|n| n.starts_with("rental/2026/pmac.json")));
+        assert!(notes.iter().any(|n| n.contains("`gone`")));
+    }
 }

@@ -48,8 +48,9 @@ pub enum History {
     /// No file.
     Nothing,
     Held(Value),
-    /// The file does not read: the next merge rewrites it from the stub in hand
-    /// rather than deriving around it.
+    /// The file does not read, or is under another schema or another version of
+    /// this one: never merged into, never written over. A check read beside it
+    /// waits until the file is repaired.
     Torn,
     /// The file is sound and another login's: never merged into, never written
     /// over. The text names both profiles, the file and the fix.
@@ -106,12 +107,20 @@ pub fn read(store: &Store, year: u16, provider: &str) -> Result<History, CliErro
 /// [`read`] for the merge a pull writes back: the file by name, not through the
 /// year's listing. A listing inside its TTL can miss a history another machine
 /// just created, and the merge would replace it, with pay dates only that
-/// machine read. By name the read finds that history, and when there is none,
-/// the write is confirmed against the absence.
+/// machine read. By name the read finds that history. The collector, which
+/// writes, must still confirm the file is unchanged, or still absent, when it
+/// writes the merge: nothing here can.
+///
+/// A file at the path that is no history of this schema (none, or an unrelated
+/// one) is [`History::Torn`], not [`History::Nothing`]: the merge would
+/// otherwise write over it.
 pub fn read_to_merge(store: &Store, year: u16, provider: &str) -> Result<History, CliError> {
-    let (readable, unread) =
-        capture_store::read_one_split(store, &rel(year, provider), PAYSTUBS_SCHEMA)?;
-    Ok(held_by(&readable, &unread, provider))
+    let path = rel(year, provider);
+    let (readable, unread) = capture_store::read_one_split(store, &path, PAYSTUBS_SCHEMA)?;
+    match held_by(&readable, &unread, provider) {
+        History::Nothing if store.backend().read_file(&path)?.is_some() => Ok(History::Torn),
+        history => Ok(history),
+    }
 }
 
 fn held_by(readable: &[Value], unread: &[Unread], provider: &str) -> History {
@@ -174,9 +183,14 @@ pub struct Waiting {
     pub provider: String,
     pub profile: String,
     pub stubs: usize,
+    /// Why the file does not read ([`read_waiting`]), when it does not. Its
+    /// stubs are then not counted, and only a read of this login's own files
+    /// fails on it.
+    pub unreadable: Option<String>,
 }
 
-/// Every file of waiting stubs, for `tax doctor`.
+/// Every file of waiting stubs, for `tax doctor`. One that does not read is
+/// listed with why, so one provider's bad file does not stop the listing.
 pub fn all_waiting(store: &Store) -> Result<Vec<Waiting>, CliError> {
     let mut out = Vec::new();
     for rel in store.backend().list_files_recursive(WAITING_DIR)? {
@@ -191,13 +205,22 @@ pub fn all_waiting(store: &Store) -> Result<Vec<Waiting>, CliError> {
         let Some((year, provider, profile)) = parts else {
             continue;
         };
-        if let Some(held) = read_waiting(store, year, &provider, &profile)? {
-            out.push(Waiting {
+        match read_waiting(store, year, &provider, &profile) {
+            Ok(Some(held)) => out.push(Waiting {
                 year,
                 provider,
                 profile,
                 stubs: stubs(&held).len(),
-            });
+                unreadable: None,
+            }),
+            Ok(None) => {}
+            Err(e) => out.push(Waiting {
+                year,
+                provider,
+                profile,
+                stubs: 0,
+                unreadable: Some(e.to_string()),
+            }),
         }
     }
     Ok(out)
@@ -273,8 +296,8 @@ pub fn why_it_waits(
     let recorded = match stored {
         History::Torn => {
             return format!(
-                "{file} does not read. Repair it, and keep a copy first, since a pull that merges \
-                 a check writes it anew; then see `tax doctor --only source-profiles`"
+                "{file} does not read, so no check is merged into it and none is written over \
+                 it. Repair it; then see `tax doctor --only source-profiles`"
             )
         }
         History::Nothing => None,
@@ -454,8 +477,10 @@ pub struct Fold {
 /// none named), into what is stored ([`History::for_login`]). Its own history
 /// takes it. One with no profile recorded, from before the registry named one,
 /// takes it only when the figures prove one login ([`proves_one_login`]).
-/// Otherwise the stub waits and the history stays as it is, byte for byte. One
-/// that is no check of `year` belongs to neither, and changes nothing.
+/// Otherwise the stub waits and the history stays as it is, byte for byte. A
+/// history that does not read ([`History::Torn`]) takes nothing either: the
+/// stub waits beside it. One that is no check of `year` belongs to neither,
+/// and changes nothing.
 pub fn fold(
     stored: &History,
     waiting: &[(String, Value)],
@@ -469,22 +494,24 @@ pub fn fold(
         return Fold::default();
     }
     let other = matches!(stored, History::OtherLogin { .. });
+    let torn = matches!(stored, History::Torn);
     let Some(profile) = names.first() else {
         // No profile is named, as before profiles. A history recorded under one is
         // refused before the read (`pull::held_by_others`).
         return Fold {
-            history: (!other)
+            history: (!other && !torn)
                 .then(|| merge(stored.held(), provider, year, as_of, stub))
                 .flatten(),
-            waits: other,
+            waits: other || torn,
             ..Fold::default()
         };
     };
     let unrecorded = stored
         .held()
         .is_some_and(|h| capture_store::profile_of(h).is_none());
-    let proven =
-        !other && (!unrecorded || stored.held().is_some_and(|h| proves_one_login(h, stub)));
+    let proven = !other
+        && !torn
+        && (!unrecorded || stored.held().is_some_and(|h| proves_one_login(h, stub)));
     if !proven {
         let held = waiting.iter().find(|(name, _)| name == profile);
         let held = held.map(|(_, w)| w);
@@ -520,7 +547,9 @@ pub fn fold(
 }
 
 /// `base` with every waiting stub merged but one dated `except`, or `None` when
-/// none adds anything.
+/// none adds anything. `waiting` is in [`waiting_of`]'s order, the present
+/// name's file first; it is applied last, so of two waiting copies of one pay
+/// date the present name's, the newer read, is the one kept.
 fn join_waiting(
     base: &Value,
     waiting: &[(String, Value)],
@@ -530,7 +559,7 @@ fn join_waiting(
 ) -> Option<Value> {
     let provider = base.get("provider").and_then(Value::as_str)?.to_string();
     let mut out: Option<Value> = None;
-    for stub in waiting.iter().flat_map(|(_, w)| stubs(w)) {
+    for stub in waiting.iter().rev().flat_map(|(_, w)| stubs(w)) {
         if pay_date(stub).is_some() && pay_date(stub) == except {
             continue;
         }

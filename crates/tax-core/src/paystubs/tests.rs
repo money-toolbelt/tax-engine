@@ -314,3 +314,276 @@ fn merge_ignores_a_stub_from_another_year_or_without_a_date() {
     )
     .is_none());
 }
+
+/// A stub with its own gross: `check` with the gross given.
+fn paid(date: &str, gross: &str, ytd: &str) -> Value {
+    json!({ "pay_date": date, "gross_pay": { "amount": gross },
+            "ytd": { "gross_pay": { "amount": ytd } } })
+}
+
+/// A history from before the registry named a profile.
+fn unrecorded(checks: &[Value]) -> History {
+    let mut h = recorded("", checks);
+    h.as_object_mut().unwrap().remove("profile");
+    History::Held(h)
+}
+
+/// A history with no profile recorded is continued only when the figures prove
+/// one login: the same check with equal figures, or a later check whose
+/// year-to-date gross is the newest held one's plus its own gross, to the cent.
+/// Anything else waits, and the history is not written.
+#[test]
+fn an_unrecorded_history_takes_only_a_check_its_figures_prove() {
+    let names = ["work".to_string()];
+    let stored = unrecorded(&[
+        paid("2026-01-15", "100.00", "100.00"),
+        paid("2026-01-29", "100.00", "200.00"),
+    ]);
+    let fold_one = |stub: &Value| fold(&stored, &[], "insp", &names, 2026, "2026-03-01", stub);
+    // The same check, equal figures: continued under the profile, nothing new.
+    let same = fold_one(&paid("2026-01-29", "100.00", "200.00"));
+    assert!(same.continued && !same.waits, "{same:?}");
+    assert_eq!(same.history.as_ref().unwrap()["profile"], "work");
+    assert_eq!(stubs(same.history.as_ref().unwrap()).len(), 2);
+    // A later check that adds up: continued with it.
+    let next = fold_one(&paid("2026-02-12", "150.00", "350.00"));
+    assert!(next.continued && !next.waits, "{next:?}");
+    assert_eq!(stubs(next.history.as_ref().unwrap()).len(), 3);
+    // Each of these waits, and the history is left as it is.
+    for stub in [
+        // The same date, other figures.
+        paid("2026-01-29", "100.00", "200.01"),
+        // A later check off by one cent.
+        paid("2026-02-12", "150.00", "350.01"),
+        // An earlier date than the newest held.
+        paid("2026-01-20", "100.00", "200.00"),
+        // No gross.
+        json!({ "pay_date": "2026-02-12", "ytd": { "gross_pay": { "amount": "350.00" } } }),
+    ] {
+        let done = fold_one(&stub);
+        assert!(done.waits && !done.continued, "{stub}: {done:?}");
+        assert_eq!(done.history, None, "{stub}");
+        let waiting = done.waiting.expect("the stub is kept");
+        assert_eq!(waiting["schema"], WAITING_SCHEMA);
+        assert_eq!(waiting["profile"], "work");
+        assert_eq!(stubs(&waiting), [&stub]);
+    }
+}
+
+/// A history that does not read takes no check and is never written over:
+/// the stub waits beside it, with or without a profile named.
+#[test]
+fn a_torn_history_is_never_written_over() {
+    let stub = paid("2026-02-12", "150.00", "350.00");
+    let names = ["work".to_string()];
+    let done = fold(
+        &History::Torn,
+        &[],
+        "insp",
+        &names,
+        2026,
+        "2026-03-01",
+        &stub,
+    );
+    assert!(done.waits && done.history.is_none(), "{done:?}");
+    assert!(done.waiting.is_some());
+    let done = fold(&History::Torn, &[], "insp", &[], 2026, "2026-03-01", &stub);
+    assert!(done.waits && done.history.is_none(), "{done:?}");
+}
+
+/// Of two waiting copies of one pay date, the present name's is kept: it is the
+/// newer read.
+#[test]
+fn the_present_names_waiting_copy_wins_over_a_former_names() {
+    let names = ["work".to_string(), "old".to_string()];
+    let stored = History::Held(recorded("work", &[check("2026-01-15", "100.00")]));
+    let waiting = vec![
+        (
+            "work".to_string(),
+            recorded("work", &[check("2026-01-29", "200.00")]),
+        ),
+        (
+            "old".to_string(),
+            recorded("old", &[check("2026-01-29", "199.00")]),
+        ),
+    ];
+    let done = fold(
+        &stored,
+        &waiting,
+        "insp",
+        &names,
+        2026,
+        "2026-03-01",
+        &check("2026-02-12", "300.00"),
+    );
+    let history = done.history.unwrap();
+    assert_eq!(history["stubs"][1], check("2026-01-29", "200.00"));
+}
+
+fn store_with(entities: &[Entity]) -> (tempfile::TempDir, Store) {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(crate::drive::Backend::Mount(tmp.path().to_path_buf()));
+    store.save_entities(entities.to_vec()).unwrap();
+    (tmp, store)
+}
+
+fn put(store: &Store, rel: &str, text: &str) {
+    store.backend().write_file(rel, text).unwrap();
+}
+
+fn waiting_file(profile: &str, checks: &[Value]) -> Value {
+    let mut w = recorded(profile, checks);
+    w["schema"] = json!(WAITING_SCHEMA);
+    w
+}
+
+/// A waiting file that does not read, or is under another schema, is an error
+/// for its own login's read, since its stubs may not be served again; the
+/// listing names it and goes on.
+#[test]
+fn an_unreadable_waiting_file_fails_its_own_read_and_is_listed() {
+    let (_tmp, store) = store_with(&[]);
+    put(&store, &waiting_rel(2026, "insp", "work"), "{");
+    put(
+        &store,
+        &waiting_rel(2026, "insp", "old"),
+        &json!({ "schema": "tax-paystubs-waiting/v2", "stubs": [] }).to_string(),
+    );
+    put(
+        &store,
+        &waiting_rel(2026, "adp", "home"),
+        &waiting_file("home", &[check("2026-01-15", "100.00")]).to_string(),
+    );
+    assert!(read_waiting(&store, 2026, "insp", "work").is_err());
+    assert!(read_waiting(&store, 2026, "insp", "old").is_err());
+    let all = all_waiting(&store).unwrap();
+    assert_eq!(all.len(), 3);
+    let bad: Vec<&str> = all
+        .iter()
+        .filter(|w| w.unreadable.is_some())
+        .map(|w| w.profile.as_str())
+        .collect();
+    assert_eq!(bad.len(), 2, "{bad:?}");
+    let good = all.iter().find(|w| w.provider == "adp").unwrap();
+    assert_eq!((good.stubs, good.unreadable.as_deref()), (1, None));
+}
+
+/// The merge's read by name: no file is nothing, a history is held, and a
+/// file under no schema or another one is torn, so it is not written over.
+#[test]
+fn the_merge_read_takes_a_foreign_file_as_torn() {
+    let (_tmp, store) = store_with(&[]);
+    assert_eq!(
+        read_to_merge(&store, 2026, "insp").unwrap(),
+        History::Nothing
+    );
+    put(
+        &store,
+        &rel(2026, "insp"),
+        &json!({ "provider": "insp" }).to_string(),
+    );
+    assert_eq!(read_to_merge(&store, 2026, "insp").unwrap(), History::Torn);
+    put(
+        &store,
+        &rel(2026, "insp"),
+        &json!({ "schema": "tax-income/v1", "provider": "insp" }).to_string(),
+    );
+    assert_eq!(read_to_merge(&store, 2026, "insp").unwrap(), History::Torn);
+    let held = recorded("work", &[check("2026-01-15", "100.00")]);
+    put(&store, &rel(2026, "insp"), &held.to_string());
+    assert_eq!(
+        read_to_merge(&store, 2026, "insp").unwrap(),
+        History::Held(held)
+    );
+}
+
+/// `tax entities update --same-login`'s plan, year by year: a year whose checks
+/// wait is joined; another login's history and a torn one with nothing to merge
+/// are skipped; an unrecorded history is skipped unless claimed; a torn one with
+/// checks waiting, or a claimed year with nothing, is an error before anything
+/// is written.
+#[test]
+fn the_join_plan_year_by_year() {
+    let entities = [
+        employer("job", "active", "work", &["work0"]),
+        employer("old-job", "closed", "old", &[]),
+    ];
+    let names = ["work".to_string(), "work0".to_string()];
+    let (_tmp, store) = store_with(&entities);
+    // 2023: another login's history. 2024: torn, nothing waits. 2025: no
+    // profile recorded. 2026: this login's history, and checks waiting under
+    // both names.
+    put(
+        &store,
+        &rel(2023, "insp"),
+        &recorded("old", &[check("2023-01-15", "100.00")]).to_string(),
+    );
+    put(&store, &rel(2024, "insp"), "{");
+    let mut bare = recorded("", &[check("2025-01-15", "100.00")]);
+    bare["year"] = json!(2025);
+    bare.as_object_mut().unwrap().remove("profile");
+    put(&store, &rel(2025, "insp"), &bare.to_string());
+    put(
+        &store,
+        &rel(2026, "insp"),
+        &recorded("work", &[check("2026-01-15", "100.00")]).to_string(),
+    );
+    put(
+        &store,
+        &waiting_rel(2026, "insp", "work"),
+        &waiting_file("work", &[check("2026-01-29", "200.00")]).to_string(),
+    );
+    put(
+        &store,
+        &waiting_rel(2026, "insp", "work0"),
+        &waiting_file(
+            "work0",
+            &[check("2026-01-29", "190.00"), check("2026-02-12", "300.00")],
+        )
+        .to_string(),
+    );
+
+    let plan = plan_join(&store, &entities, "insp", &names, None, "2026-03-01").unwrap();
+    let skipped: Vec<(u16, SkipReason)> = plan.skipped.iter().map(|s| (s.year, s.reason)).collect();
+    assert_eq!(
+        skipped,
+        [
+            (2023, SkipReason::OtherLogin),
+            (2024, SkipReason::Unreadable),
+            (2025, SkipReason::NoProfile)
+        ]
+    );
+    let [write] = plan.writes.as_slice() else {
+        panic!("one year joined");
+    };
+    assert_eq!(write.year, 2026);
+    assert_eq!(write.history["profile"], "work");
+    assert_eq!(write.waiting, ["work", "work0"]);
+    // The present name's copy of 2026-01-29 is kept.
+    assert_eq!(write.history["stubs"][1], check("2026-01-29", "200.00"));
+    assert_eq!(stubs(&write.history).len(), 3);
+    assert_eq!(plan.joined[0].waited, 3);
+
+    // Claimed, the unrecorded year is joined too.
+    let plan = plan_join(&store, &entities, "insp", &names, Some(2025), "2026-03-01").unwrap();
+    let years: Vec<u16> = plan.writes.iter().map(|w| w.year).collect();
+    assert_eq!(years, [2025, 2026]);
+    assert_eq!(plan.writes[0].history["profile"], "work");
+    assert!(plan.writes[0].waiting.is_empty());
+
+    // A claimed year with no history and no check waiting is a usage error.
+    let err = plan_join(&store, &entities, "insp", &names, Some(2022), "2026-03-01");
+    assert!(matches!(err, Err(CliError::Usage(_))));
+
+    // A torn history with checks waiting for it is an error.
+    put(
+        &store,
+        &waiting_rel(2024, "insp", "work"),
+        &waiting_file("work", &[check("2024-01-15", "100.00")]).to_string(),
+    );
+    assert!(plan_join(&store, &entities, "insp", &names, None, "2026-03-01").is_err());
+
+    // No profile named: nothing to plan.
+    let plan = plan_join(&store, &entities, "insp", &[], None, "2026-03-01").unwrap();
+    assert!(plan.writes.is_empty() && plan.skipped.is_empty());
+}
