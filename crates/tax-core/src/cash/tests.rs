@@ -61,7 +61,7 @@ pub(crate) fn household() -> Vec<Value> {
 
 #[test]
 fn without_designations_every_cash_account_is_emergency_cash() {
-    let d = derive(&household(), &[], "2026-10-12", &[]);
+    let d = derive(&household(), &[], &[], "2026-10-12", &[]);
     assert_eq!(d.cash, Amount::from_dollars(4000));
     assert_eq!(d.reserve, Amount::ZERO);
     assert!(d.unclassified.is_empty());
@@ -80,7 +80,7 @@ fn roles_split_the_accounts_between_the_figures_and_never_share_one() {
         designate("wfr", "JOINT_CASH", AccountRole::TaxReserve),
         designate("wfr", "TEST-6", AccountRole::Goal),
     ];
-    let d = derive(&household(), &[], "2026-10-12", &designations);
+    let d = derive(&household(), &[], &[], "2026-10-12", &designations);
     // Bank 3,000 + the other robo cash 300; the reserve is out of it.
     assert_eq!(d.cash, Amount::from_dollars(3300));
     assert_eq!(d.reserve, Amount::from_dollars(700));
@@ -100,6 +100,7 @@ fn roles_split_the_accounts_between_the_figures_and_never_share_one() {
     let d = derive(
         &household(),
         &[],
+        &[],
         "2026-10-12",
         &[designate("wfr", "JOINT", AccountRole::Emergency)],
     );
@@ -115,11 +116,12 @@ fn m1fs_split_net_worth_is_classified_and_designated_by_name() {
         "../../tests/fixtures/positions/m1f-ira-snapshot-by-account.json"
     ))
     .unwrap();
-    let d = derive(std::slice::from_ref(&snap), &[], "2026-10-28", &[]);
+    let d = derive(std::slice::from_ref(&snap), &[], &[], "2026-10-28", &[]);
     assert!(d.unclassified.is_empty(), "{:?}", d.unclassified);
     assert_eq!(d.cash, Amount::from_dollars(1000));
     let d = derive(
         &[snap],
+        &[],
         &[],
         "2026-10-28",
         &[designate("m1f", "taxable (sample)", AccountRole::Emergency)],
@@ -139,6 +141,7 @@ fn a_designated_m1f_account_its_capture_proves_empty_reads_zero() {
     let designations = [designate("m1f", "Sample Joint", AccountRole::TaxReserve)];
     let d = derive(
         std::slice::from_ref(&snap),
+        &[],
         &[],
         "2026-10-12",
         &designations,
@@ -163,7 +166,7 @@ fn a_designated_m1f_account_its_capture_proves_empty_reads_zero() {
     assert_eq!(zeroed[0].unpriced_bound, Some(Amount::from_cents(1)));
     // Undesignated, the unpriced accounts are invested: in neither
     // figure, with nothing to prove.
-    let d = derive(std::slice::from_ref(&snap), &[], "2026-10-12", &[]);
+    let d = derive(std::slice::from_ref(&snap), &[], &[], "2026-10-12", &[]);
     assert!(d.unclassified.is_empty());
     assert!(d.components[0]
         .accounts
@@ -172,7 +175,7 @@ fn a_designated_m1f_account_its_capture_proves_empty_reads_zero() {
     assert_eq!(d.cash, Amount::from_dollars(1000));
     // Over the tolerance the designation does not resolve.
     let over = m1f_unpriced_remainder(Some("50.00"));
-    let d = derive(&[over], &[], "2026-10-31", &designations);
+    let d = derive(&[over], &[], &[], "2026-10-31", &designations);
     let why = d.unresolved()[0].result.clone().unwrap_err();
     assert!(
         why.contains("`m1f` `Sample Joint` has no readable balance"),
@@ -190,7 +193,7 @@ fn an_unknown_undesignated_type_is_named_never_counted() {
             ("TEST-2", "certificate", "500.00"),
         ],
     )];
-    let d = derive(&snaps, &[], "2026-10-12", &[]);
+    let d = derive(&snaps, &[], &[], "2026-10-12", &[]);
     assert_eq!(d.cash, Amount::from_dollars(1000));
     assert_eq!(d.unclassified.len(), 1);
     assert_eq!(
@@ -202,6 +205,7 @@ fn an_unknown_undesignated_type_is_named_never_counted() {
     let d = derive(
         &snaps,
         &[],
+        &[],
         "2026-10-12",
         &[designate("sfi", "certificate", AccountRole::Goal)],
     );
@@ -212,7 +216,7 @@ fn an_unknown_undesignated_type_is_named_never_counted() {
 fn a_classifying_provider_without_accounts_is_named() {
     let mut snap = snapshot("m1f", "2026-10-10", &[]);
     snap["sources"]["net-worth/v1"] = json!({ "total": { "amount": "1.00", "currency": "USD" } });
-    let d = derive(&[snap], &[], "2026-10-12", &[]);
+    let d = derive(&[snap], &[], &[], "2026-10-12", &[]);
     assert_eq!(d.unclassified.len(), 1);
     assert!(d.unclassified[0].reason.contains("no accounts"));
 }
@@ -222,6 +226,7 @@ fn a_designation_that_names_no_single_account_is_reported() {
     let missing = derive(
         &household(),
         &[],
+        &[],
         "2026-10-12",
         &[designate("wfr", "TRUST", AccountRole::Goal)],
     );
@@ -229,6 +234,7 @@ fn a_designation_that_names_no_single_account_is_reported() {
     assert!(why.contains("no `wfr` account `TRUST`"), "{why}");
     let uncaptured = derive(
         &household(),
+        &[],
         &[],
         "2026-10-12",
         &[designate("m1f", "Invest", AccountRole::Goal)],
@@ -249,6 +255,7 @@ fn a_designation_that_names_no_single_account_is_reported() {
     let ambiguous = derive(
         &snaps,
         &[],
+        &[],
         "2026-10-12",
         &[designate("wfr", "JOINT_CASH", AccountRole::TaxReserve)],
     );
@@ -261,6 +268,7 @@ fn a_designation_that_names_no_single_account_is_reported() {
     let numbered = derive(
         &snaps,
         &[],
+        &[],
         "2026-10-12",
         &[designate("wfr", "TEST-4", AccountRole::TaxReserve)],
     );
@@ -269,6 +277,7 @@ fn a_designation_that_names_no_single_account_is_reported() {
     // Two designations of one account: both fail.
     let twice = derive(
         &snaps,
+        &[],
         &[],
         "2026-10-12",
         &[
@@ -285,7 +294,7 @@ fn a_capture_past_its_cadence_is_stale_with_its_age() {
         snapshot("sfi", "2026-09-01", &[("TEST-1", "savings", "1000.00")]),
         snapshot("wfr", "2026-10-11", &[("TEST-3", "JOINT_CASH", "10.00")]),
     ];
-    let d = derive(&snaps, &[], "2026-10-12", &[]);
+    let d = derive(&snaps, &[], &[], "2026-10-12", &[]);
     let stale: Vec<&Component> = d.cash_components().filter(|c| c.stale()).collect();
     assert_eq!(stale.len(), 1);
     assert_eq!(stale[0].provider, "sfi");
@@ -316,4 +325,112 @@ fn the_provider_vocabularies_classify_their_known_types() {
     ] {
         assert_eq!(m1f_class(t), Some(AccountClass::NotCash), "{t}");
     }
+}
+
+#[test]
+fn a_fully_designated_snapshot_from_an_unregistered_provider_is_named() {
+    // Every row is claimed by a designation; the provider has no cash rule.
+    let snap = snapshot(
+        "zzsample",
+        "2026-10-10",
+        &[("SAMPLE-1", "savings", "500.00")],
+    );
+    let d = derive(
+        &[snap],
+        &[],
+        &[],
+        "2026-10-12",
+        &[designate("zzsample", "SAMPLE-1", AccountRole::Emergency)],
+    );
+    assert_eq!(d.cash, Amount::ZERO);
+    assert_eq!(d.unclassified.len(), 1, "{:?}", d.unclassified);
+    assert_eq!(d.unclassified[0].provider, "zzsample");
+    let why = d.unresolved()[0].result.clone().unwrap_err();
+    assert!(
+        why.contains("not a provider the position registry carries"),
+        "{why}"
+    );
+}
+
+#[test]
+fn an_unknown_types_reason_names_what_the_household_can_do() {
+    let snap = snapshot("sfi", "2026-10-10", &[("SAMPLE-1", "brokerage", "500.00")]);
+    let d = derive(&[snap], &[], &[], "2026-10-12", &[]);
+    let reason = &d.unclassified[0].reason;
+    assert!(reason.contains("not supported yet"), "{reason}");
+    assert!(reason.contains("`savings.accounts`"), "{reason}");
+    assert!(!reason.contains("crate::"), "{reason}");
+}
+
+#[test]
+fn a_left_out_capture_makes_the_figures_incomplete() {
+    let left_out = [positions::LeftOut {
+        provider: "sfi".into(),
+        as_of: "2026-10-10".into(),
+        why: "it is not a readable positions snapshot (it does not parse)".into(),
+    }];
+    let snaps = [snapshot(
+        "wfr",
+        "2026-10-11",
+        &[("TEST-3", "PERSONAL_CASH", "300.00")],
+    )];
+    let d = derive(
+        &snaps,
+        &left_out,
+        &[],
+        "2026-10-12",
+        &[designate("sfi", "TEST-2", AccountRole::TaxReserve)],
+    );
+    // wfr still counts; sfi is named, and its designation does not resolve.
+    assert_eq!(d.cash, Amount::from_dollars(300));
+    assert_eq!(d.unclassified.len(), 1);
+    assert_eq!(d.unclassified[0].provider, "sfi");
+    assert!(d.unclassified[0].reason.contains("left out"));
+    let why = d.unresolved()[0].result.clone().unwrap_err();
+    assert!(why.contains("does not parse"), "{why}");
+    // A loan servicer holds no cash: its left-out capture is not named here.
+    let debt = [positions::LeftOut {
+        provider: "nlnt".into(),
+        ..left_out[0].clone()
+    }];
+    assert!(derive(&snaps, &debt, &[], "2026-10-12", &[])
+        .unclassified
+        .is_empty());
+}
+
+#[test]
+fn a_warned_feed_is_carried_on_its_component() {
+    let mut snap = snapshot("sfi", "2026-10-10", &[("SAMPLE-1", "savings", "500.00")]);
+    snap["sources"]["net-worth/v1"]["warnings"] = json!([
+        { "code": "short-read", "message": "one account could not be read" }
+    ]);
+    let d = derive(&[snap], &[], &[], "2026-10-12", &[]);
+    let warned: Vec<_> = d.warned().collect();
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0].provider, "sfi");
+    assert_eq!(
+        d.components[0].warned,
+        warned.into_iter().cloned().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn an_offline_feeds_own_date_dates_its_component() {
+    // Pulled on 2026-10-10, but the feed serves an import of 2026-08-01.
+    let mut snap = snapshot("sfi", "2026-10-10", &[("SAMPLE-1", "savings", "500.00")]);
+    snap["sources"]["net-worth/v1"]["as_of"] = json!("2026-08-01");
+    let d = derive(
+        &[snap],
+        &[],
+        &[],
+        "2026-10-12",
+        &[designate("sfi", "SAMPLE-1", AccountRole::Emergency)],
+    );
+    let c = &d.components[0];
+    assert_eq!((c.as_of.as_str(), c.age_days), ("2026-08-01", Some(72)));
+    assert!(c.stale());
+    assert_eq!(
+        d.designations[0].result,
+        Ok(("2026-08-01".to_string(), Amount::from_dollars(500)))
+    );
 }

@@ -106,8 +106,11 @@ fn the_capture_on_or_after_december_31_wins_else_the_latest_before() {
         pick(&before, 2026),
         Some(("2026-10-20", Reading::Provisional))
     );
-    // An earlier year's year-end is its own: 2025's reads the 2026 capture.
-    assert_eq!(pick(&before, 2025), Some(("2026-06-01", Reading::YearEnd)));
+    // An earlier year's capture months later stands in only provisionally.
+    assert_eq!(
+        pick(&before, 2025),
+        Some(("2026-06-01", Reading::Provisional))
+    );
     assert_eq!(pick(&[], 2026), None);
 }
 
@@ -1095,4 +1098,100 @@ fn the_brokerage_registrations_map_to_line_6() {
         assert_eq!(fid_ira(k), Some(IraClass::NotIra), "{k}");
     }
     assert_eq!(fid_ira("unknown"), None);
+}
+
+#[test]
+fn a_capture_long_after_december_31_is_provisional_and_the_nearer_one_wins() {
+    let dates = |ds: &[&str]| ds.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(reading_of("2027-01-07", 2026), Reading::YearEnd);
+    assert_eq!(reading_of("2027-01-08", 2026), Reading::Provisional);
+    // December 30, then nothing until April: December 30 is nearer.
+    let gap = dates(&["2026-12-30", "2027-04-15"]);
+    assert_eq!(pick(&gap, 2026), Some(("2026-12-30", Reading::Provisional)));
+    // October, then January 20: January 20 is nearer, still provisional.
+    let late = dates(&["2026-10-01", "2027-01-20"]);
+    assert_eq!(
+        pick(&late, 2026),
+        Some(("2027-01-20", Reading::Provisional))
+    );
+    // An April capture alone is provisional, so its value is named as such.
+    let v = run(&[rhd("2027-04-15")], false, &[], &[])
+        .owner_value(IraOwner::Taxpayer)
+        .unwrap();
+    assert_eq!(v.reading, Reading::Provisional);
+}
+
+#[test]
+fn an_offline_feeds_own_date_dates_the_reading() {
+    // Pulled on January 3, but the account list serves an October import.
+    let mut accounts: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/brokerage/etrd-accounts.json"
+    ))
+    .unwrap();
+    accounts["as_of"] = json!("2026-10-01");
+    let snap = positions::assemble(
+        "etrd",
+        "2027-01-03",
+        PositionKind::Asset,
+        &[("brokerage-account-list/v1", accounts)],
+    );
+    let d_ = derive(&Inputs {
+        year: 2026,
+        snapshots: &[snap],
+        entities: &[],
+        today: "2027-01-03",
+        married: false,
+        designations: &[],
+        unreadable: &[],
+    });
+    let c = &d_.components[0];
+    assert_eq!(
+        (c.as_of.as_str(), c.reading),
+        ("2026-10-01", Reading::Provisional)
+    );
+    assert!(c.stale());
+    let v = d_.owner_value(IraOwner::Taxpayer).unwrap();
+    assert_eq!(
+        (v.as_of.as_str(), v.reading),
+        ("2026-10-01", Reading::Provisional)
+    );
+}
+
+#[test]
+fn a_by_type_capture_listing_no_account_is_named() {
+    let mut snap = rhd("2026-10-20");
+    snap["sources"]["net-worth/v1"]["accounts"] = json!([]);
+    let d_ = run(&[snap], false, &[], &[]);
+    assert_eq!(d_.unread.len(), 1, "{:?}", d_.unread);
+    assert_eq!(d_.unread[0].0, "rhd");
+    assert!(
+        d_.unread[0].1.contains("lists no account"),
+        "{}",
+        d_.unread[0].1
+    );
+}
+
+#[test]
+fn a_page_capped_positions_feed_refuses_both_figures() {
+    let mut snap = m1f_positions_only("2026-10-13");
+    snap["sources"]["position-list/v1"]["truncated"] = json!(true);
+    let d_ = run(&[snap], false, &[], &[]);
+    assert_eq!(d_.components[0].feed, AccountFeed::ProductLines);
+    assert!(refused(d_.owner_value(IraOwner::Taxpayer)).contains("page-capped"));
+    assert!(refused(d_.owner_value(IraOwner::Spouse)).contains("page-capped"));
+}
+
+#[test]
+fn a_warned_feed_is_carried_on_its_ira_component() {
+    let mut snap = rhd("2026-10-20");
+    snap["sources"]["net-worth/v1"]["warnings"] = json!([
+        { "code": "short-read", "message": "one account could not be read" }
+    ]);
+    let d_ = run(&[snap], false, &[], &[]);
+    let warned: Vec<_> = d_.warned().collect();
+    assert_eq!(warned.len(), 1);
+    assert_eq!(
+        (warned[0].provider.as_str(), warned[0].feed.as_str()),
+        ("rhd", "net-worth/v1")
+    );
 }

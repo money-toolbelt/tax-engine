@@ -7,11 +7,13 @@
 //! (`commands::ira_fill`, arriving with the estimate command) picks them.
 //!
 //! **Which capture.** § 408(d)(2) values a person's IRAs at the close of
-//! the calendar year. Per provider, the earliest capture dated on or after
-//! December 31 is the year-end reading ([`Reading::YearEnd`]); without one,
-//! the latest capture before it stands in, provisionally
-//! ([`Reading::Provisional`]) — the estimate names it as such until a
-//! capture after December 31 replaces it ([`pick`]).
+//! the calendar year. Per provider, the earliest capture dated from
+//! December 31 to [`YEAR_END_WINDOW_DAYS`] after it is the year-end reading
+//! ([`Reading::YearEnd`]); without one, the capture nearest December 31
+//! stands in, provisionally ([`Reading::Provisional`]) — the estimate names
+//! it as such until a capture in the window replaces it ([`pick`]). A
+//! capture's date is its figures' ([`positions::data_as_of`]): an offline
+//! feed's stored import is as old as the feed says, whenever it was pulled.
 //!
 //! **Which accounts.** Line 6 counts every traditional, SEP and SIMPLE IRA
 //! (a rollover IRA is a traditional one); a Roth IRA, a taxable account, a
@@ -36,9 +38,10 @@
 //! **Complete or refuse.** An unattributed traditional IRA, a designation
 //! that does not resolve to exactly one captured account, a chosen capture
 //! that does not read as a snapshot (of a provider whose feeds type an IRA,
-//! or one a designation names), and a positions feed that cannot be read as
+//! or one a designation names), a positions feed that cannot be read as
 //! accounts (a row names no account) while a row is stamped a traditional
-//! IRA make every person's figure incomplete — the IRA could be either's —
+//! IRA, and a page-capped positions feed the accounts would be read from
+//! make every person's figure incomplete — the IRA could be either's —
 //! so each is named and both figures are refused ([`Derivation::blockers`],
 //! [`OwnerValueError::Refused`]). An unreadable capture of a provider that
 //! could hold no counted IRA, and a capture that lists no account at all,
@@ -259,31 +262,48 @@ pub fn year_end(year: u16) -> String {
     format!("{year}-12-31")
 }
 
-/// The reading a capture dated `as_of` is for `year`.
+/// How many days after December 31 a capture still reads as the year-end
+/// balance. A later one holds the market's movement and the year's
+/// contributions, conversions and rollovers since.
+pub const YEAR_END_WINDOW_DAYS: i64 = 7;
+
+/// Days from December 31 of `year` to `as_of` (negative before it); `None`
+/// for a date that is not ISO.
+fn days_after_year_end(as_of: &str, year: u16) -> Option<i64> {
+    Some(crate::core::time::iso_days(as_of)? - crate::core::time::iso_days(&year_end(year))?)
+}
+
+/// The reading a capture dated `as_of` is for `year`: year-end from
+/// December 31 through [`YEAR_END_WINDOW_DAYS`] after it, else provisional
+/// (an unreadable date too: nothing says it is the year-end balance).
 pub fn reading_of(as_of: &str, year: u16) -> Reading {
-    if as_of >= year_end(year).as_str() {
-        Reading::YearEnd
-    } else {
-        Reading::Provisional
+    match days_after_year_end(as_of, year) {
+        Some(0..=YEAR_END_WINDOW_DAYS) => Reading::YearEnd,
+        _ => Reading::Provisional,
     }
 }
 
 /// The capture date the year's value reads, among a provider's `dates`
-/// (ISO, any order): the earliest on or after December 31, else the latest
-/// before it. `None` without dates.
+/// (ISO, any order): the earliest in the year-end window ([`reading_of`]),
+/// else whichever of the latest before December 31 and the earliest after
+/// it is nearer December 31 (the one before on a tie), provisionally.
+/// `None` without dates.
 pub fn pick(dates: &[String], year: u16) -> Option<(&str, Reading)> {
     let end = year_end(year);
-    let after = dates
-        .iter()
-        .filter(|d| d.as_str() >= end.as_str())
-        .min()
-        .map(|d| (d.as_str(), Reading::YearEnd));
-    after.or_else(|| {
-        dates
-            .iter()
-            .max()
-            .map(|d| (d.as_str(), Reading::Provisional))
-    })
+    let before = dates.iter().filter(|d| d.as_str() < end.as_str()).max();
+    let after = dates.iter().filter(|d| d.as_str() >= end.as_str()).min();
+    let distance = |d: &String| days_after_year_end(d, year).map_or(i64::MAX, i64::abs);
+    let chosen = match (before, after) {
+        (Some(b), Some(a)) if reading_of(a, year) == Reading::Provisional => {
+            if distance(a) < distance(b) {
+                a
+            } else {
+                b
+            }
+        }
+        (b, a) => a.or(b)?,
+    };
+    Some((chosen.as_str(), reading_of(chosen, year)))
 }
 
 /// How an IRA's owner was decided.
@@ -386,6 +406,10 @@ pub struct Component {
     /// The feed the accounts were read from.
     pub feed: AccountFeed,
     pub accounts: Vec<Account>,
+    /// The capture's feeds whose CLI warned they may be incomplete
+    /// ([`crate::feed_warning::of_capture`]): an IRA such a feed left out is
+    /// missing from the sum.
+    pub warned: Vec<crate::feed_warning::Warned>,
 }
 
 impl Component {
@@ -560,6 +584,11 @@ impl Derivation {
                 Some((c, zeroed, bound))
             })
             .collect()
+    }
+
+    /// Every warned feed among the components.
+    pub fn warned(&self) -> impl Iterator<Item = &crate::feed_warning::Warned> {
+        self.components.iter().flat_map(|c| c.warned.iter())
     }
 
     /// The providers whose IRAs fell to the taxpayer by the one-login
@@ -791,7 +820,7 @@ struct FeedRows {
     /// What makes every person's figure incomplete, each pushed into the
     /// derivation's `blockers`: a positions feed passed over while one of
     /// its rows is stamped a traditional IRA — an IRA held that no feed of
-    /// the capture can value.
+    /// the capture can value — or because it is page-capped.
     blockers: Vec<String>,
 }
 
@@ -840,6 +869,18 @@ fn rows(snap: &Value, rule: IraRule) -> FeedRows {
             }
             if let Some(rows) = net_worth_account_rows(snap) {
                 return feed(rows, AccountFeed::NetWorthAccounts);
+            }
+            if positions::per_symbol_capped(snap) && position_account_rows(snap).is_some() {
+                // A page-capped feed leaves out rows, a traditional IRA's
+                // among them: no account it lists is whole, and one it cut
+                // off entirely is not listed at all.
+                let mut out = accounts_view(AccountFeed::ProductLines);
+                out.blockers.push(
+                    "its positions are page-capped (`truncated`), so no account can be valued \
+                     from them and a traditional IRA among the rows cut off cannot be seen"
+                        .to_string(),
+                );
+                return out;
             }
             match position_account_rows(snap) {
                 Some(Ok(p)) => FeedRows {
@@ -977,7 +1018,7 @@ pub fn derive(inputs: &Inputs) -> Derivation {
         let Some(provider) = str_at(snap, "provider") else {
             continue;
         };
-        let as_of = str_at(snap, "as_of").unwrap_or_default().to_string();
+        let as_of = positions::data_as_of(snap);
         let reading = reading_of(&as_of, year);
         let mine: Vec<usize> = (0..designations.len())
             .filter(|&i| designations[i].provider == provider)
@@ -987,14 +1028,14 @@ pub fn derive(inputs: &Inputs) -> Derivation {
         {
             for &i in &mine {
                 resolutions[i].result = Err(format!(
-                    "`{provider}`'s entity is closed and it has no capture on or after \
-                     December 31 — designate where the IRA is now"
+                    "`{provider}`'s entity is closed and it has no year-end capture — designate \
+                     where the IRA is now"
                 ));
             }
             excluded.push((
                 provider.to_string(),
                 format!(
-                    "entity closed — its last reading ({as_of}) is before December 31, money \
+                    "entity closed — its last reading ({as_of}) is not a year-end reading, money \
                      that has left"
                 ),
             ));
@@ -1017,13 +1058,16 @@ pub fn derive(inputs: &Inputs) -> Derivation {
         for why in feed_blockers {
             blockers.push(format!("`{provider}`'s capture ({as_of}): {why}"));
         }
-        if rows.is_empty() && matches!(rule, IraRule::ByAccount(_)) {
+        if rows.is_empty() && !matches!(rule, IraRule::Untyped) {
+            let feeds = match rule {
+                IraRule::ByAccount(_) => "no account list, net worth or positions",
+                _ => "no net worth or account list",
+            };
             unread.push((
                 provider.to_string(),
                 format!(
-                    "the capture ({as_of}) lists no account — no account list, net worth or \
-                     positions — so whatever IRAs it holds cannot be read; update `{provider}` \
-                     and pull again"
+                    "the capture ({as_of}) lists no account — {feeds} — so whatever IRAs it \
+                     holds cannot be read; update `{provider}` and pull again"
                 ),
             ));
         }
@@ -1141,6 +1185,7 @@ pub fn derive(inputs: &Inputs) -> Derivation {
             basis,
             feed,
             accounts,
+            warned: crate::feed_warning::of_capture(snap),
         });
     }
 

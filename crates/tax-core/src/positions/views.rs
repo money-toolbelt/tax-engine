@@ -46,8 +46,10 @@ pub(super) struct BlendedRate {
     pub(super) high: Rate,
     /// True when any loan was EXCLUDED from the weighting — a positive
     /// balance without a parseable rate, or a rated loan without a usable
-    /// balance. The blend then describes only the fully-specified slice and
-    /// every surface must say so.
+    /// balance (missing, unreadable or negative). A paid-off loan (a zero
+    /// balance) has nothing to weight and leaves nothing out. The blend then
+    /// describes only the fully-specified slice and every surface must say
+    /// so.
     pub(super) partial: bool,
 }
 
@@ -65,24 +67,27 @@ pub(super) fn blended_loan_rate(sources: Option<&Value>) -> Option<BlendedRate> 
         let balance = item
             .pointer("/principal_balance/amount")
             .and_then(Value::as_str)
-            .and_then(|a| Amount::parse(a).ok())
-            .filter(|b| b.is_positive());
+            .and_then(|a| Amount::parse(a).ok());
         let rate = item
             .get("interest_rate")
             .and_then(Value::as_str)
             .and_then(|r| Rate::from_percent_str(r).ok());
-        match (rate, balance) {
-            (Some(rate), Some(balance)) => {
+        match (rate, balance.filter(|b| !b.is_zero())) {
+            // Paid off: nothing to weight, and nothing left out.
+            (_, None) if balance.is_some() => {}
+            (Some(rate), Some(balance)) if balance.is_positive() => {
                 weighted += rate.millionths() as i128 * balance.cents() as i128;
                 rated_cents += balance.cents() as i128;
                 low = Some(low.map_or(rate, |l: Rate| if rate < l { rate } else { l }));
                 high = Some(high.map_or(rate, |h: Rate| if rate > h { rate } else { h }));
             }
-            (None, Some(balance)) => unrated_cents += balance.cents() as i128,
+            (None, Some(balance)) if balance.is_positive() => {
+                unrated_cents += balance.cents() as i128
+            }
             // A rated loan with no usable balance is excluded from the
             // weighting too — the blend is partial in that direction as well.
-            (Some(_), None) => unrated_cents += 1,
-            (None, None) => {}
+            (Some(_), _) => unrated_cents += 1,
+            (None, _) => {}
         }
     }
     if rated_cents <= 0 {

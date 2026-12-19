@@ -43,6 +43,10 @@ pub use views::*;
 /// defined skip when the shape next changes.
 pub const POSITION_SCHEMA: &str = "tax-position/v1";
 
+/// The schema the latest-positions payload ([`read_positions`]) is tagged
+/// with, so a consumer can tell this shape from a later one.
+pub const POSITIONS_SCHEMA: &str = "tax-positions/v1";
+
 /// The root of the dated position store, under the data root.
 pub const DIR: &str = crate::capture_store::POSITIONS_DIR;
 
@@ -530,11 +534,13 @@ pub fn assemble(
 // -------------------------------------------------------------- reading back
 
 /// Read the LATEST snapshot per provider from the positions store into a
-/// `tax-positions/v1` payload. "Latest" is the most recent date directory a
-/// provider has a file in; `year`, when given, restricts the search to that tax
-/// year's snapshots (positions span years, so the default is the most recent
-/// reading regardless of year). A missing store is an **empty** result, not an
-/// error — the caller renders a hint to run `tax pull --force`.
+/// `tax-positions/v1` payload ([`POSITIONS_SCHEMA`]). "Latest" is the most
+/// recent date directory a provider has a file in; `year`, when given,
+/// restricts the search to that tax year's snapshots (positions span years,
+/// so the default is the most recent reading regardless of year). A missing
+/// store is an **empty** result, not an error — the caller renders a hint to
+/// run `tax pull --force`. A provider whose newest capture is left out
+/// ([`LeftOut`]) is listed under `left_out`, never dropped silently.
 pub fn read_positions(store: &Store, year: Option<u16>) -> Result<Value, CliError> {
     read_positions_in(store, &dated(store, year)?)
 }
@@ -542,11 +548,11 @@ pub fn read_positions(store: &Store, year: Option<u16>) -> Result<Value, CliErro
 /// [`read_positions`] over a listing the caller already holds, so a command
 /// that also reads the emptied runs lists the store once.
 pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError> {
-    let best = latest_paths_of(dated);
+    let latest = read_latest_snapshots_in(store, dated)?;
     let mut providers: Vec<Value> = Vec::new();
     let mut entities: Option<Vec<Entity>> = None;
-    for snap in read_latest_snapshots_inner(store, &best)? {
-        if let Some(mut row) = provider_view(&snap) {
+    for snap in &latest.snapshots {
+        if let Some(mut row) = provider_view(snap) {
             if row["kind"] == PositionKind::Debt.as_str() {
                 if entities.is_none() {
                     entities = Some(store.load_entities()?);
@@ -568,17 +574,44 @@ pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError
         }
     }
     providers.sort_by(|a, b| a["provider"].as_str().cmp(&b["provider"].as_str()));
+    let left_out: Vec<Value> = latest
+        .left_out
+        .iter()
+        .map(|l| json!({ "provider": l.provider, "as_of": l.as_of, "why": l.why }))
+        .collect();
     Ok(json!({
+        "schema": POSITIONS_SCHEMA,
         "count": providers.len(),
         "providers": providers,
+        "left_out": left_out,
     }))
+}
+
+/// A provider's newest capture that a read left out, and why: a file that
+/// does not parse, one under another version of the snapshot schema, or
+/// another login's capture. The household's figures read without it would
+/// be built as if the provider held nothing, so every reader names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    pub provider: String,
+    /// The capture's date directory.
+    pub as_of: String,
+    pub why: String,
+}
+
+/// The LATEST raw snapshot per provider, and each provider whose latest
+/// capture was left out.
+#[derive(Debug, Default)]
+pub struct Latest {
+    pub snapshots: Vec<Value>,
+    pub left_out: Vec<LeftOut>,
 }
 
 /// The LATEST raw snapshot per provider — the same "most recent date dir"
 /// rule as [`read_positions`], without the display projection. The holdings
 /// join reads these (it needs the verbatim `sources`, not the Accounts
 /// view's rollup).
-pub fn read_latest_snapshots(store: &Store, year: Option<u16>) -> Result<Vec<Value>, CliError> {
+pub fn read_latest_snapshots(store: &Store, year: Option<u16>) -> Result<Latest, CliError> {
     let best = latest_paths_of(&dated(store, year)?);
     read_latest_snapshots_inner(store, &best)
 }
@@ -612,6 +645,12 @@ pub fn dated(store: &Store, year: Option<u16>) -> Result<Dated, CliError> {
         if file.contains('/') || !file.ends_with(".json") {
             continue;
         }
+        // Only a date directory holds snapshots: a copy kept under any other
+        // name (`backup/`, `old/`) sorts above every date and would pass for
+        // the provider's newest reading.
+        if date.len() != 10 || crate::core::time::iso_days(date).is_none() {
+            continue;
+        }
         if year.is_some_and(|y| !date.starts_with(&format!("{y}-"))) {
             continue;
         }
@@ -641,7 +680,7 @@ impl Dated {
 
 /// [`read_latest_snapshots`] over a listing the caller already holds, so a
 /// pull that also reads dated snapshots lists the store once.
-pub fn read_latest_snapshots_in(store: &Store, dated: &Dated) -> Result<Vec<Value>, CliError> {
+pub fn read_latest_snapshots_in(store: &Store, dated: &Dated) -> Result<Latest, CliError> {
     read_latest_snapshots_inner(store, &latest_paths_of(dated))
 }
 
@@ -688,23 +727,36 @@ pub fn read_snapshots(
 /// household's figures would be built without that provider. An absent file
 /// and a file under an unrelated schema are not noted.
 fn noted_snapshot(store: &Store, rel: &str, content: Option<&str>) -> Option<Value> {
-    let content = content?;
+    noted(store, rel, content).ok()
+}
+
+/// [`noted_snapshot`], keeping why a file was left out
+/// ([`snapshot_or_why`]).
+fn noted(store: &Store, rel: &str, content: Option<&str>) -> Result<Value, Option<String>> {
+    snapshot_or_why(content).inspect_err(|why| {
+        if let Some(why) = why {
+            store.note(format!("{rel} {why}; it is left out"));
+        }
+    })
+}
+
+/// A stored file's text as a snapshot, or why not: `Err(Some(why))` for a
+/// file a reader must name (it does not parse, or is under another version
+/// of the snapshot schema), `Err(None)` for an absent file or one under an
+/// unrelated schema.
+fn snapshot_or_why(content: Option<&str>) -> Result<Value, Option<String>> {
+    let content = content.ok_or(None)?;
     let Ok(snap) = serde_json::from_str::<Value>(content) else {
-        store.note(format!(
-            "{rel} is not a readable positions snapshot (it does not parse); it is left out"
+        return Err(Some(
+            "is not a readable positions snapshot (it does not parse)".to_string(),
         ));
-        return None;
     };
     match snap.get("schema").and_then(Value::as_str) {
-        Some(POSITION_SCHEMA) => Some(snap),
-        Some(found) if crate::capture_store::same_family(found, POSITION_SCHEMA) => {
-            store.note(format!(
-                "{rel} is a {found} snapshot, which this reader ({POSITION_SCHEMA}) cannot \
-                 read; it is left out"
-            ));
-            None
-        }
-        _ => None,
+        Some(POSITION_SCHEMA) => Ok(snap),
+        Some(found) if crate::capture_store::same_family(found, POSITION_SCHEMA) => Err(Some(
+            format!("is a {found} snapshot, which this reader ({POSITION_SCHEMA}) cannot read"),
+        )),
+        _ => Err(None),
     }
 }
 
@@ -770,23 +822,70 @@ fn latest_paths_of(dated: &Dated) -> BTreeMap<String, (String, String)> {
         .collect()
 }
 
-/// Every provider's latest snapshot, read in one batch, in provider order.
+/// Every provider's latest snapshot, read in one batch, in provider order,
+/// and each one left out ([`LeftOut`]).
 fn read_latest_snapshots_inner(
     store: &Store,
     best: &BTreeMap<String, (String, String)>,
-) -> Result<Vec<Value>, CliError> {
+) -> Result<Latest, CliError> {
     let rels: Vec<String> = best.values().map(|(_date, path)| path.clone()).collect();
-    let read = store.backend().read_files(&rels)?;
-    let read: Vec<(String, Option<Value>)> = rels
-        .into_iter()
-        .zip(read)
-        .map(|(rel, c)| {
-            let snap = noted_snapshot(store, &rel, c.as_deref());
-            (rel, snap)
-        })
-        .collect();
+    let contents = store.backend().read_files(&rels)?;
+    let mut read: Vec<(String, Option<Value>)> = Vec::new();
+    let mut why: Vec<Option<String>> = Vec::new();
+    for (rel, content) in rels.into_iter().zip(contents) {
+        let (snap, left_out) = match noted(store, &rel, content.as_deref()) {
+            Ok(snap) => (Some(snap), None),
+            Err(why) => (None, why),
+        };
+        why.push(left_out);
+        read.push((rel, snap));
+    }
+    let had: Vec<bool> = read.iter().map(|(_, s)| s.is_some()).collect();
     let kept = crate::capture_store::one_login(store, read)?;
-    Ok(kept.into_iter().flatten().collect())
+    let mut out = Latest::default();
+    for ((((provider, (date, _)), snap), had), why) in best.iter().zip(kept).zip(had).zip(why) {
+        match snap {
+            Some(snap) => out.snapshots.push(snap),
+            None => {
+                let why = match (why, had) {
+                    (Some(why), _) => format!("it {why}"),
+                    (None, true) => "it is another login's capture, which is never read as the \
+                                     current one's"
+                        .to_string(),
+                    // Absent, or not a positions snapshot at all: not one.
+                    (None, false) => continue,
+                };
+                out.left_out.push(LeftOut {
+                    provider: provider.clone(),
+                    as_of: date.clone(),
+                    why,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The date a capture's figures are as of: the oldest `as_of` its envelope
+/// or any of its feeds states. A live feed is read at the pull, so its
+/// envelope's date is its data's; an offline one (fid, lnc: a stored import)
+/// dates its own feed, and an old import pulled today is that old. A stated
+/// date that is not an ISO date is passed over.
+pub fn data_as_of(snap: &Value) -> String {
+    let envelope = snap
+        .get("as_of")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    snap.get("sources")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|s| s.values())
+        .filter_map(|dto| dto.get("as_of").and_then(Value::as_str))
+        .filter(|d| d.len() == 10 && crate::core::time::iso_days(d).is_some())
+        .chain(Some(envelope).filter(|d| !d.is_empty()))
+        .min()
+        .unwrap_or_default()
+        .to_string()
 }
 
 #[cfg(test)]

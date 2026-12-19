@@ -49,13 +49,35 @@ pub(super) fn unkeyed_mortgage(entities: &[Entity], provider: &str) -> Option<St
 /// optimizer, so a reshape of `debt_view` is caught here — not silently as an empty
 /// `tax optimize`. The APR is parsed from the provider's percent string once, and
 /// the tax treatment is [`treatment_for`]'s (a debt with none falls back to
-/// non-deductible).
+/// non-deductible). A debt provider whose newest capture was left out
+/// ([`LeftOut`]) is listed with no rate or balance, so the ranking names it
+/// as skipped rather than leaving the debt out unseen.
 pub fn debts(store: &Store, year: Option<u16>) -> Result<Vec<DebtPosition>, CliError> {
     let snapshot = read_positions(store, year)?;
     let Some(providers) = snapshot.get("providers").and_then(Value::as_array) else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
+    let left_out = snapshot
+        .get("left_out")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l.get("provider").and_then(Value::as_str))
+        .filter(|p| source_for(p).is_some_and(|s| s.kind == PositionKind::Debt));
+    for provider in left_out {
+        out.push(DebtPosition {
+            provider: provider.to_string(),
+            treatment: source_for(provider)
+                .and_then(|s| s.interest_treatment)
+                .unwrap_or(InterestTreatment::NonDeductible),
+            treatment_note: None,
+            apr: None,
+            apr_partial: false,
+            principal_balance: None,
+            payoff_amount: None,
+        });
+    }
     for row in providers {
         if row.get("kind").and_then(Value::as_str) != Some(PositionKind::Debt.as_str()) {
             continue;

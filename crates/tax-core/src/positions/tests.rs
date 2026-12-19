@@ -1822,3 +1822,120 @@ fn a_short_stated_by_side_reads_negative() {
     let book = held_book(&snap, "2026-10-01").unwrap();
     assert_eq!(book.equities.get("CCC"), Some(&-3_000_000));
 }
+
+#[test]
+fn a_directory_that_is_not_a_date_is_not_a_snapshot() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store_at(tmp.path());
+    let snap = |as_of: &str| {
+        assemble(
+            "nlnt",
+            as_of,
+            PositionKind::Debt,
+            &[("loan-summary/v1", summary("1000.00", "0.00", "1000.00"))],
+        )
+    };
+    write(&store, &rel("2026-08-01", "nlnt"), &snap("2026-08-01")).unwrap();
+    // A copy kept by hand sorts above every date.
+    write(&store, "positions/backup/nlnt.json", &snap("2026-06-01")).unwrap();
+    write(&store, "positions/2026-8-1x/nlnt.json", &snap("2026-06-01")).unwrap();
+    let dated = dated(&store, None).unwrap();
+    assert_eq!(dated.dates("nlnt"), ["2026-08-01"]);
+    assert_eq!(latest_as_of(&store).unwrap()["nlnt"], "2026-08-01");
+}
+
+#[test]
+fn the_latest_positions_payload_names_its_schema() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = read_positions(&store_at(tmp.path()), None).unwrap();
+    assert_eq!(out["schema"], POSITIONS_SCHEMA);
+    assert_eq!(POSITIONS_SCHEMA, "tax-positions/v1");
+}
+
+/// A provider whose newest capture is left out is named by every reader of
+/// the latest captures, not read as holding nothing.
+#[test]
+fn a_left_out_newest_capture_is_named_by_every_reader() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store_at(tmp.path());
+    let put = |rel: &str, text: &str| store.backend().write_file(rel, text).unwrap();
+    put("positions/2026-08-18/nlnt.json", "{ torn");
+    put(
+        "positions/2026-08-18/m1f.json",
+        &json!({ "schema": "tax-position/v2", "provider": "m1f" }).to_string(),
+    );
+    // An older readable m1f capture does not stand in for the newest.
+    let older = asset_snap(
+        "m1f",
+        "2026-08-01",
+        &[("position-list/v1", book(&["SAMPLEA"]))],
+    );
+    write(&store, &rel("2026-08-01", "m1f"), &older).unwrap();
+    // sfi's newest capture is another login's than the one its entity reads.
+    let mut bank = entity("sfi-entity", "bank", "sfi", "active");
+    bank.source_profile = Some("sample-2".into());
+    store.save_entities(vec![bank]).unwrap();
+    let mut theirs = asset_snap("sfi", "2026-08-18", &[("net-worth/v1", balance("10.00"))]);
+    theirs["profile"] = json!("sample-1");
+    write(&store, &rel("2026-08-18", "sfi"), &theirs).unwrap();
+
+    let latest = read_latest_snapshots(&store, None).unwrap();
+    assert!(latest.snapshots.is_empty());
+    let named: Vec<(&str, &str)> = latest
+        .left_out
+        .iter()
+        .map(|l| (l.provider.as_str(), l.as_of.as_str()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("m1f", "2026-08-18"),
+            ("nlnt", "2026-08-18"),
+            ("sfi", "2026-08-18")
+        ]
+    );
+    assert!(latest.left_out[0].why.contains("tax-position/v2"));
+    assert!(latest.left_out[1].why.contains("does not parse"));
+    assert!(latest.left_out[2].why.contains("another login's"));
+
+    let view = read_positions(&store, None).unwrap();
+    assert_eq!(view["left_out"].as_array().unwrap().len(), 3);
+
+    let held = symbol_positions(&store).unwrap();
+    let left_out = |i: usize| crate::estimate::holdings::Uncovered::CaptureLeftOut {
+        provider: latest.left_out[i].provider.clone(),
+        why: latest.left_out[i].why.clone(),
+    };
+    assert_eq!(held.uncovered, [left_out(0), left_out(2)]);
+
+    // The loan servicer is listed with nothing to rank, so it is skipped by
+    // name.
+    let debts = debts(&store, None).unwrap();
+    assert_eq!(debts.len(), 1);
+    assert_eq!((debts[0].provider.as_str(), debts[0].apr), ("nlnt", None));
+    store.take_notes();
+}
+
+#[test]
+fn a_paid_off_rated_loan_does_not_make_the_blend_partial() {
+    let sources = json!({
+        "loan-list/v1": { "items": [
+            { "id": "AA", "interest_rate": "4.000%",
+              "principal_balance": { "amount": "1000.00", "currency": "USD" } },
+            { "id": "AB", "interest_rate": "6.000%",
+              "principal_balance": { "amount": "0.00", "currency": "USD" } }
+        ]}
+    });
+    let v = debt_view(Some(&sources));
+    assert_eq!(v["interest_rate"], "4%");
+    assert!(v.get("interest_rate_partial").is_none(), "{v}");
+    // A rated loan with no balance at all still marks it partial.
+    let missing = json!({
+        "loan-list/v1": { "items": [
+            { "id": "AA", "interest_rate": "4.000%",
+              "principal_balance": { "amount": "1000.00", "currency": "USD" } },
+            { "id": "AB", "interest_rate": "6.000%" }
+        ]}
+    });
+    assert_eq!(debt_view(Some(&missing))["interest_rate_partial"], true);
+}

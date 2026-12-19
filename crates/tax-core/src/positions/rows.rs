@@ -488,7 +488,8 @@ pub fn held_book(
 pub struct SymbolPositions {
     pub positions: Vec<crate::estimate::holdings::SymbolPosition>,
     /// Holdings no per-symbol feed shows: a provider with account totals
-    /// only, or a feed its capture skipped (see
+    /// only, a feed its capture skipped, or a provider whose newest capture
+    /// was left out (see
     /// [`crate::estimate::holdings::Uncovered`]).
     pub uncovered: Vec<crate::estimate::holdings::Uncovered>,
     /// Providers whose per-symbol feed was page-capped (`truncated: true`).
@@ -502,7 +503,21 @@ pub struct SymbolPositions {
 /// `tax next`'s loss-harvest rung.
 pub fn symbol_positions(store: &Store) -> Result<SymbolPositions, CliError> {
     let mut out = SymbolPositions::default();
-    for snap in read_latest_snapshots(store, None)? {
+    let latest = read_latest_snapshots(store, None)?;
+    // An asset provider whose newest capture was left out holds positions
+    // no row here shows (a loan servicer holds none).
+    let debt = |p: &str| source_for(p).is_some_and(|s| s.kind == PositionKind::Debt);
+    out.uncovered.extend(
+        latest
+            .left_out
+            .into_iter()
+            .filter(|l| !debt(&l.provider))
+            .map(|l| crate::estimate::holdings::Uncovered::CaptureLeftOut {
+                provider: l.provider,
+                why: l.why,
+            }),
+    );
+    for snap in latest.snapshots {
         if snap.get("kind").and_then(Value::as_str) != Some("asset") {
             continue; // debts have no symbols
         }

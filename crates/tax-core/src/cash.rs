@@ -27,8 +27,10 @@
 //!
 //! **Fail closed.** An undesignated account whose type its provider's
 //! classifier does not know, a cash account with no readable balance, a
-//! classifying provider whose snapshot lists no accounts, and a snapshot
-//! from a provider the registry no longer carries are each named
+//! classifying provider whose snapshot lists no accounts, a snapshot from a
+//! provider the registry no longer carries (a designation of one of its
+//! accounts does not resolve either), and a provider whose newest capture
+//! the read left out ([`positions::LeftOut`]) are each named
 //! ([`Unclassified`]). A designation that matches no captured account,
 //! several, or an account another designation claims is named too
 //! ([`Resolution`]) — never read as zero. Each makes a figure incomplete,
@@ -42,7 +44,9 @@
 //! investment accounts in neither figure, and its cash product lines always
 //! carry their totals.
 //!
-//! **Staleness.** Each component carries its capture's `as_of`. A provider
+//! **Staleness.** Each component carries the date its figures are as of
+//! ([`positions::data_as_of`]: an offline feed's own date, else the
+//! capture's). A provider
 //! whose newest capture is older than its account cadence
 //! ([`positions::age_threshold`], the rule the predecessor's `tax positions`
 //! warned by) is `stale`,
@@ -176,6 +180,10 @@ pub struct Component {
     pub basis: String,
     pub entity_status: Option<EntityStatus>,
     pub accounts: Vec<Account>,
+    /// The capture's feeds whose CLI warned they may be incomplete
+    /// ([`crate::feed_warning::of_capture`]): an account such a feed left out
+    /// is in neither figure.
+    pub warned: Vec<crate::feed_warning::Warned>,
 }
 
 impl Component {
@@ -282,6 +290,11 @@ impl Derivation {
             .any(|r| r.designation.role == AccountRole::TaxReserve)
     }
 
+    /// Every warned feed among the components.
+    pub fn warned(&self) -> impl Iterator<Item = &crate::feed_warning::Warned> {
+        self.components.iter().flat_map(|c| c.warned.iter())
+    }
+
     /// The designations that did not resolve.
     pub fn unresolved(&self) -> Vec<&Resolution> {
         self.designations
@@ -343,9 +356,11 @@ fn matching(rows: &[Value], account: &str) -> Vec<usize> {
 
 /// Derive both figures from the newest snapshot per provider (`snapshots`,
 /// as `positions::read_latest_snapshots` reads them, with this pull's fresh
-/// captures in place of the stored ones). Debt snapshots are skipped.
+/// captures in place of the stored ones) and the providers whose newest
+/// capture that read left out (`left_out`). Debt snapshots are skipped.
 pub fn derive(
     snapshots: &[Value],
+    left_out: &[positions::LeftOut],
     entities: &[Entity],
     today: &str,
     designations: &[AccountDesignation],
@@ -365,6 +380,29 @@ pub fn derive(
             )),
         })
         .collect();
+    // A left-out capture could hold any account, a cash one among them.
+    for l in left_out {
+        if positions::source_for(&l.provider).is_some_and(|s| s.kind == PositionKind::Debt) {
+            continue;
+        }
+        let why = format!(
+            "its newest capture ({}) is left out: {} — restore or remove the file and pull again",
+            l.as_of, l.why
+        );
+        for r in resolutions
+            .iter_mut()
+            .filter(|r| r.designation.provider == l.provider)
+        {
+            r.result = Err(format!("`{}`: {why}", l.provider));
+        }
+        unclassified.push(Unclassified {
+            provider: l.provider.clone(),
+            as_of: l.as_of.clone(),
+            account_type: None,
+            total: None,
+            reason: why,
+        });
+    }
 
     for snap in snapshots {
         if field(snap, "kind") != Some(PositionKind::Asset.as_str()) {
@@ -373,7 +411,7 @@ pub fn derive(
         let Some(provider) = field(snap, "provider") else {
             continue;
         };
-        let as_of = field(snap, "as_of").unwrap_or_default().to_string();
+        let as_of = positions::data_as_of(snap);
         let mine: Vec<usize> = (0..designations.len())
             .filter(|&i| designations[i].provider == provider)
             .collect();
@@ -451,15 +489,23 @@ pub fn derive(
         }
 
         let Some(source) = positions::source_for(provider) else {
-            if rows.len() > claimed.len() || rows.is_empty() {
-                unclassified.push(unplaced(
-                    None,
-                    None,
-                    "a stored snapshot from a provider the position registry no longer \
-                     carries — no rule says which of its accounts are cash"
-                        .into(),
-                ));
+            // No component is built, so a designation resolved here would
+            // read as counted while its balance is in neither figure.
+            for &i in claimed.values() {
+                if resolutions[i].result.is_ok() {
+                    resolutions[i].result = Err(format!(
+                        "`{provider}` is not a provider the position registry carries, so its \
+                         capture ({as_of}) is not read"
+                    ));
+                }
             }
+            unclassified.push(unplaced(
+                None,
+                None,
+                "a stored snapshot from a provider the position registry no longer \
+                 carries — no rule says which of its accounts are cash"
+                    .into(),
+            ));
             continue;
         };
         for (&row, &i) in &claimed {
@@ -510,10 +556,11 @@ pub fn derive(
                             unclassified.push(unplaced(
                                 account_type,
                                 total.as_ref().map(|(raw, _)| raw.clone()),
+                                // The maintainer's fix is a type in the
+                                // provider's classifier (`CashRule`).
                                 format!(
-                                    "account type `{}` is not one the `{provider}` cash rule \
-                                     knows — designate the account's role in `savings.accounts`, \
-                                     or classify the type in `crate::cash`",
+                                    "`{provider}` account type `{}` is not supported yet — \
+                                     designate the account's role in `savings.accounts`",
                                     account_type.unwrap_or("<none>")
                                 ),
                             ));
@@ -547,6 +594,7 @@ pub fn derive(
             basis,
             entity_status: status,
             accounts,
+            warned: crate::feed_warning::of_capture(snap),
         });
     }
     components.sort_by(|a, b| a.provider.cmp(&b.provider));
