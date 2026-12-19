@@ -57,10 +57,11 @@
 //!   growth and no pre-tax balance from earlier years
 //!   (`ira_year_end_value_assumed`). It matters only when there is basis to
 //!   share out. A value `tax pull` read from the position captures carries
-//!   its capture date ([`YearEndSource`]): one taken before December 31 is
-//!   the latest balance standing in for the year-end one
-//!   (`ira_year_end_value_provisional`), and one taken after it carries the
-//!   moves since (`ira_year_end_value_captured`).
+//!   its capture date ([`YearEndSource`]): one taken from December 31
+//!   through [`YEAR_END_WINDOW_DAYS`] after it is the year-end reading and
+//!   carries the moves since (`ira_year_end_value_captured`); one taken on
+//!   any other date is a balance standing in for the year-end one
+//!   (`ira_year_end_value_provisional`).
 //! - **Line 4.** A contribution for the year made after December 31 is
 //!   basis but not in the December 31 value. The form lets the filer treat
 //!   the in-year contributions as the nondeductible ones first, or the
@@ -90,7 +91,7 @@ use super::amount::{Amount, Rate};
 use super::engine::Warnings;
 use super::params::IraParams;
 use super::retirement::{iras_on_return, IraDeduction, IraOwner};
-use super::scenario::{HouseholdFigures, IraDistribution, YearEndReading};
+use super::scenario::{HouseholdFigures, IraDistribution, YearEndReading, YEAR_END_WINDOW_DAYS};
 use super::FilingStatus;
 
 const ONE: Rate = Rate::from_millionths(1_000_000);
@@ -233,11 +234,12 @@ pub enum YearEndSource {
     /// Recorded by hand (`tax note figure`, each account's Form 5498 box 5
     /// or December statement).
     Stated,
-    /// Read by `tax pull` from the positions captured on or after December
-    /// 31: the year-end reading.
+    /// Read by `tax pull` from positions captured from December 31 through
+    /// [`YEAR_END_WINDOW_DAYS`] after it: the year-end reading.
     Captured(YearEndReading),
-    /// Read by `tax pull` from the latest positions captured before
-    /// December 31: that day's balance standing in for the year-end one.
+    /// Read by `tax pull` from positions captured on any other date, before
+    /// or after December 31: that day's balance standing in for the
+    /// year-end one.
     Provisional(YearEndReading),
     /// Not recorded: the engine's assumed value (see the module doc).
     Assumed,
@@ -780,8 +782,9 @@ fn year_end_reading_note(who: &str, h: &Pending, warn: &mut Warnings) {
                  8606 line 6) is provisional: {} is the captured traditional IRA balance as of \
                  {} (`tax pull`'s positions fill), standing in for the {year_end} balance; \
                  the market, contributions, a broker match and conversions between that date \
-                 and December 31 change it. `tax pull --only positions` after December 31 \
-                 reads the year-end balance; {hand}. Only the captured accounts are in it",
+                 and December 31 change it. `tax pull --only positions` from December 31 to \
+                 January {YEAR_END_WINDOW_DAYS} reads the year-end balance; {hand}. Only the \
+                 captured accounts are in it",
                 h.year_end.money(),
                 r.describe()
             ),

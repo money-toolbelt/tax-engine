@@ -367,7 +367,7 @@ fn a_left_out_capture_makes_the_figures_incomplete() {
     let left_out = [positions::LeftOut {
         provider: "sfi".into(),
         as_of: "2026-10-10".into(),
-        why: "it is not a readable positions snapshot (it does not parse)".into(),
+        why: positions::LeftOutWhy::Unparsed,
     }];
     let snaps = [snapshot(
         "wfr",
@@ -396,6 +396,19 @@ fn a_left_out_capture_makes_the_figures_incomplete() {
     assert!(derive(&snaps, &debt, &[], "2026-10-12", &[])
         .unclassified
         .is_empty());
+    // A closed provider's money has left: excluded, not incomplete.
+    let closed = [crate::ira_positions::tests::entity("sfi", None, "closed")];
+    let d = derive(
+        &snaps,
+        &left_out,
+        &closed,
+        "2026-10-12",
+        &[designate("sfi", "TEST-2", AccountRole::TaxReserve)],
+    );
+    assert!(d.unclassified.is_empty(), "{:?}", d.unclassified);
+    assert_eq!(d.excluded[0].0, "sfi");
+    let why = d.unresolved()[0].result.clone().unwrap_err();
+    assert!(why.contains("entity is closed"), "{why}");
 }
 
 #[test]

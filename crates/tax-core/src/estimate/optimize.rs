@@ -84,6 +84,10 @@ pub struct DebtPosition {
     pub apr_partial: bool,
     pub principal_balance: Option<Amount>,
     pub payoff_amount: Option<Amount>,
+    /// Why the debt's newest capture was left out and what to do about it
+    /// (`positions::LeftOut`): its rate and balances are then unknown, not
+    /// absent from the provider. `None` for a debt whose capture reads.
+    pub left_out: Option<String>,
 }
 
 /// A ranked debt: its after-tax paydown return and whether that beats the
@@ -255,6 +259,7 @@ mod tests {
                 apr_partial: false,
                 principal_balance: None,
                 payoff_amount: None,
+                left_out: None,
             },
             DebtPosition {
                 treatment_note: None,
@@ -264,6 +269,7 @@ mod tests {
                 apr_partial: false,
                 principal_balance: None,
                 payoff_amount: None,
+                left_out: None,
             },
             DebtPosition {
                 treatment_note: None,
@@ -273,6 +279,7 @@ mod tests {
                 apr_partial: false,
                 principal_balance: None,
                 payoff_amount: None,
+                left_out: None,
             },
         ];
         let ranked = rank(&debts, &e, marginal, benchmark);

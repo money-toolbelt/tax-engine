@@ -50,32 +50,53 @@ pub(super) fn unkeyed_mortgage(entities: &[Entity], provider: &str) -> Option<St
 /// `tax optimize`. The APR is parsed from the provider's percent string once, and
 /// the tax treatment is [`treatment_for`]'s (a debt with none falls back to
 /// non-deductible). A debt provider whose newest capture was left out
-/// ([`LeftOut`]) is listed with no rate or balance, so the ranking names it
-/// as skipped rather than leaving the debt out unseen.
+/// ([`LeftOut`]) is listed with no rate or balance and the cause in
+/// [`DebtPosition::left_out`], so the ranking names it as skipped rather
+/// than leaving the debt out unseen.
 pub fn debts(store: &Store, year: Option<u16>) -> Result<Vec<DebtPosition>, CliError> {
     let snapshot = read_positions(store, year)?;
     let Some(providers) = snapshot.get("providers").and_then(Value::as_array) else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
-    let left_out = snapshot
+    let left_out: Vec<&Value> = snapshot
         .get("left_out")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|l| l.get("provider").and_then(Value::as_str))
-        .filter(|p| source_for(p).is_some_and(|s| s.kind == PositionKind::Debt));
-    for provider in left_out {
+        .filter(|l| {
+            l.get("provider")
+                .and_then(Value::as_str)
+                .and_then(source_for)
+                .is_some_and(|s| s.kind == PositionKind::Debt)
+        })
+        .collect();
+    let entities = if left_out.is_empty() {
+        Vec::new()
+    } else {
+        store.load_entities()?
+    };
+    for l in left_out {
+        let text = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or_default();
+        let provider = text("provider");
+        let treatment = treatment_for(&entities, provider);
         out.push(DebtPosition {
             provider: provider.to_string(),
-            treatment: source_for(provider)
-                .and_then(|s| s.interest_treatment)
-                .unwrap_or(InterestTreatment::NonDeductible),
-            treatment_note: None,
+            treatment: treatment.unwrap_or(InterestTreatment::NonDeductible),
+            treatment_note: treatment
+                .is_none()
+                .then(|| unkeyed_mortgage(&entities, provider))
+                .flatten(),
             apr: None,
             apr_partial: false,
             principal_balance: None,
             payoff_amount: None,
+            left_out: Some(format!(
+                "its newest capture ({}) is left out: {} — {}",
+                text("as_of"),
+                text("why"),
+                text("remedy")
+            )),
         });
     }
     for row in providers {
@@ -116,6 +137,7 @@ pub fn debts(store: &Store, year: Option<u16>) -> Result<Vec<DebtPosition>, CliE
                 .unwrap_or(false),
             principal_balance: money("principal_balance"),
             payoff_amount: money("payoff_amount"),
+            left_out: None,
         });
     }
     Ok(out)

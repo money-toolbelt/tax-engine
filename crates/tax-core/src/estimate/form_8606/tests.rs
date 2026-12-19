@@ -696,7 +696,7 @@ fn a_value_captured_before_december_31_is_provisional_and_dated() {
         "$50000.00",
         "as of rhd 2026-10-20",
         "standing in for the 2026-12-31 balance",
-        "after December 31",
+        "from December 31 to January 7 reads the year-end balance",
         "`tax note figure ira.taxpayer.year_end_value`",
     ] {
         assert!(w.contains(needle), "{needle}: {w}");
@@ -797,4 +797,21 @@ fn tax_withheld_from_a_distribution_is_a_payment() {
     assert_eq!(alone.payments.retirement_withholding, d(1_000));
     let w = warning(&alone, "retirement_withholding_without_distribution").expect("named");
     assert!(w.contains("$1000.00") && w.contains("1099-R box 2a"), "{w}");
+}
+
+#[test]
+fn a_value_captured_after_the_year_end_window_is_provisional() {
+    // m1f's capture is six weeks after December 31: not a year-end reading.
+    let e = estimate(captured(
+        json!({ "rhd": "2026-12-31", "m1f": "2027-02-11" }),
+    ));
+    let f = form(&e, IraOwner::Taxpayer);
+    assert_eq!(f.year_end_source.as_str(), "provisional");
+    assert!(warning(&e, "ira_year_end_value_provisional").is_some());
+    // The last day of the window still reads as the year end.
+    let e = estimate(captured(json!({ "rhd": "2027-01-07" })));
+    assert_eq!(
+        form(&e, IraOwner::Taxpayer).year_end_source.as_str(),
+        "captured"
+    );
 }

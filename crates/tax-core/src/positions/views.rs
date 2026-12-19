@@ -4,13 +4,20 @@ use super::*;
 
 /// Project one stored snapshot into the per-provider display row `tax positions`
 /// emits: identity + the figures a human reads off, plus the accrued-interest
-/// paydown call-out for a debt.
+/// paydown call-out for a debt. `as_of` is the date the figures are as of
+/// ([`data_as_of`]: an offline feed's stored import is as old as the feed
+/// says); `captured_on` is the pull's date.
 pub(super) fn provider_view(snap: &Value) -> Option<Value> {
     let provider = snap.get("provider").and_then(Value::as_str)?;
     let kind = snap.get("kind").and_then(Value::as_str).unwrap_or("");
-    let as_of = snap.get("as_of").and_then(Value::as_str).unwrap_or("");
+    let captured_on = snap.get("as_of").and_then(Value::as_str).unwrap_or("");
     let sources = snap.get("sources");
-    let mut row = json!({ "provider": provider, "kind": kind, "as_of": as_of });
+    let mut row = json!({
+        "provider": provider,
+        "kind": kind,
+        "as_of": data_as_of(snap),
+        "captured_on": captured_on,
+    });
     // Dispatch on the parsed kind — a new provider kind is a new arm here, not
     // new control flow in `tax pull`.
     let figures = match PositionKind::from_str(kind) {
@@ -571,3 +578,6 @@ pub(super) fn is_positive_money(node: Option<&Value>) -> bool {
         .map(Amount::is_positive)
         .unwrap_or(false)
 }
+
+#[cfg(test)]
+mod tests;

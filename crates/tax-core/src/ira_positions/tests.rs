@@ -39,7 +39,7 @@ pub(crate) fn designate(provider: &str, account: &str, owner: IraOwner) -> IraAc
     }
 }
 
-fn entity(cli: &str, owner: Option<Owner>, status: &str) -> Entity {
+pub(crate) fn entity(cli: &str, owner: Option<Owner>, status: &str) -> Entity {
     Entity {
         id: format!("{cli}-entity"),
         name: cli.into(),
@@ -94,9 +94,31 @@ fn not_derived(r: Result<OwnerValue, OwnerValueError>) -> bool {
     matches!(r, Err(OwnerValueError::NotDerived(_)))
 }
 
+/// Live captures: each one's figures are as of its pull.
+fn live(dates: &[&str]) -> Vec<Candidate> {
+    dates
+        .iter()
+        .map(|d| Candidate {
+            dir: d.to_string(),
+            data: d.to_string(),
+        })
+        .collect()
+}
+
+/// Captures as `(directory date, figures' date)`.
+fn offline(dates: &[(&str, &str)]) -> Vec<Candidate> {
+    dates
+        .iter()
+        .map(|(dir, data)| Candidate {
+            dir: dir.to_string(),
+            data: data.to_string(),
+        })
+        .collect()
+}
+
 #[test]
 fn the_capture_on_or_after_december_31_wins_else_the_latest_before() {
-    let dates = |ds: &[&str]| ds.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let dates = |ds: &[&str]| live(ds);
     let all = dates(&["2026-06-01", "2027-02-01", "2026-12-31", "2027-01-04"]);
     assert_eq!(pick(&all, 2026), Some(("2026-12-31", Reading::YearEnd)));
     let after = dates(&["2027-02-01", "2027-01-04", "2026-10-20"]);
@@ -1102,7 +1124,7 @@ fn the_brokerage_registrations_map_to_line_6() {
 
 #[test]
 fn a_capture_long_after_december_31_is_provisional_and_the_nearer_one_wins() {
-    let dates = |ds: &[&str]| ds.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let dates = |ds: &[&str]| live(ds);
     assert_eq!(reading_of("2027-01-07", 2026), Reading::YearEnd);
     assert_eq!(reading_of("2027-01-08", 2026), Reading::Provisional);
     // December 30, then nothing until April: December 30 is nearer.
@@ -1193,5 +1215,30 @@ fn a_warned_feed_is_carried_on_its_ira_component() {
     assert_eq!(
         (warned[0].provider.as_str(), warned[0].feed.as_str()),
         ("rhd", "net-worth/v1")
+    );
+}
+
+#[test]
+fn an_offline_capture_is_picked_by_its_figures_date() {
+    // Two pulls in the window; only the later holds the year-end import.
+    let reimported = offline(&[("2027-01-02", "2026-10-01"), ("2027-01-05", "2026-12-31")]);
+    assert_eq!(
+        pick(&reimported, 2026),
+        Some(("2027-01-05", Reading::YearEnd))
+    );
+    // The year-end import pulled after the window still wins.
+    let late = offline(&[("2027-01-02", "2026-10-01"), ("2027-01-20", "2026-12-31")]);
+    assert_eq!(pick(&late, 2026), Some(("2027-01-20", Reading::YearEnd)));
+    // A year-end import pulled late beats a mid-December capture.
+    let nearer = offline(&[("2026-12-15", "2026-12-15"), ("2027-03-01", "2026-12-31")]);
+    assert_eq!(pick(&nearer, 2026), Some(("2027-03-01", Reading::YearEnd)));
+    // The same import pulled twice: the later pull is read.
+    let twice = offline(&[("2027-01-02", "2026-12-31"), ("2027-01-04", "2026-12-31")]);
+    assert_eq!(pick(&twice, 2026), Some(("2027-01-04", Reading::YearEnd)));
+    // With none in the window, the nearer figures' date wins.
+    let stale = offline(&[("2027-01-03", "2026-10-01"), ("2026-12-20", "2026-12-20")]);
+    assert_eq!(
+        pick(&stale, 2026),
+        Some(("2026-12-20", Reading::Provisional))
     );
 }

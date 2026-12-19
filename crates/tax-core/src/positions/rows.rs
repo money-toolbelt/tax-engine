@@ -514,7 +514,8 @@ pub fn symbol_positions(store: &Store) -> Result<SymbolPositions, CliError> {
             .filter(|l| !debt(&l.provider))
             .map(|l| crate::estimate::holdings::Uncovered::CaptureLeftOut {
                 provider: l.provider,
-                why: l.why,
+                why: l.why.reason(),
+                remedy: l.why.remedy(),
             }),
     );
     for snap in latest.snapshots {

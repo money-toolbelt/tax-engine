@@ -378,7 +378,9 @@ fn debt_view_surfaces_figures_and_flags_accrued_interest() {
     );
     let row = provider_view(&snap).unwrap();
     assert_eq!(row["kind"], "debt");
-    assert_eq!(row["as_of"], "2026-08-18");
+    // The summary dates its figures the day before the pull.
+    assert_eq!(row["as_of"], "2026-08-17");
+    assert_eq!(row["captured_on"], "2026-08-18");
     assert_eq!(row["loan_count"], 4);
     assert_eq!(row["principal_balance"]["amount"], "31000.00");
     assert_eq!(row["accrued_interest"]["amount"], "412.55");
@@ -483,7 +485,7 @@ fn etrd_snap() -> Value {
     )
 }
 
-fn fid_snap() -> Value {
+pub(crate) fn fid_snap() -> Value {
     brokerage_snap(
         "fid",
         include_str!("../../tests/fixtures/brokerage/fid-positions.json"),
@@ -1230,12 +1232,12 @@ fn read_picks_the_latest_snapshot_per_provider() {
     assert_eq!(out["count"], 1);
     let p = &out["providers"][0];
     assert_eq!(p["provider"], "nlnt");
-    assert_eq!(p["as_of"], "2026-08-18");
+    assert_eq!(p["captured_on"], "2026-08-18");
     assert_eq!(p["principal_balance"]["amount"], "31000.00");
 
     // A year filter narrows to that year's latest reading.
     let out = read_positions(&store, Some(2026)).unwrap();
-    assert_eq!(out["providers"][0]["as_of"], "2026-08-18");
+    assert_eq!(out["providers"][0]["captured_on"], "2026-08-18");
     let out = read_positions(&store, Some(2025)).unwrap();
     assert_eq!(out["count"], 0);
 }
@@ -1874,7 +1876,14 @@ fn a_left_out_newest_capture_is_named_by_every_reader() {
     // sfi's newest capture is another login's than the one its entity reads.
     let mut bank = entity("sfi-entity", "bank", "sfi", "active");
     bank.source_profile = Some("sample-2".into());
-    store.save_entities(vec![bank]).unwrap();
+    // pmac's mortgage is a rental's, and its newest file is a newer version.
+    let mut servicer = entity("servicer", "mortgage-servicer", "pmac", "active");
+    servicer.property = Some("12 example".into());
+    store.save_entities(vec![bank, servicer]).unwrap();
+    put(
+        "positions/2026-08-18/pmac.json",
+        &json!({ "schema": "tax-position/v2", "provider": "pmac" }).to_string(),
+    );
     let mut theirs = asset_snap("sfi", "2026-08-18", &[("net-worth/v1", balance("10.00"))]);
     theirs["profile"] = json!("sample-1");
     write(&store, &rel("2026-08-18", "sfi"), &theirs).unwrap();
@@ -1891,51 +1900,76 @@ fn a_left_out_newest_capture_is_named_by_every_reader() {
         [
             ("m1f", "2026-08-18"),
             ("nlnt", "2026-08-18"),
+            ("pmac", "2026-08-18"),
             ("sfi", "2026-08-18")
         ]
     );
-    assert!(latest.left_out[0].why.contains("tax-position/v2"));
-    assert!(latest.left_out[1].why.contains("does not parse"));
-    assert!(latest.left_out[2].why.contains("another login's"));
+    let why: Vec<&str> = latest.left_out.iter().map(|l| l.why.as_str()).collect();
+    assert_eq!(
+        why,
+        ["other_version", "unparsed", "other_version", "other_login"]
+    );
 
     let view = read_positions(&store, None).unwrap();
-    assert_eq!(view["left_out"].as_array().unwrap().len(), 3);
+    assert_eq!(view["left_out"].as_array().unwrap().len(), 4);
+    assert_eq!(view["left_out"][1]["reason"], "unparsed");
 
     let held = symbol_positions(&store).unwrap();
     let left_out = |i: usize| crate::estimate::holdings::Uncovered::CaptureLeftOut {
         provider: latest.left_out[i].provider.clone(),
-        why: latest.left_out[i].why.clone(),
+        why: latest.left_out[i].why.reason(),
+        remedy: latest.left_out[i].why.remedy(),
     };
-    assert_eq!(held.uncovered, [left_out(0), left_out(2)]);
+    assert_eq!(held.uncovered, [left_out(0), left_out(3)]);
 
-    // The loan servicer is listed with nothing to rank, so it is skipped by
-    // name.
+    // Each loan servicer is listed with nothing to rank and the cause, so
+    // it is skipped by name; the rental's mortgage keeps its treatment.
     let debts = debts(&store, None).unwrap();
-    assert_eq!(debts.len(), 1);
-    assert_eq!((debts[0].provider.as_str(), debts[0].apr), ("nlnt", None));
+    let listed: Vec<_> = debts
+        .iter()
+        .map(|d| (d.provider.as_str(), d.apr, d.treatment))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("nlnt", None, InterestTreatment::StudentLoan),
+            ("pmac", None, InterestTreatment::RentalMortgage)
+        ]
+    );
+    let cause = debts[1].left_out.as_deref().unwrap();
+    assert!(
+        cause.contains("tax-position/v2") && cause.contains("keep the file"),
+        "{cause}"
+    );
     store.take_notes();
 }
 
+/// Each reason a capture is left out has its own remedy: only a torn file
+/// is lost, so only it is never kept.
 #[test]
-fn a_paid_off_rated_loan_does_not_make_the_blend_partial() {
-    let sources = json!({
-        "loan-list/v1": { "items": [
-            { "id": "AA", "interest_rate": "4.000%",
-              "principal_balance": { "amount": "1000.00", "currency": "USD" } },
-            { "id": "AB", "interest_rate": "6.000%",
-              "principal_balance": { "amount": "0.00", "currency": "USD" } }
-        ]}
-    });
-    let v = debt_view(Some(&sources));
-    assert_eq!(v["interest_rate"], "4%");
-    assert!(v.get("interest_rate_partial").is_none(), "{v}");
-    // A rated loan with no balance at all still marks it partial.
-    let missing = json!({
-        "loan-list/v1": { "items": [
-            { "id": "AA", "interest_rate": "4.000%",
-              "principal_balance": { "amount": "1000.00", "currency": "USD" } },
-            { "id": "AB", "interest_rate": "6.000%" }
-        ]}
-    });
-    assert_eq!(debt_view(Some(&missing))["interest_rate_partial"], true);
+fn a_left_out_captures_remedy_follows_its_reason() {
+    let torn = LeftOutWhy::Unparsed.remedy();
+    assert!(torn.contains("restore the file"), "{torn}");
+    let newer = LeftOutWhy::OtherVersion("tax-position/v2".into()).remedy();
+    assert!(newer.contains("keep the file") && newer.contains("update this reader"));
+    assert!(!newer.contains("remove"), "{newer}");
+    let sentence = "it is now read with profile `sample-2` — run `tax entities update`";
+    assert_eq!(LeftOutWhy::OtherLogin(sentence.into()).remedy(), sentence);
+    // The holdings join says the same.
+    let note = crate::estimate::holdings::analyze(
+        &[],
+        &[],
+        &[crate::estimate::holdings::Uncovered::CaptureLeftOut {
+            provider: "m1f".into(),
+            why: LeftOutWhy::OtherVersion("tax-position/v2".into()).reason(),
+            remedy: newer.clone(),
+        }],
+        &[],
+    )
+    .unwrap()
+    .notes
+    .into_iter()
+    .find(|n| n.contains("left out"))
+    .unwrap();
+    assert!(note.ends_with(&newer), "{note}");
 }

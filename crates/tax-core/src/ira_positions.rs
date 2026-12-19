@@ -7,13 +7,15 @@
 //! (`commands::ira_fill`, arriving with the estimate command) picks them.
 //!
 //! **Which capture.** § 408(d)(2) values a person's IRAs at the close of
-//! the calendar year. Per provider, the earliest capture dated from
-//! December 31 to [`YEAR_END_WINDOW_DAYS`] after it is the year-end reading
-//! ([`Reading::YearEnd`]); without one, the capture nearest December 31
-//! stands in, provisionally ([`Reading::Provisional`]) — the estimate names
-//! it as such until a capture in the window replaces it ([`pick`]). A
-//! capture's date is its figures' ([`positions::data_as_of`]): an offline
-//! feed's stored import is as old as the feed says, whenever it was pulled.
+//! the calendar year. A capture is dated by its figures
+//! ([`positions::data_as_of`]): an offline feed's stored import is as old as
+//! the feed says, whenever it was pulled. Per provider, the capture whose
+//! figures are earliest from December 31 to [`YEAR_END_WINDOW_DAYS`] after
+//! it is the year-end reading ([`Reading::YearEnd`]); without one, the
+//! capture whose figures are nearest December 31 stands in, provisionally
+//! ([`Reading::Provisional`]) — the estimate names it as such until a
+//! capture with figures in the window replaces it, however late it is
+//! pulled ([`pick`]).
 //!
 //! **Which accounts.** Line 6 counts every traditional, SEP and SIMPLE IRA
 //! (a rollover IRA is a traditional one); a Roth IRA, a taxable account, a
@@ -242,9 +244,11 @@ pub fn wfr_ira(account_type: &str) -> Option<IraClass> {
 /// Which capture of a provider the year's value reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reading {
-    /// Dated on or after December 31: the year-end balance.
+    /// Dated from December 31 through [`YEAR_END_WINDOW_DAYS`] after it: the
+    /// year-end balance.
     YearEnd,
-    /// The latest before December 31, standing in for the year-end balance.
+    /// Any other date, before or after December 31, standing in for the
+    /// year-end balance.
     Provisional,
 }
 
@@ -262,10 +266,7 @@ pub fn year_end(year: u16) -> String {
     format!("{year}-12-31")
 }
 
-/// How many days after December 31 a capture still reads as the year-end
-/// balance. A later one holds the market's movement and the year's
-/// contributions, conversions and rollovers since.
-pub const YEAR_END_WINDOW_DAYS: i64 = 7;
+pub use crate::estimate::scenario::YEAR_END_WINDOW_DAYS;
 
 /// Days from December 31 of `year` to `as_of` (negative before it); `None`
 /// for a date that is not ISO.
@@ -273,37 +274,63 @@ fn days_after_year_end(as_of: &str, year: u16) -> Option<i64> {
     Some(crate::core::time::iso_days(as_of)? - crate::core::time::iso_days(&year_end(year))?)
 }
 
-/// The reading a capture dated `as_of` is for `year`: year-end from
-/// December 31 through [`YEAR_END_WINDOW_DAYS`] after it, else provisional
-/// (an unreadable date too: nothing says it is the year-end balance).
+/// The reading a capture whose figures are dated `as_of` is for `year`:
+/// year-end from December 31 through [`YEAR_END_WINDOW_DAYS`] after it,
+/// else provisional (an unreadable date too: nothing says it is the
+/// year-end balance).
 pub fn reading_of(as_of: &str, year: u16) -> Reading {
-    match days_after_year_end(as_of, year) {
-        Some(0..=YEAR_END_WINDOW_DAYS) => Reading::YearEnd,
-        _ => Reading::Provisional,
+    if crate::estimate::scenario::in_year_end_window(as_of, year) {
+        Reading::YearEnd
+    } else {
+        Reading::Provisional
     }
 }
 
-/// The capture date the year's value reads, among a provider's `dates`
-/// (ISO, any order): the earliest in the year-end window ([`reading_of`]),
-/// else whichever of the latest before December 31 and the earliest after
-/// it is nearer December 31 (the one before on a tie), provisionally.
-/// `None` without dates.
-pub fn pick(dates: &[String], year: u16) -> Option<(&str, Reading)> {
+/// One capture a provider's year-end value could read: the date directory
+/// it is stored under (the pull's date) and the date its figures are as of
+/// ([`positions::data_as_of`]). The two differ for an offline feed, whose
+/// stored import is as old as the feed says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub dir: String,
+    pub data: String,
+}
+
+/// The capture the year's value reads, among a provider's `candidates`
+/// (any order), judged by each one's figures' date: the earliest in the
+/// year-end window ([`reading_of`]), else whichever of the latest before
+/// December 31 and the earliest after it is nearer December 31 (the one
+/// before on a tie), provisionally. Of captures with the same figures'
+/// date, the latest pull is read. Returns the chosen capture's directory
+/// date and its reading; `None` without candidates.
+pub fn pick(candidates: &[Candidate], year: u16) -> Option<(&str, Reading)> {
     let end = year_end(year);
-    let before = dates.iter().filter(|d| d.as_str() < end.as_str()).max();
-    let after = dates.iter().filter(|d| d.as_str() >= end.as_str()).min();
-    let distance = |d: &String| days_after_year_end(d, year).map_or(i64::MAX, i64::abs);
-    let chosen = match (before, after) {
-        (Some(b), Some(a)) if reading_of(a, year) == Reading::Provisional => {
-            if distance(a) < distance(b) {
-                a
-            } else {
-                b
+    // Earliest figures' date, then the latest pull.
+    let earliest = |a: &&Candidate, b: &&Candidate| a.data.cmp(&b.data).then(b.dir.cmp(&a.dir));
+    let in_window = candidates
+        .iter()
+        .filter(|c| reading_of(&c.data, year) == Reading::YearEnd)
+        .min_by(earliest);
+    let chosen = match in_window {
+        Some(c) => c,
+        None => {
+            let before = candidates
+                .iter()
+                .filter(|c| c.data.as_str() < end.as_str())
+                .max_by(|a, b| a.data.cmp(&b.data).then(a.dir.cmp(&b.dir)));
+            let after = candidates
+                .iter()
+                .filter(|c| c.data.as_str() >= end.as_str())
+                .min_by(earliest);
+            let distance =
+                |c: &Candidate| days_after_year_end(&c.data, year).map_or(i64::MAX, i64::abs);
+            match (before, after) {
+                (Some(b), Some(a)) if distance(a) < distance(b) => a,
+                (b, a) => b.or(a)?,
             }
         }
-        (b, a) => a.or(b)?,
     };
-    Some((chosen.as_str(), reading_of(chosen, year)))
+    Some((chosen.dir.as_str(), reading_of(&chosen.data, year)))
 }
 
 /// How an IRA's owner was decided.

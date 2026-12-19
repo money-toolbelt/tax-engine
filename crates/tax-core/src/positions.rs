@@ -577,7 +577,15 @@ pub fn read_positions_in(store: &Store, dated: &Dated) -> Result<Value, CliError
     let left_out: Vec<Value> = latest
         .left_out
         .iter()
-        .map(|l| json!({ "provider": l.provider, "as_of": l.as_of, "why": l.why }))
+        .map(|l| {
+            json!({
+                "provider": l.provider,
+                "as_of": l.as_of,
+                "reason": l.why.as_str(),
+                "why": l.why.reason(),
+                "remedy": l.why.remedy(),
+            })
+        })
         .collect();
     Ok(json!({
         "schema": POSITIONS_SCHEMA,
@@ -596,7 +604,61 @@ pub struct LeftOut {
     pub provider: String,
     /// The capture's date directory.
     pub as_of: String,
-    pub why: String,
+    pub why: LeftOutWhy,
+}
+
+/// Why a capture was left out, which decides what to do about it. Only a
+/// file that does not parse is lost: a file under another version and
+/// another login's capture are good, and a pull cannot capture a past
+/// date's balances again, so neither is to be removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeftOutWhy {
+    /// The file does not parse: a torn write.
+    Unparsed,
+    /// The file is under another version of the snapshot schema (the
+    /// version found): a collector a version ahead of this reader wrote it.
+    OtherVersion(String),
+    /// Another login's capture: the store's sentence for it
+    /// ([`crate::capture_store::one_login_why`]), which says what to do.
+    OtherLogin(String),
+}
+
+impl LeftOutWhy {
+    /// The stable machine tag (`unparsed`, `other_version`, `other_login`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            LeftOutWhy::Unparsed => "unparsed",
+            LeftOutWhy::OtherVersion(_) => "other_version",
+            LeftOutWhy::OtherLogin(_) => "other_login",
+        }
+    }
+
+    /// Why, in words.
+    pub fn reason(&self) -> String {
+        match self {
+            LeftOutWhy::Unparsed => {
+                "it is not a readable positions snapshot (it does not parse)".to_string()
+            }
+            LeftOutWhy::OtherVersion(found) => format!(
+                "it is a {found} snapshot, which this reader ({POSITION_SCHEMA}) cannot read"
+            ),
+            LeftOutWhy::OtherLogin(_) => "it is another login's capture".to_string(),
+        }
+    }
+
+    /// What to do about it.
+    pub fn remedy(&self) -> String {
+        match self {
+            LeftOutWhy::Unparsed => "restore the file from a copy if one exists; otherwise the \
+                                     next pull's capture takes its place as the newest"
+                .to_string(),
+            LeftOutWhy::OtherVersion(found) => format!(
+                "keep the file, which is good: update this reader to one that reads {found} \
+                 (a pull writes {found} again)"
+            ),
+            LeftOutWhy::OtherLogin(sentence) => sentence.clone(),
+        }
+    }
 }
 
 /// The LATEST raw snapshot per provider, and each provider whose latest
@@ -732,10 +794,12 @@ fn noted_snapshot(store: &Store, rel: &str, content: Option<&str>) -> Option<Val
 
 /// [`noted_snapshot`], keeping why a file was left out
 /// ([`snapshot_or_why`]).
-fn noted(store: &Store, rel: &str, content: Option<&str>) -> Result<Value, Option<String>> {
+fn noted(store: &Store, rel: &str, content: Option<&str>) -> Result<Value, Option<LeftOutWhy>> {
     snapshot_or_why(content).inspect_err(|why| {
         if let Some(why) = why {
-            store.note(format!("{rel} {why}; it is left out"));
+            let reason = why.reason();
+            let reason = reason.strip_prefix("it ").unwrap_or(&reason);
+            store.note(format!("{rel} {reason}; it is left out"));
         }
     })
 }
@@ -744,18 +808,16 @@ fn noted(store: &Store, rel: &str, content: Option<&str>) -> Result<Value, Optio
 /// file a reader must name (it does not parse, or is under another version
 /// of the snapshot schema), `Err(None)` for an absent file or one under an
 /// unrelated schema.
-fn snapshot_or_why(content: Option<&str>) -> Result<Value, Option<String>> {
+fn snapshot_or_why(content: Option<&str>) -> Result<Value, Option<LeftOutWhy>> {
     let content = content.ok_or(None)?;
     let Ok(snap) = serde_json::from_str::<Value>(content) else {
-        return Err(Some(
-            "is not a readable positions snapshot (it does not parse)".to_string(),
-        ));
+        return Err(Some(LeftOutWhy::Unparsed));
     };
     match snap.get("schema").and_then(Value::as_str) {
         Some(POSITION_SCHEMA) => Ok(snap),
-        Some(found) if crate::capture_store::same_family(found, POSITION_SCHEMA) => Err(Some(
-            format!("is a {found} snapshot, which this reader ({POSITION_SCHEMA}) cannot read"),
-        )),
+        Some(found) if crate::capture_store::same_family(found, POSITION_SCHEMA) => {
+            Err(Some(LeftOutWhy::OtherVersion(found.to_string())))
+        }
         _ => Err(None),
     }
 }
@@ -831,7 +893,7 @@ fn read_latest_snapshots_inner(
     let rels: Vec<String> = best.values().map(|(_date, path)| path.clone()).collect();
     let contents = store.backend().read_files(&rels)?;
     let mut read: Vec<(String, Option<Value>)> = Vec::new();
-    let mut why: Vec<Option<String>> = Vec::new();
+    let mut why: Vec<Option<LeftOutWhy>> = Vec::new();
     for (rel, content) in rels.into_iter().zip(contents) {
         let (snap, left_out) = match noted(store, &rel, content.as_deref()) {
             Ok(snap) => (Some(snap), None),
@@ -840,28 +902,24 @@ fn read_latest_snapshots_inner(
         why.push(left_out);
         read.push((rel, snap));
     }
-    let had: Vec<bool> = read.iter().map(|(_, s)| s.is_some()).collect();
-    let kept = crate::capture_store::one_login(store, read)?;
+    let kept = crate::capture_store::one_login_why(store, read)?;
     let mut out = Latest::default();
-    for ((((provider, (date, _)), snap), had), why) in best.iter().zip(kept).zip(had).zip(why) {
-        match snap {
-            Some(snap) => out.snapshots.push(snap),
-            None => {
-                let why = match (why, had) {
-                    (Some(why), _) => format!("it {why}"),
-                    (None, true) => "it is another login's capture, which is never read as the \
-                                     current one's"
-                        .to_string(),
-                    // Absent, or not a positions snapshot at all: not one.
-                    (None, false) => continue,
-                };
-                out.left_out.push(LeftOut {
-                    provider: provider.clone(),
-                    as_of: date.clone(),
-                    why,
-                });
+    for (((provider, (date, _)), snap), why) in best.iter().zip(kept).zip(why) {
+        let why = match (snap, why) {
+            (Ok(snap), _) => {
+                out.snapshots.push(snap);
+                continue;
             }
-        }
+            (Err(_), Some(why)) => why,
+            (Err(Some(sentence)), None) => LeftOutWhy::OtherLogin(sentence),
+            // Absent, or not a positions snapshot at all: not one.
+            (Err(None), None) => continue,
+        };
+        out.left_out.push(LeftOut {
+            provider: provider.clone(),
+            as_of: date.clone(),
+            why,
+        });
     }
     Ok(out)
 }

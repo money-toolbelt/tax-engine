@@ -77,8 +77,12 @@ pub enum Uncovered {
     FeedNotCaptured { provider: String, feed: String },
     /// The provider's newest capture was left out of the read (it does not
     /// parse, is under another snapshot version, or is another login's),
-    /// and why.
-    CaptureLeftOut { provider: String, why: String },
+    /// why, and what to do about it.
+    CaptureLeftOut {
+        provider: String,
+        why: String,
+        remedy: String,
+    },
 }
 
 impl Uncovered {
@@ -447,10 +451,15 @@ pub fn analyze(
         "those positions are not in this table",
     ));
     for u in uncovered {
-        if let Uncovered::CaptureLeftOut { provider, why } = u {
+        if let Uncovered::CaptureLeftOut {
+            provider,
+            why,
+            remedy,
+        } = u
+        {
             notes.push(format!(
                 "{provider}'s newest capture is left out ({why}) — its positions are not in \
-                 this table; restore or remove the file and pull again"
+                 this table; {remedy}"
             ));
         }
     }

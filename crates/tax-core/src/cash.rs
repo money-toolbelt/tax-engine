@@ -354,6 +354,29 @@ fn matching(rows: &[Value], account: &str) -> Vec<usize> {
     })
 }
 
+/// Leave out a provider whose entities are all closed: its designations
+/// do not resolve, and its last reading is named as not counted.
+fn close(
+    resolutions: &mut [Resolution],
+    excluded: &mut Vec<(String, String)>,
+    provider: &str,
+    as_of: &str,
+) {
+    for r in resolutions
+        .iter_mut()
+        .filter(|r| r.designation.provider == provider)
+    {
+        r.result = Err(format!(
+            "`{provider}`'s entity is closed — its accounts are no longer captured; \
+             designate where the money is now"
+        ));
+    }
+    excluded.push((
+        provider.to_string(),
+        format!("entity closed — its last reading ({as_of}) is not counted"),
+    ));
+}
+
 /// Derive both figures from the newest snapshot per provider (`snapshots`,
 /// as `positions::read_latest_snapshots` reads them, with this pull's fresh
 /// captures in place of the stored ones) and the providers whose newest
@@ -385,9 +408,16 @@ pub fn derive(
         if positions::source_for(&l.provider).is_some_and(|s| s.kind == PositionKind::Debt) {
             continue;
         }
+        // A closed provider's money has left, whether its last file reads.
+        if cli_status(entities, &l.provider) == Some(EntityStatus::Closed) {
+            close(&mut resolutions, &mut excluded, &l.provider, &l.as_of);
+            continue;
+        }
         let why = format!(
-            "its newest capture ({}) is left out: {} — restore or remove the file and pull again",
-            l.as_of, l.why
+            "its newest capture ({}) is left out: {} — {}",
+            l.as_of,
+            l.why.reason(),
+            l.why.remedy()
         );
         for r in resolutions
             .iter_mut()
@@ -417,16 +447,7 @@ pub fn derive(
             .collect();
         let status = cli_status(entities, provider);
         if status == Some(EntityStatus::Closed) {
-            for &i in &mine {
-                resolutions[i].result = Err(format!(
-                    "`{provider}`'s entity is closed — its accounts are no longer captured; \
-                     designate where the money is now"
-                ));
-            }
-            excluded.push((
-                provider.to_string(),
-                format!("entity closed — its last reading ({as_of}) is not counted"),
-            ));
+            close(&mut resolutions, &mut excluded, provider, &as_of);
             continue;
         }
         let unplaced =
