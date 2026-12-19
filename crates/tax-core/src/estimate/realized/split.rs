@@ -14,8 +14,9 @@
 //! replay holds is a quantity of one instrument, and the § 1091 pass
 //! counts a lot's shares one by one across the whole history. So instead of
 //! rescaling lots mid-replay, every row of the instrument the book traded
-//! before the split is restated in the new shares here, before the replay
-//! runs: a lot then opens at its scaled quantity with its own cash and date,
+//! before the split (and on its day, when the broker's removed shares show
+//! they were held at the split) is restated in the new shares here, before
+//! the replay runs: a lot then opens at its scaled quantity with its own cash and date,
 //! and a sale, a wash or a transfer before the split counts in the same
 //! shares as one after it. Each restated row keeps the ratio
 //! ([`Trade::restated`]) so a sale before the split still reports the
@@ -68,8 +69,23 @@ pub struct SplitRecord {
     /// when none).
     pub fraction: i64,
     pub cash_in_lieu: Amount,
+    /// The option contracts on the instrument open through the split, and
+    /// the contract each became.
+    pub options: Vec<OptionAdjustment>,
     /// What did not add up, each named in the `realized_splits` warning.
     pub problems: Vec<String>,
+}
+
+/// An option contract open through a split of its underlying, re-keyed to
+/// the contract the split made of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OptionAdjustment {
+    pub from: String,
+    pub to: String,
+    /// New contracts for old: `n : 1` after a whole-number forward split
+    /// (the strike divided by `n`), `1 : 1` for an adjusted contract (its
+    /// deliverable changed, not its count).
+    pub ratio: Ratio,
 }
 
 /// Where a row sits: the capture it came from and its index there.
@@ -223,7 +239,10 @@ fn restate_wash_only(book: &mut ProviderTrades, split: &Applied) -> usize {
                 t,
                 &split.old,
                 &split.new,
-                &split.date,
+                Cut {
+                    date: &split.date,
+                    with_day: false,
+                },
                 split.ratio,
                 before,
                 after,
@@ -256,11 +275,13 @@ fn actions(book: &ProviderTrades) -> Vec<Action> {
             else {
                 continue;
             };
-            let key = format!(
-                "{}\u{1f}{}",
-                t.date,
-                leg.action.as_deref().unwrap_or_default()
-            );
+            // The provider's action id ties the legs and the cash in lieu
+            // across days (E*TRADE posts the cash days after the exchange);
+            // with none, one day's split rows are one action.
+            let key = match leg.action.as_deref().filter(|a| !a.is_empty()) {
+                Some(id) => format!("id\u{1f}{id}"),
+                None => format!("day\u{1f}{}", t.date),
+            };
             let at = At { span, index };
             match out.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, a)) => a.legs.push(at),
@@ -275,6 +296,15 @@ fn actions(book: &ProviderTrades) -> Vec<Action> {
         }
     }
     let mut out: Vec<Action> = out.into_iter().map(|(_, a)| a).collect();
+    // An action is dated by its earliest row (the exchange, not the cash
+    // paid later), and its fraction's sale takes that row's place.
+    for action in &mut out {
+        action
+            .legs
+            .sort_by_key(|at| (rows(book, at.span)[at.index].date.clone(), *at));
+        let first = action.legs[0];
+        action.date = rows(book, first.span)[first.index].date.clone();
+    }
     out.sort_by(|a, b| a.date.cmp(&b.date));
     out
 }
@@ -349,6 +379,7 @@ fn apply(
         removed: (removed > 0).then_some(removed),
         fraction: 0,
         cash_in_lieu: cash,
+        options: Vec::new(),
         problems,
     };
     let Some(ratio) = record.ratio else {
@@ -363,14 +394,29 @@ fn apply(
             .push("no row names the instrument, so it was not applied".into());
         return (record, None, None);
     }
-    let (held_before, held_after, unreduced) =
-        restate_rows(book, &old_symbol, &new_symbol, &action.date, ratio);
+    let with_day = restates_its_day(book, &old_symbol, &action.date, removed);
+    let (held_before, held_after, unreduced) = restate_rows(
+        book,
+        &old_symbol,
+        &new_symbol,
+        &action.date,
+        with_day,
+        ratio,
+    );
     let done = Some((old_symbol.clone(), new_symbol.clone(), ratio));
     record.held_before = held_before;
     if unreduced > 0 {
         record.problems.push(unreduced_problem(unreduced));
     }
     scale_holdings(book, &old_symbol, &new_symbol, &action.date, ratio);
+    adjust_options(
+        book,
+        &old_symbol,
+        &new_symbol,
+        &action.date,
+        ratio,
+        &mut record,
+    );
     if removed > 0 && removed != held_before {
         record.problems.push(format!(
             "the broker removed {} old shares and the book held {}",
@@ -444,6 +490,36 @@ fn apply(
     (record, Some(sale), done)
 }
 
+/// Whether the split restates the rows dated on its own day too, not only
+/// those dated before it: yes when the broker's removed shares say they were
+/// held at the split. A broker can post a buy on the split's own
+/// day (it traded before the ex-date's open, or the feed dates the split by
+/// its effective day), and a book that read it as after the split would
+/// keep those shares unsplit. The day's rows count only when they make the
+/// book's position equal what the broker removed and the earlier rows alone
+/// do not, so a buy after the split on the same day stays after it.
+fn restates_its_day(book: &ProviderTrades, old: &str, date: &str, removed: i64) -> bool {
+    let earlier = held(book, old, date);
+    if removed <= 0 || earlier == removed {
+        return false;
+    }
+    let same_day: i64 = SPANS
+        .iter()
+        .flat_map(|&span| rows(book, span))
+        .filter(|t| t.date == date && t.effect != Effect::Split)
+        .map(|t| flow(t, old))
+        .sum();
+    same_day != 0 && earlier + same_day == removed
+}
+
+/// Where a split's restatement ends: the rows dated before `date`, and
+/// those dated on it too when `with_day`.
+#[derive(Clone, Copy)]
+struct Cut<'a> {
+    date: &'a str,
+    with_day: bool,
+}
+
 /// The book's position in `symbol` from the rows dated before `date`.
 fn held(book: &ProviderTrades, symbol: &str, date: &str) -> i64 {
     SPANS
@@ -469,8 +545,8 @@ fn flow(t: &Trade, symbol: &str) -> i64 {
     own + leg
 }
 
-/// Restate every row of `old` dated before `date` in the new shares, under
-/// `new`: the book's position before the split (old shares), after the
+/// Restate every row of `old` dated before `date` (and on it, `with_day`)
+/// in the new shares, under `new`: the book's position before the split (old shares), after the
 /// restatement (new shares), and the rows whose earlier ratio could not be
 /// composed with this one.
 fn restate_rows(
@@ -478,6 +554,7 @@ fn restate_rows(
     old: &str,
     new: &str,
     date: &str,
+    with_day: bool,
     ratio: Ratio,
 ) -> (i64, i64, usize) {
     let (mut before, mut after, mut unreduced) = (0i64, 0i64, 0usize);
@@ -486,7 +563,15 @@ fn restate_rows(
             continue;
         };
         for t in rows.iter_mut() {
-            if !restate_row(t, old, new, date, ratio, &mut before, &mut after) {
+            if !restate_row(
+                t,
+                old,
+                new,
+                Cut { date, with_day },
+                ratio,
+                &mut before,
+                &mut after,
+            ) {
                 unreduced += 1;
             }
         }
@@ -494,7 +579,8 @@ fn restate_rows(
     (before, after, unreduced)
 }
 
-/// Restate one row of `old` dated before `date`, and its share leg, in the
+/// Restate one row of `old` dated before `date` (or on it, `with_day`), and
+/// its share leg, in the
 /// new shares with cumulative rounding over the running position `before`
 /// (old shares) and `after` (new). `false` when the row had been restated
 /// by an earlier split and the two ratios do not compose (an overflow): it
@@ -503,12 +589,17 @@ fn restate_row(
     t: &mut Trade,
     old: &str,
     new: &str,
-    date: &str,
+    cut: Cut<'_>,
     ratio: Ratio,
     before: &mut i64,
     after: &mut i64,
 ) -> bool {
-    if t.effect == Effect::Split || t.date.as_str() >= date || t.date.is_empty() {
+    let after_split = match t.date.as_str().cmp(cut.date) {
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => !cut.with_day,
+        std::cmp::Ordering::Greater => true,
+    };
+    if t.effect == Effect::Split || after_split || t.date.is_empty() {
         return true;
     }
     // A row that is not VALID moves no position: it is restated on its own,
@@ -560,6 +651,106 @@ fn restate_row(
                 false
             }
         },
+    }
+}
+
+/// Re-key the option contracts on the split instrument that are open
+/// through the split. The OCC adjusts them: after a whole-number forward
+/// split of `n` for 1 a contract becomes `n` contracts at the strike divided
+/// by `n` on the same deliverable; after a reverse or fractional split the
+/// count and strike stay and the deliverable changes, under an adjusted root
+/// (`XYZ1`). The contract a later row of the book names wins: one on the
+/// old or new root followed by digits (or on the new root, when the split
+/// changed the ticker), with the same expiry, kind and strike. Failing
+/// that, a whole-number forward split's contract is computed. Each open
+/// contract's rows before the split are then restated under its new
+/// contract, as the shares' are, so a later close, expiry, exercise or
+/// assignment finds its lots and § 1091 sees one contract. Several
+/// candidates is a problem the record names; none, after a reverse split,
+/// leaves the contract as it was (no later row needs it).
+fn adjust_options(
+    book: &mut ProviderTrades,
+    old: &str,
+    new: &str,
+    date: &str,
+    ratio: Ratio,
+    record: &mut SplitRecord,
+) {
+    use crate::contract::ContractId;
+    let (mut before, mut after): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for span in SPANS {
+        for t in rows(book, span) {
+            if t.effect == Effect::Split || ContractId::parse(&t.symbol).is_none() {
+                continue;
+            }
+            let list = if t.date.as_str() < date {
+                &mut before
+            } else {
+                &mut after
+            };
+            if !list.contains(&t.symbol) {
+                list.push(t.symbol.clone());
+            }
+        }
+    }
+    let adjusted_root = |root: &str| {
+        let digits = |rest: &str| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit());
+        (new != old && root == new)
+            || root.strip_prefix(old).is_some_and(digits)
+            || root.strip_prefix(new).is_some_and(digits)
+    };
+    let whole_forward = (ratio.old == 1 && ratio.new > 1).then_some(ratio.new);
+    for symbol in &before {
+        let Some(id) = ContractId::parse(symbol) else {
+            continue;
+        };
+        if id.root() != old || id.expiry() < date || held(book, symbol, date) == 0 {
+            continue;
+        }
+        let candidates: Vec<&String> = after
+            .iter()
+            .filter(|s| !before.contains(s))
+            .filter(|s| {
+                ContractId::parse(s).is_some_and(|a| {
+                    a.expiry() == id.expiry()
+                        && a.kind() == id.kind()
+                        && a.strike() == id.strike()
+                        && adjusted_root(a.root())
+                })
+            })
+            .collect();
+        let one = Ratio::of(1, 1).expect("positive");
+        let (to, by) = match (candidates.as_slice(), whole_forward) {
+            ([c], _) => ((*c).clone(), one),
+            ([], Some(n)) => match id.split_forward(new, n) {
+                Some(c) => (c.to_string(), ratio),
+                None => {
+                    record.problems.push(format!(
+                        "{symbol} was open through the split and its strike cannot be divided \
+                         by {n}, so its lots keep the old contract"
+                    ));
+                    continue;
+                }
+            },
+            ([], None) => continue,
+            (several, _) => {
+                record.problems.push(format!(
+                    "{symbol} was open through the split and later rows name {} adjusted \
+                         contracts that could be it, so its lots keep the old contract",
+                    several.len()
+                ));
+                continue;
+            }
+        };
+        let (_, _, unreduced) = restate_rows(book, symbol, &to, date, false, by);
+        if unreduced > 0 {
+            record.problems.push(unreduced_problem(unreduced));
+        }
+        record.options.push(OptionAdjustment {
+            from: symbol.clone(),
+            to,
+            ratio: by,
+        });
     }
 }
 

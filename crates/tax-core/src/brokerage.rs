@@ -80,12 +80,12 @@ impl IncomeFeed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransactionFeed {
     /// The `TRADE` rows (`--type TRADE`, the read realized gains need):
-    /// schw, etrd, vgd, lnc.
+    /// schw, vgd, lnc.
     Trades,
     /// The `TRADE` rows and the `RECEIVE_AND_DELIVER` ones (`--type TRADE
     /// --type RECEIVE_AND_DELIVER`): an option's expiry, exercise or
     /// assignment, and a split's rows, which the realized replay reads
-    /// beside the trades (fid). A broker moves here once its CLI takes the
+    /// beside the trades (fid, etrd). A broker moves here once its CLI takes the
     /// two types in one read and posts those rows on the family's shape
     /// (the predecessor's docs/integrations/cli-gaps.md, "Corporate actions and option
     /// events").
@@ -157,7 +157,7 @@ pub const ETRD: Brokerage = Brokerage {
     income_feed: IncomeFeed::Combined,
     income: etrd_income,
     sets_aside_unstamped: true,
-    transactions: TransactionFeed::Trades,
+    transactions: TransactionFeed::TradesAndDeliveries,
 };
 
 /// Fidelity (fidelity-cli, offline: it serves the Positions and History CSV

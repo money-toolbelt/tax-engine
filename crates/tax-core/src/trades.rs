@@ -52,7 +52,7 @@ mod lift;
 pub use lift::Lifted;
 use lift::{
     legacy_lift, lift_alp_activity_row, lift_brokerage_row, lift_rhd_acats_row,
-    lift_rhd_equity_row, lift_rhd_option_event_row, lift_rhd_option_row,
+    lift_rhd_equity_row, lift_rhd_option_event_row, lift_rhd_option_row, lift_rhd_split_row,
 };
 
 /// The schema a trades capture is tagged with — self-describing, like every
@@ -63,6 +63,10 @@ pub const TRADES_SCHEMA: &str = "tax-trades/v1";
 /// The schema `rhd transfers acats` answers: Robinhood's ACATS transfers,
 /// one item per transfer with its asset legs (robinhood-cli docs/api.md).
 pub const RHD_ACATS_SCHEMA: &str = "acats-transfer-list/v1";
+
+/// The schema `rhd transactions splits` answers: the stock splits paid
+/// into each account (robinhood-cli docs/api.md §3.15, rhd 0.8.0).
+pub const RHD_SPLITS_SCHEMA: &str = "split-payment-list/v1";
 
 /// The root of the year-scoped trades store, under the data root.
 pub const DIR: &str = crate::capture_store::TRADES_DIR;
@@ -417,6 +421,33 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 revision: 1,
                 leg_estimate_note: None,
                 lift: lift_rhd_acats_row,
+                caveat: None,
+            },
+            // Stock splits paid into each account (robinhood-cli
+            // `transactions splits`, rhd 0.8.0, live-verified 2026-12-14):
+            // neither order feed records a split, so without this read a
+            // replay sells shares a forward split added and never bought.
+            // Each row lifts to the split engine's two legs, the old shares
+            // out and the new in, with the ratio the row states.
+            TradeCommand {
+                command: |since, until| {
+                    vec![
+                        "transactions".into(),
+                        "splits".into(),
+                        "--since".into(),
+                        since.into(),
+                        "--until".into(),
+                        until.into(),
+                        "--all-accounts".into(),
+                        "--json".into(),
+                    ]
+                },
+                schema: RHD_SPLITS_SCHEMA,
+                day_keys: &["date"],
+                per_response_fields: &["next_cursor", "total"],
+                revision: 1,
+                leg_estimate_note: None,
+                lift: lift_rhd_split_row,
                 caveat: None,
             },
         ],
@@ -1374,7 +1405,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 Lifted::NonTrade => {
                     let unclassed = asks_deliveries
                         && row.get("type").and_then(Value::as_str) == Some("RECEIVE_AND_DELIVER")
-                        && row.get("activity_type").and_then(Value::as_str).is_none();
+                        && unclassed_delivery(row.get("activity_type").and_then(Value::as_str));
                     if unclassed {
                         unclassed_deliveries += 1;
                     }
@@ -1540,6 +1571,21 @@ fn occ_put_call(symbol: &str) -> Option<bool> {
         Some("P") => Some(false),
         _ => None,
     }
+}
+
+/// A delivery row whose CLI predates the family's corporate-action words:
+/// no `activity_type`, or a broker's own wording for an option event
+/// ("Option Expired", which an etrd before 0.2.0 sent) in place of the
+/// family's `expiration`, `assignment` or `exercise`.
+fn unclassed_delivery(activity: Option<&str>) -> bool {
+    let Some(a) = activity else {
+        return true;
+    };
+    let lower = a.to_ascii_lowercase();
+    let names_event = ["expir", "assign", "exercis"]
+        .iter()
+        .any(|w| lower.contains(w));
+    names_event && !matches!(a, "expiration" | "assignment" | "exercise")
 }
 
 /// An option symbol's strike in cents: the canonical key's strike, or a

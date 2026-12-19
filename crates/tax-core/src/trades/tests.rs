@@ -39,7 +39,7 @@ fn schwab_is_registered_with_a_window_pinned_command() {
     // Every broker on the brokerage profile reads the one TRADE-typed
     // feed, sequentially; only the account reading differs.
     for cli in ["schw", "etrd", "fid"] {
-        let deliveries = cli == "fid";
+        let deliveries = matches!(cli, "fid" | "etrd");
         let s = source_for(cli).unwrap_or_else(|| panic!("{cli} is in the registry"));
         assert_eq!(s.commands.len(), 1, "{cli}");
         assert_eq!(s.commands[0].schema, "brokerage-transaction-list/v1");
@@ -69,7 +69,7 @@ fn schwab_is_registered_with_a_window_pinned_command() {
             .chain(["--json"])
             .collect::<Vec<_>>()
         );
-        // fid's feed took its deliveries at revision 1, so a month stored
+        // fid's and etrd's feeds took their deliveries at revision 1, so a month stored
         // from the TRADE-only read is read again.
         assert_eq!(s.commands[0].revision, u32::from(deliveries), "{cli}");
     }
@@ -84,7 +84,7 @@ fn schwab_is_registered_with_a_window_pinned_command() {
     // endpoints — each stored under its own schema, single-read (the
     // options feed pages for minutes on a heavy account).
     let rhd = source_for("rhd").expect("rhd is in the registry");
-    assert_eq!(rhd.commands.len(), 4);
+    assert_eq!(rhd.commands.len(), 5);
     assert_eq!(rhd.commands[0].schema, "transaction-list/v1");
     assert_eq!(
         (rhd.commands[0].command)("2026-01-01", "2026-08-31"),
@@ -173,6 +173,21 @@ fn schwab_is_registered_with_a_window_pinned_command() {
             "2026-01-01",
             "--until",
             "2026-08-31",
+            "--json"
+        ]
+    );
+    // The splits feed: every account's, each row stamped with its own.
+    assert_eq!(rhd.commands[4].schema, RHD_SPLITS_SCHEMA);
+    assert_eq!(
+        (rhd.commands[4].command)("2026-01-01", "2026-08-31"),
+        vec![
+            "transactions",
+            "splits",
+            "--since",
+            "2026-01-01",
+            "--until",
+            "2026-08-31",
+            "--all-accounts",
             "--json"
         ]
     );
@@ -720,6 +735,10 @@ fn rhd_option_events_resolve_through_the_capture_and_the_8949_rows() {
                 RHD_ACATS_SCHEMA,
                 json!({ "schema": RHD_ACATS_SCHEMA, "items": [] }),
             ),
+            (
+                RHD_SPLITS_SCHEMA,
+                json!({ "schema": RHD_SPLITS_SCHEMA, "items": [] }),
+            ),
         ],
         &[],
     );
@@ -1211,6 +1230,157 @@ fn joins_by_direction_and_strike(symbol: &str) {
     assert_eq!(unjoined, 1, "none within 1% of 5,500.00");
     let (_, unjoined) = join(&[("-100", "5500.00"), ("-100", "5500.00")]);
     assert_eq!(unjoined, 1, "a tie is no pick");
+}
+
+/// etrd's reverse split as E*TRADE posts it: the old shares out with no
+/// symbol and no ratio, the new whole shares in, and the cash in lieu two
+/// days later under the same action id. The ratio is derived (1 for 40),
+/// the cash sells the quarter share, and the expired call keeps its
+/// premium: realized equals the account's trading cash.
+#[test]
+fn an_etrd_reverse_split_with_its_cash_days_later_reconciles() {
+    use crate::estimate::realized::compute;
+    let snap = assemble(
+        "etrd",
+        2026,
+        "2026-12-01",
+        &[(
+            "brokerage-transaction-list/v1",
+            serde_json::from_str(include_str!(
+                "../../tests/fixtures/brokerage/etrd-trades-reverse-split.json"
+            ))
+            .unwrap(),
+        )],
+        &[],
+    );
+    let etrd = provider_trades(&snap).expect("lifts");
+    assert_eq!(etrd.malformed_rows, 0);
+    assert!(etrd.caveat.is_none(), "{:?}", etrd.caveat);
+    let r = compute(&[etrd], "2026-12-31");
+    // 1,020.00 + 3.00 − 2,550.00, and the call's 150.00.
+    assert_eq!(r.short_term, Amount::parse("-1377.00").unwrap());
+    assert!(r.open_lots.is_empty(), "{:?}", r.open_lots);
+    assert_eq!(r.unresolved_option_lots, 0);
+    let split = &r.splits[0];
+    assert_eq!(split.date, "2026-06-08");
+    assert!(split.derived);
+    assert_eq!(split.ratio, crate::estimate::realized::Ratio::of(1, 40));
+    assert_eq!(split.fraction, 250_000);
+    assert!(split.problems.is_empty(), "{:?}", split.problems);
+    let codes: Vec<&str> = r.warnings.iter().map(|w| w.code.as_str()).collect();
+    for quiet in [
+        "realized_cash_check",
+        "realized_unresolved_options",
+        "realized_splits",
+        "realized_unmatched_closes",
+    ] {
+        assert!(!codes.contains(&quiet), "{quiet}: {:?}", r.warnings);
+    }
+}
+
+/// A Robinhood forward split read through rhd's splits feed: 2.5
+/// shares bought, split 4 for 1, and all 10 sold. The split restates
+/// the buy as 10 shares at the same cost, so realized is the trading
+/// cash, with no phantom short and no warning. The other account's
+/// split restates only its own lot, which stays open at 4 shares.
+#[test]
+fn an_rhd_split_restates_each_accounts_lots_by_its_ratio() {
+    use crate::estimate::realized::compute;
+    let money = |a: &str| json!({ "amount": a, "currency": "USD" });
+    let tag = |mut row: Value, account: &str| {
+        row["account_number"] = json!(account);
+        row["account_kind"] = json!("individual");
+        if account == "SAMPLE01" {
+            row["account_default"] = json!(true);
+        }
+        row
+    };
+    let order = |id: &str, date: &str, side: &str, qty: &str, cash: &str, account: &str| {
+        tag(
+            json!({ "id": id, "date": date, "symbol": "SAMPL", "side": side,
+                    "state": "filled", "cumulative_quantity": qty,
+                    "executed_notional": money(cash) }),
+            account,
+        )
+    };
+    let equities = json!({ "schema": "transaction-list/v1", "items": [
+        order("e1", "2026-03-02", "buy", "2.50000000", "1000.00", "SAMPLE01"),
+        order("e2", "2026-03-02", "buy", "1.00000000", "400.00", "SAMPLE02"),
+        order("e3", "2026-07-01", "sell", "10.00000000", "1200.00", "SAMPLE01"),
+    ] });
+    let split = |id: &str, old: &str, new: &str, account: &str| {
+        tag(
+            json!({ "id": id, "date": "2026-05-14", "state": "paid",
+                    "direction": "forward", "split_ratio": { "new": "4", "old": "1" },
+                    "corporate_action_id": "00000000-0000-4000-8000-0000000000f5",
+                    "symbol": "SAMPL",
+                    "instrument_id": "00000000-0000-4000-8000-000000000001",
+                    "old_shares": old, "new_shares": new,
+                    "fractional_remainder": "0" }),
+            account,
+        )
+    };
+    let splits = json!({ "schema": RHD_SPLITS_SCHEMA, "items": [
+        split("p1", "2.5", "10", "SAMPLE01"),
+        split("p2", "1", "4", "SAMPLE02"),
+    ] });
+    let empty = |schema: &str| json!({ "schema": schema, "items": [] });
+    let capture = assemble(
+        "rhd",
+        2026,
+        "2026-12-01",
+        &[
+            ("transaction-list/v1", equities),
+            ("option-order-list/v1", empty("option-order-list/v1")),
+            ("option-event-list/v1", empty("option-event-list/v1")),
+            (RHD_ACATS_SCHEMA, empty(RHD_ACATS_SCHEMA)),
+            (RHD_SPLITS_SCHEMA, splits),
+        ],
+        &[],
+    );
+    let pt = provider_trades(&capture).expect("a tagged capture lifts");
+    assert_eq!(pt.malformed_rows, 0);
+    assert!(pt.caveat.is_none(), "{:?}", pt.caveat);
+    let r = compute(&[pt], "2026-12-31");
+    assert_eq!(r.short_term, Amount::parse("200.00").unwrap());
+    assert!(r.phantom_lots.is_empty(), "{:?}", r.phantom_lots);
+    assert_eq!(r.open_lots.len(), 1, "{:?}", r.open_lots);
+    assert_eq!(r.splits.len(), 2);
+    for split in &r.splits {
+        assert_eq!(split.ratio, crate::estimate::realized::Ratio::of(4, 1));
+        assert!(!split.derived, "the row states it");
+        assert!(split.problems.is_empty(), "{:?}", split.problems);
+    }
+    let codes: Vec<&str> = r.warnings.iter().map(|w| w.code.as_str()).collect();
+    for quiet in [
+        "realized_cash_check",
+        "realized_splits",
+        "realized_phantom_lots",
+        "realized_unmatched_closes",
+    ] {
+        assert!(!codes.contains(&quiet), "{quiet}: {:?}", r.warnings);
+    }
+}
+
+/// A delivery row a CLI did not class in the family's words: none, or
+/// a broker's own wording for an option event (an etrd before 0.2.0).
+/// Other deliveries a CLI names (fid's `merger`, `redemption`) are not.
+#[test]
+fn an_option_event_in_a_brokers_own_words_is_unclassed() {
+    for (activity, unclassed) in [
+        (None, true),
+        (Some("Option Expired"), true),
+        (Some("Option Assigned"), true),
+        (Some("Exercised"), true),
+        (Some("expiration"), false),
+        (Some("assignment"), false),
+        (Some("exercise"), false),
+        (Some("split"), false),
+        (Some("merger"), false),
+        (Some("redemption"), false),
+    ] {
+        assert_eq!(unclassed_delivery(activity), unclassed, "{activity:?}");
+    }
 }
 
 /// A capture taken at an older shape of a feed (fid's TRADE-only read,

@@ -236,9 +236,9 @@ fn the_529_plan_reads_no_income_and_every_transaction() {
         IncomeKind::Unclassified(_)
     ));
     for b in [&SCHW, &ETRD, &FID, &VGD] {
-        // fid's trades come with its deliveries: expiries, exercises,
-        // assignments and splits.
-        let want = if b.cli == "fid" {
+        // fid's and etrd's trades come with their deliveries: expiries,
+        // exercises, assignments and splits.
+        let want = if matches!(b.cli, "fid" | "etrd") {
             TransactionFeed::TradesAndDeliveries
         } else {
             TransactionFeed::Trades

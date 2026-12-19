@@ -364,6 +364,7 @@ fn read_with_history_names_the_years_whose_capture_predates_a_feed() {
         "option-order-list/v1",
         "option-event-list/v1",
         RHD_ACATS_SCHEMA,
+        RHD_SPLITS_SCHEMA,
     ];
     let capture = |year: u16, carried: &[&str]| {
         let sources: Vec<(&str, Value)> = carried
@@ -376,18 +377,22 @@ fn read_with_history_names_the_years_whose_capture_predates_a_feed() {
         write(&store, &rel(year, "rhd"), &capture(year, carried)).unwrap();
     }
     let read = read_with_history(&store, 2026).unwrap();
-    assert_eq!(read[0].missing_feeds, [RHD_ACATS_SCHEMA]);
+    assert_eq!(read[0].missing_feeds, [RHD_ACATS_SCHEMA, RHD_SPLITS_SCHEMA]);
     let h = read[0].history.as_ref().expect("attached");
     assert_eq!(
         h.feed_gaps,
         [
             FeedGap {
                 year: 2025,
-                feeds: vec![RHD_ACATS_SCHEMA.into(), "option-event-list/v1".into()],
+                feeds: vec![
+                    RHD_ACATS_SCHEMA.into(),
+                    "option-event-list/v1".into(),
+                    RHD_SPLITS_SCHEMA.into(),
+                ],
             },
             FeedGap {
                 year: 2026,
-                feeds: vec![RHD_ACATS_SCHEMA.into()],
+                feeds: vec![RHD_ACATS_SCHEMA.into(), RHD_SPLITS_SCHEMA.into()],
             },
         ]
     );

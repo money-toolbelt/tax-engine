@@ -2,6 +2,71 @@ use super::*;
 use crate::estimate::realized::ProviderTrades;
 use serde_json::json;
 
+/// An rhd split payment lifts to two legs of one action carrying the
+/// row's ratio: the old shares out, the new in. A split onto another
+/// instrument takes the old one's symbol, or its id when the ticker
+/// did not resolve. A row that moved nothing or does not read is never
+/// a split of nothing.
+#[test]
+fn an_rhd_split_payment_lifts_to_its_two_legs() {
+    let base = json!({ "id": "p1", "date": "2026-03-10", "state": "paid",
+                           "split_ratio": { "new": "1", "old": "10" },
+                           "corporate_action_id": "s1", "symbol": "TESTF",
+                           "instrument_id": "new-id", "old_shares": "150",
+                           "new_shares": "15" });
+    let legs = |row: &Value| match lift_rhd_split_row(row) {
+        Lifted::Legs { trades, estimated } => {
+            assert!(estimated.is_none());
+            trades
+        }
+        _ => panic!("a paid split is two legs"),
+    };
+    let t = legs(&base);
+    assert_eq!(t.len(), 2);
+    assert_eq!(
+        (t[0].symbol.as_str(), t[0].quantity),
+        ("TESTF", -150_000_000)
+    );
+    assert_eq!((t[1].symbol.as_str(), t[1].quantity), ("TESTF", 15_000_000));
+    for leg in &t {
+        assert_eq!(leg.effect, Effect::Split);
+        assert_eq!(leg.net_amount, Amount::ZERO);
+        let s = leg.split.as_ref().unwrap();
+        assert_eq!(s.action.as_deref(), Some("s1"));
+        assert_eq!(s.ratio, realized::Ratio::of(1, 10));
+        assert!(!s.cash_in_lieu);
+    }
+    let mut moved = base.clone();
+    moved["old_instrument_id"] = json!("old-id");
+    assert_eq!(legs(&moved)[0].symbol, "instrument old-id");
+    moved["old_symbol"] = json!("SAMPL");
+    assert_eq!(legs(&moved)[0].symbol, "SAMPL");
+
+    let with = |k: &str, v: Value| {
+        let mut r = base.clone();
+        r[k] = v;
+        lift_rhd_split_row(&r)
+    };
+    assert!(matches!(
+        with("state", json!("pending")),
+        Lifted::Unexecuted
+    ));
+    assert!(matches!(with("state", Value::Null), Lifted::UnknownState));
+    for (k, v) in [
+        ("old_shares", json!("0")),
+        ("new_shares", Value::Null),
+        ("split_ratio", json!({ "new": "0", "old": "1" })),
+        ("split_ratio", Value::Null),
+        ("date", Value::Null),
+    ] {
+        assert!(matches!(with(k, v.clone()), Lifted::Malformed), "{k} {v}");
+    }
+    let mut nameless = base.clone();
+    nameless.as_object_mut().unwrap().remove("symbol");
+    nameless.as_object_mut().unwrap().remove("instrument_id");
+    assert!(matches!(lift_rhd_split_row(&nameless), Lifted::Malformed));
+}
+
 /// The brokerage profile's `RECEIVE_AND_DELIVER` rows: each kind lifts
 /// to its event, and a row missing what its kind needs is malformed,
 /// never read as zero.
