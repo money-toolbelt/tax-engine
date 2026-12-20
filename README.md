@@ -123,13 +123,17 @@ is invented. It holds:
 compares its JSON with the expected output, key order included.
 `PREDECESSOR` names the predecessor commit the expected outputs came from.
 
-One deliberate difference: where the predecessor printed a note to stderr
+Deliberate differences: where the predecessor printed a note to stderr
 about a capture it left out (a positions snapshot of another login, for
 example), tax-core has no stderr. The estimate adds such a note to its
 `warnings` with the code `capture_left_out`. And where the rental
 projection reports `not_ported`, the estimate's `warnings` (the split's
 `caveats`) carry `rental_projection_not_ported`, since its totals then
-differ from the predecessor's. No household here has either.
+differ from the predecessor's. No household here has either. And where
+shares or options arrive by a linked transfer and then split at the
+receiving broker, tax-core restates the sending book's lots in the new
+shares too; the predecessor does not, so their realized figures and open
+lots can differ. No household here has such a transfer.
 
 To regenerate the expected outputs after a change in the predecessor:
 

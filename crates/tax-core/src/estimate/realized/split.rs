@@ -170,6 +170,14 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
                     date: action.date.clone(),
                     ratio: *ratio,
                 });
+                // Its re-keyed contracts are followed the same way.
+                split_in.extend(record.options.iter().map(|o| Reached {
+                    book: index,
+                    old: o.from.clone(),
+                    new: o.to.clone(),
+                    date: action.date.clone(),
+                    ratio: o.ratio,
+                }));
             }
             if let Some((old, new, ratio)) = done {
                 let seen = applied
@@ -248,8 +256,7 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
     records
 }
 
-/// A split that reached a book's rows of `old` dated before `date` (on it
-/// for a transfer out).
+/// A split applied to a book's rows of `old` dated before `date`.
 struct Reached {
     book: usize,
     old: String,
@@ -258,72 +265,84 @@ struct Reached {
     ratio: Ratio,
 }
 
+/// How far apart two brokers may date one split: one dates it by the
+/// exchange's day, another by the payment's.
+const SAME_SPLIT_DAYS: i64 = 7;
+
 /// Shares a book received by a linked transfer before its split arrive as
-/// the sending book's lots, which the split's rows never reached: restate
-/// the sending book's rows of the instrument up to the transfer out, so
-/// its lots, and the parcel it sends, are in the new shares too. A sender
-/// with its own split of the instrument that day restated them already.
-/// The sender's own receipts before the transfer are followed the same way.
-fn through_transfers(books: &mut [ProviderTrades], mut work: Vec<Reached>) {
-    let own: Vec<(usize, String, String)> = work
+/// the sending book's lots, which the split's rows never reached. The
+/// sending book's rows of the instrument dated before the split (its
+/// transfers out and any sale between them included) and its positions
+/// capture are restated by the same split, once per sender, so the lots it
+/// sends are in the new shares. A sender with its own split of the
+/// instrument within [`SAME_SPLIT_DAYS`] restated them already. The
+/// sender's own receipts before the split are followed the same way.
+fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
+    let near = |a: &str, b: &str| match (
+        crate::core::time::iso_days(a),
+        crate::core::time::iso_days(b),
+    ) {
+        (Some(x), Some(y)) => (x - y).abs() <= SAME_SPLIT_DAYS,
+        _ => a == b,
+    };
+    // Every (book, instrument, split day) restated, its own splits first.
+    let mut done: Vec<(usize, String, String)> = reached
         .iter()
         .map(|r| (r.book, r.old.clone(), r.date.clone()))
         .collect();
     let link_of = |t: &Trade| t.transfer.as_ref().and_then(|l| l.link);
     // In the order the splits were applied, so a second split of the
     // instrument finds the sender's rows under the first one's symbol.
+    let mut work = reached;
     while !work.is_empty() {
-        let reached = work.remove(0);
+        let r = work.remove(0);
         let links: Vec<usize> = SPANS
             .iter()
-            .flat_map(|&span| rows(&books[reached.book], span))
+            .flat_map(|&span| rows(&books[r.book], span))
             .filter(|t| {
                 t.quantity > 0
-                    && t.symbol == reached.new
+                    && t.symbol == r.new
                     && t.restated.is_some()
-                    && t.date.as_str() <= reached.date.as_str()
+                    && t.date.as_str() <= r.date.as_str()
             })
             .filter_map(link_of)
             .collect();
+        let mut senders: Vec<usize> = Vec::new();
         for link in links {
-            let sender = books.iter().enumerate().find_map(|(i, b)| {
-                (i != reached.book)
-                    .then(|| {
-                        SPANS
-                            .iter()
-                            .flat_map(|&span| rows(b, span))
-                            .find(|t| {
-                                t.quantity < 0
-                                    && t.symbol == reached.old
-                                    && link_of(t) == Some(link)
-                            })
-                            .map(|t| (i, t.date.clone()))
+            let sender = books.iter().enumerate().position(|(i, b)| {
+                i != r.book
+                    && SPANS.iter().flat_map(|&span| rows(b, span)).any(|t| {
+                        t.quantity < 0
+                            && (t.symbol == r.old || t.symbol == r.new)
+                            && link_of(t) == Some(link)
                     })
-                    .flatten()
             });
-            let Some((sender, sent)) = sender else {
-                continue;
-            };
-            let split_there = own
+            if let Some(s) = sender.filter(|s| !senders.contains(s)) {
+                senders.push(s);
+            }
+        }
+        for s in senders {
+            let restated = done
                 .iter()
-                .any(|(b, old, date)| *b == sender && *old == reached.old && *date == reached.date);
-            if split_there {
+                .any(|(b, old, date)| *b == s && *old == r.old && near(date, &r.date));
+            if restated {
                 continue;
             }
-            restate_rows(
-                &mut books[sender],
-                &reached.old,
-                &reached.new,
-                &sent,
-                true,
-                reached.ratio,
-            );
+            restate_rows(&mut books[s], &r.old, &r.new, &r.date, false, r.ratio);
+            scale_holdings(&mut books[s], &r.old, &r.new, &r.date, r.ratio);
+            let contract = OptionAdjustment {
+                from: r.old.clone(),
+                to: r.new.clone(),
+                ratio: r.ratio,
+            };
+            scale_held_options(&mut books[s], &r.date, std::slice::from_ref(&contract));
+            done.push((s, r.old.clone(), r.date.clone()));
             work.push(Reached {
-                book: sender,
-                old: reached.old.clone(),
-                new: reached.new.clone(),
-                date: sent,
-                ratio: reached.ratio,
+                book: s,
+                old: r.old.clone(),
+                new: r.new.clone(),
+                date: r.date.clone(),
+                ratio: r.ratio,
             });
         }
     }
