@@ -1498,9 +1498,13 @@ pub(crate) fn join_option_events(
     unjoined
 }
 
-/// Whether an OCC symbol is a call (`true`) or a put, from the letter
-/// before its eight strike digits.
+/// Whether an option symbol is a call (`true`) or a put: the canonical
+/// contract key the lifts build (`ROOT YYYY-MM-DD call|put STRIKE`), or a
+/// raw OCC symbol by the letter before its eight strike digits.
 fn occ_put_call(symbol: &str) -> Option<bool> {
+    if let Some(id) = crate::contract::ContractId::parse(symbol) {
+        return Some(id.is_call());
+    }
     match symbol
         .len()
         .checked_sub(9)
@@ -1512,9 +1516,12 @@ fn occ_put_call(symbol: &str) -> Option<bool> {
     }
 }
 
-/// An OCC symbol's strike in cents (its last eight digits are thousandths
-/// of a dollar).
+/// An option symbol's strike in cents: the canonical key's strike, or a
+/// raw OCC symbol's last eight digits (thousandths of a dollar).
 fn occ_strike_cents(symbol: &str) -> Option<i64> {
+    if let Some(id) = crate::contract::ContractId::parse(symbol) {
+        return id.strike_cents();
+    }
     let tail = symbol.get(symbol.len().checked_sub(8)?..)?;
     let thousandths: i64 = tail.parse().ok()?;
     Some(thousandths / 10)

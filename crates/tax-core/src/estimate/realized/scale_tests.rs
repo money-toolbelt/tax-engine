@@ -1,5 +1,5 @@
-//! The engine at scale: a synthetic eight-year household book the size of a
-//! heavy option trader's — about 25,000 rows, 2019 through 2026, the same
+//! The engine at scale: a synthetic eight-year household book of invented
+//! size — about 25,000 rows, 2019 through 2026, the same
 //! contracts and tickers churned all day — through the whole realized
 //! computation: the lot history, one book per account, transfers in kind
 //! (one recorded by both brokers, one by the sender only), option
@@ -42,17 +42,17 @@ impl Rng {
     }
 }
 
-/// Rows per year across the invented household: a heavy trader's eight
-/// captures, in round numbers.
+/// Rows per year across the invented household: an even ramp, invented
+/// for the scale the test needs (about 25,000 rows over eight years).
 const YEAR_ROWS: [(u16, usize); 8] = [
-    (2019, 500),
-    (2020, 6_600),
-    (2021, 300),
-    (2022, 400),
-    (2023, 3_300),
-    (2024, 9_100),
-    (2025, 2_500),
-    (2026, 2_100),
+    (2019, 1_000),
+    (2020, 1_500),
+    (2021, 2_000),
+    (2022, 2_500),
+    (2023, 3_000),
+    (2024, 4_000),
+    (2025, 5_000),
+    (2026, 6_000),
 ];
 
 /// The tax year the book is computed for, and the engine's clock.
@@ -610,47 +610,44 @@ fn the_heavy_book_is_the_size_and_shape_it_stands_for() {
 /// indexed, so the faster pass returns exactly what the slower one did. A
 /// change that means to move the engine's output records the new digests
 /// the failure prints, and says why in its PR. They were last recorded when
-/// tax-engine rounded the invented book's yearly row counts ([`YEAR_ROWS`]);
-/// before that change the port returned exactly the predecessor's digests.
-/// They were recorded again when the realized result gained
-/// `unmatched_cash` and its warnings were reworded in review; the figures,
-/// pairs, open lots and wash sales did not move.
+/// tax-engine gave the invented book an even ramp of yearly row counts
+/// ([`YEAR_ROWS`]), which every book here is scaled from.
 const GOLDEN: [(u64, usize, WashIdentity, &str); 6] = [
     (
         HEAVY_SEED,
         1,
         WashIdentity::Exact,
-        "450c8ced499c166b59b35a15a8a868f4a2a42f90550e8b6a6e42019ee8061472",
+        "b04abd49b2f23cc041a519abab94d39cc8f60e9046d9e55eb74b8715fb67e27a",
     ),
     (
         HEAVY_SEED,
         1,
         WashIdentity::Broad,
-        "f21793babb06a9045da75d9697d5f0fb7aa3ee805a7a71dc23e8a2d4e8661c77",
+        "c93d0be4903506745c649207e35fd7b28cd2ac5049ab4134b6f987addf5653e1",
     ),
     (
         0x0001,
         10,
         WashIdentity::Exact,
-        "170fdc94a19223da7a1b78b90df5b0c26c35f56702f94e50a9ef427df6b85f84",
+        "bd44fc2e4e41fbbf00d62dae0855ebb21540877773f14c74186817cec0233f95",
     ),
     (
         0x0001,
         10,
         WashIdentity::Broad,
-        "8e03c245d98729b2316d41f16819d3e9a0e1820a1e2f0081c07f6dfec6ba84a9",
+        "fab2aae140405bc1ce352bcf6722780688b125ad1eb7dd8c9c640399a25c5887",
     ),
     (
         0x0002,
         10,
         WashIdentity::Exact,
-        "a5a570c87cfd1a14a0f4dce659f362190d3139b0abe955571a7ea621c85c0438",
+        "b1db654c6f61ad205d5d673fe4ec6dd63351a85336ec069aae7523dd5897f2d3",
     ),
     (
         0x0003,
         10,
         WashIdentity::Broad,
-        "30bca54d9bcaa535dc5d5b5da4c4c5feb4e5c7a89f86005d7e6aa14a1749eb2a",
+        "128fc0bf45c51e263a28078efb4c6af9a7d405c5f53fc5c15ff56a8786dfb641",
     ),
 ];
 

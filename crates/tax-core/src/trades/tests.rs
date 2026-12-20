@@ -1124,6 +1124,14 @@ fn a_529_purchase_books_nothing_and_washes_no_taxable_loss() {
 /// the event closes at its own cash and each leg stays a plain trade.
 #[test]
 fn an_option_event_joins_its_share_leg_only_when_it_is_unambiguous() {
+    // The lifts hand the join the canonical contract key; a raw OCC
+    // symbol reads the same.
+    for symbol in ["SAMPL 2026-03-20 call 55.00", "SAMPL 260320C00055000"] {
+        joins_by_direction_and_strike(symbol);
+    }
+}
+
+fn joins_by_direction_and_strike(symbol: &str) {
     use crate::estimate::realized::{parse_qty, CashSigning, Trade};
     let trade = |date: &str, symbol: &str, qty: &str, net: &str, effect: Effect| Trade {
         date: date.into(),
@@ -1142,13 +1150,7 @@ fn an_option_event_joins_its_share_leg_only_when_it_is_unambiguous() {
         restated: None,
     };
     let event = || {
-        let mut t = trade(
-            "2026-03-20",
-            "SAMPL 260320C00055000",
-            "1",
-            "0",
-            Effect::Closing,
-        );
+        let mut t = trade("2026-03-20", symbol, "1", "0", Effect::Closing);
         t.account = Some("1111".into());
         t
     };
