@@ -100,7 +100,10 @@ pub fn payments(rows: &[IncomeRow]) -> (Vec<Payment>, Vec<(String, Amount)>) {
                         dates: Vec::new(),
                     });
                 p.amount += row.amount;
-                p.dates.push(row.date.clone());
+                // A datetime compares as its day, as the capture and trade
+                // dates it is held against are.
+                p.dates
+                    .push(row.date.get(..10).unwrap_or(&row.date).to_string());
             }
             None => *no_symbol.entry(row.provider.clone()).or_default() += row.amount,
         }
@@ -138,7 +141,8 @@ pub struct Neighbours {
 
 impl Neighbours {
     /// From the prior and the next year's income rows, `prior_providers`
-    /// the providers whose prior-year captures were read.
+    /// the providers whose prior-year captures were read, taken after that
+    /// year's December 31 and carry no feed warning.
     pub fn of(prior_providers: BTreeSet<String>, prior: &[IncomeRow], next: &[IncomeRow]) -> Self {
         Neighbours {
             prior_providers,
@@ -161,7 +165,8 @@ pub enum Floor {
     /// year-end report, so a capture before then can still lack the prior
     /// year's adjustment. The prior year's return of capital on the symbol
     /// (its last one), or `None` where no prior-year income capture of the
-    /// provider was read, so whether there was one is unseen.
+    /// provider was read that was taken after that year's December 31 with
+    /// no feed warning, so whether there was one is unseen.
     PriorSeason(Option<String>),
     /// The prior year's start: its income captures show no return of
     /// capital on the symbol, so no adjustment can be pending.
@@ -194,9 +199,10 @@ pub struct Window {
 
 /// The window for `p`, paid in `year`. "Before" is after the prior year's
 /// adjustment season (February 15 of `year`) where the prior year paid a
-/// return of capital on the symbol or its income captures were not read,
-/// since the broker's adjustment for it may still be pending; anywhere in
-/// the prior year or after where they were read and show none. "After" is
+/// return of capital on the symbol, or where no income capture of it was
+/// read that was taken after its December 31 with no feed warning, since
+/// the broker's adjustment for it may still be pending; anywhere in the
+/// prior year or after where such a capture was read and shows none. "After" is
 /// before the symbol's next return of capital and no later than the next
 /// year's February 15.
 pub fn window(year: u16, p: &Payment, n: &Neighbours) -> Window {

@@ -80,7 +80,11 @@ pub enum FeedRead {
 /// guesses. m1f (m1-cli `dividends list`, live-verified
 /// 2026-09-23) serves typed dividend rows across every account, each stamped
 /// with the account's `registration` and `is_retirement`; its reader decides
-/// which of those are the household's taxable income.
+/// which of those are the household's taxable income. alp serves
+/// `dividends list` under the same `dividend-list/v1` tag as rhd, but its
+/// rows are Alpaca's DIV* and INT* activities as the API returns them,
+/// classified by `activity_type` ([`read_alp_income`]); an unrecognized
+/// subtype refuses.
 pub const INCOME_SOURCES: &[IncomeSource] = &[
     IncomeSource {
         source_cli: "rhd",
@@ -333,6 +337,18 @@ pub fn rows_of(snapshot: &Value) -> Result<Vec<IncomeRow>, String> {
             rows.extend(read(dto, provider_name)?);
         }
     }
+    // Every row feed is required: a capture missing one would read as a
+    // provider with none of that income.
+    if let Some(missing) = source
+        .commands
+        .iter()
+        .find(|c| matches!(c.read, FeedRead::Rows(_)) && !sources.contains_key(c.schema))
+    {
+        return Err(format!(
+            "`{provider_name}` income capture lacks `{}`, a feed every capture of it carries",
+            missing.schema
+        ));
+    }
     Ok(rows)
 }
 
@@ -431,9 +447,9 @@ pub fn return_of_capital_read(
 /// as one that may have paid a return of capital then, and one whose
 /// next-year capture does not read is bounded by the 1099-B season alone.
 /// A prior-year capture taken on or before that year's December 31 could
-/// not see the year's last payments, so its provider is treated the same
-/// way: its rows still count, but "no prior-year return of capital" is not
-/// known from it. Reads the two years' captures.
+/// not see the year's last payments, and one whose feed warned may be
+/// missing rows, so its provider is treated the same way: its rows still
+/// count, but "no prior-year return of capital" is not known from it. Reads the two years' captures.
 pub fn return_of_capital_neighbours(
     store: &Store,
     year: u16,
@@ -450,6 +466,7 @@ pub fn return_of_capital_neighbours(
             .flat_map(|(stored, _)| stored)
             .filter(|snap| {
                 capture_store::as_of(snap).is_some_and(|d| d.get(..10) > Some(year_end.as_str()))
+                    && crate::feed_warning::of_capture(snap).is_empty()
             })
             .filter_map(|snap| snap.get("provider").and_then(Value::as_str))
             .map(str::to_string)
@@ -746,7 +763,15 @@ fn read_rhd_dividends(dto: &Value, provider: &str) -> Result<Vec<IncomeRow>, Str
             symbol: Some(str_at(item, "symbol")).filter(|s| !s.is_empty()),
             kind: IncomeKind::Dividend,
             amount,
-            withholding: money_at(item, "withholding").unwrap_or(Amount::ZERO),
+            withholding: match item.get("withholding") {
+                None | Some(Value::Null) => Amount::ZERO,
+                Some(_) => money_at(item, "withholding").ok_or_else(|| {
+                    format!(
+                        "{provider} dividend row {} has a withholding that is not a Money amount",
+                        str_at(item, "id")
+                    )
+                })?,
+            },
             account: AccountTax::Unreported,
         })
     }

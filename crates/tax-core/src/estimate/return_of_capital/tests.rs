@@ -791,3 +791,24 @@ fn the_published_json_carries_each_outcome() {
         }])
     );
 }
+
+/// A row dated with a time is held as its day, so a capture from the
+/// payment's own day is neither side of it.
+#[test]
+fn a_datetime_payment_is_held_as_its_day() {
+    let (paid, _) = payments(&[
+        roc("fid", Some("SMPLT"), "2026-03-15T14:30:00Z", 1_000),
+        roc("fid", Some("SMPLT"), "2026-03-15", 1_000),
+    ]);
+    assert_eq!(paid[0].dates, ["2026-03-15"]);
+    let w = window(2026, &paid[0], &Neighbours::default());
+    let dates = vec![
+        "2026-04-01".to_string(),
+        "2026-03-15".to_string(),
+        "2026-03-01".to_string(),
+    ];
+    assert_eq!(
+        bracket(&dates, &paid[0], &w),
+        (Pick::At("2026-03-01"), Pick::At("2026-04-01"))
+    );
+}
