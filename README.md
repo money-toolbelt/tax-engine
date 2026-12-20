@@ -17,9 +17,9 @@ year (`tax-params/v1`). Every value block cites its source and is marked
 Status: phase 1 of the
 [plan](https://github.com/money-toolbelt/tax-portal/blob/main/docs/plan.md)
 brings the predecessor's estimate here. `estimate` and the filing-status
-split run here and match the predecessor's JSON byte for byte, apart from
-the fields tax-engine adds to `tax-estimate/v1` (below), on the households
-under `crates/tax-core/tests/fixtures/households/`.
+split run here and produce the predecessor's JSON, key order included,
+apart from the fields tax-engine adds to `tax-estimate/v1` (below), on the
+households under `crates/tax-core/tests/fixtures/households/`.
 
 Not ported yet, from the predecessor's `estimate`: the record, history and
 changes modes, `why`, the income and compare views, the sale comparison,
@@ -140,9 +140,9 @@ The script builds the predecessor from its checkout (`TAX_CLI`, default
 `target/parity/`, and runs `tax --json estimate --year <Y> --as-of <D>`
 (plus `--split` for the `split` mode) there, with `TAX_TODAY` set to the
 as-of date and a throwaway `HOME`, so no real configuration or data is
-read. It refuses a predecessor checkout with uncommitted changes. Run on
-named households, it refuses a checkout other than the one `PREDECESSOR`
-names; run on all of them, it records the checkout there once every
+read. It refuses a predecessor checkout with uncommitted changes or
+untracked files. Run on named households, it refuses a checkout other than
+the one `PREDECESSOR` names; run on all of them, it records the checkout there once every
 household has succeeded.
 It strips the copy's path from the output, which leaves every path
 data-root-relative, as tax-core prints it. A new household is a new folder

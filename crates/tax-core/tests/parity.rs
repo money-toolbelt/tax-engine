@@ -11,6 +11,18 @@ use serde_json::Value;
 use tax_core::drive::{Backend, MemoryRoot};
 use tax_core::store::Store;
 
+/// The households and the modes each runs. A household added, dropped or
+/// lost in a merge is a deliberate edit here, never silently less parity.
+const HOUSEHOLDS: &[(&str, &[&str])] = &[
+    ("capital-gains-trades", &["estimate"]),
+    ("corporate-actions", &["estimate"]),
+    ("filing-split", &["estimate", "split"]),
+    ("itemized-salt", &["estimate"]),
+    ("schedule-e-rental", &["estimate"]),
+    ("state-part-year", &["estimate"]),
+    ("wages-withholding", &["estimate"]),
+];
+
 fn households() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/households")
 }
@@ -62,15 +74,51 @@ fn run_all() -> Vec<String> {
         .filter(|p| p.is_dir())
         .collect();
     names.sort();
-    assert!(
-        !names.is_empty(),
-        "no households under {}",
+    let listed: Vec<String> = names
+        .iter()
+        .map(|d| d.file_name().unwrap().to_string_lossy().to_string())
+        .collect();
+    let pinned: Vec<&str> = HOUSEHOLDS.iter().map(|(n, _)| *n).collect();
+    assert_eq!(
+        listed,
+        pinned,
+        "the households under {}",
         households().display()
     );
     for dir in names {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
         let case: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("case.json")).unwrap()).unwrap();
+        // The modes are the pinned ones, and each has its expected output
+        // and no expected output is left without a mode.
+        let mut modes: Vec<&str> = case["modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m.as_str().unwrap())
+            .collect();
+        modes.sort();
+        let mut pinned_modes = HOUSEHOLDS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap()
+            .1
+            .to_vec();
+        pinned_modes.sort();
+        assert_eq!(modes, pinned_modes, "{name}: case.json's modes");
+        let mut stems: Vec<String> = std::fs::read_dir(dir.join("expected"))
+            .unwrap()
+            .map(|e| {
+                e.unwrap()
+                    .path()
+                    .file_stem()
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+        stems.sort();
+        assert_eq!(stems, modes, "{name}: the files under expected/");
         let year = case["tax_year"].as_u64().unwrap() as u16;
         let as_of = case["as_of"].as_str().unwrap();
         let store = store_of(&dir.join("root"));
