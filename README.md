@@ -14,9 +14,48 @@ The tax-law parameters are in `crates/tax-core/params/`, one file per tax
 year (`tax-params/v1`). Every value block cites its source and is marked
 `confirmed` or `pending`.
 
-Status: being built. Phase 1 of the
+Status: phase 1 of the
 [plan](https://github.com/money-toolbelt/tax-portal/blob/main/docs/plan.md)
-brings the federal and state estimate here.
+brings the predecessor's estimate here. `estimate` and the filing-status
+split run here.
+
+Not ported yet, from the predecessor's `estimate`: the record, history and
+changes modes, `why`, the income and compare views, the sale comparison,
+loss harvesting, the paycheck and forms previews, the dividend true-up, and
+the rental projection's replay of the year's stored ledgers (an estimate
+with stored rental ledgers reports `rental_projection.status` as
+`not_ported` and takes the worksheet as entered). The gift ledger, the
+529 education claims and the spending classifier are not ported either.
+The predecessor's capture, pull and fill commands stay with the collector.
+
+## The data root
+
+tax-core does no I/O. The data root (the folder of scenario, facts and
+capture files the data contract describes) reaches it as a
+`drive::DataRoot`: a read-only view with `read`, `list` and
+`display_path`. `drive::MemoryRoot` backs it with a map of
+data-root-relative path to file contents. The collector can back it with
+Drive, and the browser with the files it fetched.
+
+"Today" is never read from a clock. Every entry point takes an `as_of`
+date, and the predecessor's "today" is that date.
+
+## tax-wasm
+
+| Function | Returns |
+|---|---|
+| `estimate(files_json, tax_year, as_of)` | the year's estimate, `tax-estimate/v1`, as `tax estimate --json` printed it |
+| `filing_status_split(files_json, tax_year, as_of)` | the joint-against-separate comparison, `tax-filing-status/v1`, as `tax estimate --json --split` printed it |
+| `version()` | this build's version |
+| `param_years()` | the tax years this build carries parameters for |
+| `params(year)` | the year's cited parameter file |
+
+`files_json` is a JSON object of data-root-relative path to file contents,
+for example `{"estimates/2026-scenario.json": "{…}"}`. A value may be the
+file's text or its parsed JSON; `null` reads as a missing file. `as_of` is
+an ISO date. Errors come back as a `JsError` whose message reads as the
+predecessor's did, except that an invalid date names the `as_of` parameter
+instead of the `--as-of` flag.
 
 ## The data contract
 

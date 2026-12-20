@@ -13,6 +13,7 @@ pub mod books;
 pub mod brokerage;
 pub mod capture_store;
 pub mod cash;
+pub mod commands;
 pub mod contract;
 pub mod core;
 pub mod dates;
