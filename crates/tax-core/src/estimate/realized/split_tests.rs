@@ -19,6 +19,12 @@ fn leg(date: &str, symbol: &str, qty: &str, id: &str, ratio: Option<(i64, i64)>)
     t
 }
 
+/// `t`, as a row the broker cancelled (not VALID).
+fn cancelled(mut t: Trade) -> Trade {
+    t.valid = false;
+    t
+}
+
 fn cash_in_lieu(date: &str, symbol: &str, cash: &str, id: &str) -> Trade {
     let mut t = trade(date, symbol, "0", cash, Effect::Split);
     t.split = Some(SplitLeg {
@@ -738,25 +744,33 @@ fn an_option_follows_the_contract_its_later_rows_name_or_is_named() {
 #[test]
 fn a_buy_on_the_splits_day_the_broker_removed_is_split_with_the_rest() {
     let book = vec![
-        trade("2026-12-02", "EXLEV", "5000", "-4850.00", Effect::Opening),
-        leg("2026-12-08", "EXLEV", "-5000", "2026-12-08:EXLEV", None),
-        leg("2026-12-08", "EXLEV", "125", "2026-12-08:EXLEV", None),
-        leg("2026-12-08", "EXLEV", "-5000", "2026-12-08:EXLEV", None),
-        leg("2026-12-08", "EXLEV", "125", "2026-12-08:EXLEV", None),
-        trade("2026-12-08", "EXLEV", "5000", "-2850.00", Effect::Opening),
-        trade("2026-12-11", "EXLEV", "-250", "6000.00", Effect::Closing),
+        trade("2026-04-01", "EXLEV", "4000", "-3600.00", Effect::Opening),
+        leg("2026-04-08", "EXLEV", "-4000", "2026-04-08:EXLEV", None),
+        leg("2026-04-08", "EXLEV", "100", "2026-04-08:EXLEV", None),
+        leg("2026-04-08", "EXLEV", "-2000", "2026-04-08:EXLEV", None),
+        leg("2026-04-08", "EXLEV", "50", "2026-04-08:EXLEV", None),
+        trade("2026-04-08", "EXLEV", "2000", "-1400.00", Effect::Opening),
+        // A cancelled buy that day moves nothing and decides nothing.
+        cancelled(trade(
+            "2026-04-08",
+            "EXLEV",
+            "300",
+            "-210.00",
+            Effect::Opening,
+        )),
+        trade("2026-04-13", "EXLEV", "-150", "5500.00", Effect::Closing),
     ];
     let r = compute(&[of(book)], EOY);
     assert!(warning(&r, "realized_splits").is_none(), "{:?}", r.warnings);
     assert_eq!(r.splits.len(), 1);
-    assert_eq!(r.splits[0].held_before, 10_000_000_000);
+    assert_eq!(r.splits[0].held_before, 6_000_000_000);
     assert!(
         r.splits[0].problems.is_empty(),
         "{:?}",
         r.splits[0].problems
     );
-    // 6,000.00 − 4,850.00 − 2,850.00, and nothing left open.
-    assert_eq!(r.short_term, amt("-1700.00"));
+    // 5,500.00 − 3,600.00 − 1,400.00, and nothing left open.
+    assert_eq!(r.short_term, amt("500.00"));
     assert!(r.open_lots.is_empty(), "{:?}", r.open_lots);
 }
 
@@ -765,15 +779,156 @@ fn a_buy_on_the_splits_day_the_broker_removed_is_split_with_the_rest() {
 #[test]
 fn a_buy_after_the_split_on_its_day_stays_after_it() {
     let book = vec![
-        trade("2026-12-02", "EXLEV", "5000", "-4850.00", Effect::Opening),
-        leg("2026-12-08", "EXLEV", "-5000", "2026-12-08:EXLEV", None),
-        leg("2026-12-08", "EXLEV", "125", "2026-12-08:EXLEV", None),
-        trade("2026-12-08", "EXLEV", "100", "-2850.00", Effect::Opening),
-        trade("2026-12-11", "EXLEV", "-225", "6000.00", Effect::Closing),
+        trade("2026-04-01", "EXLEV", "4000", "-3600.00", Effect::Opening),
+        leg("2026-04-08", "EXLEV", "-4000", "2026-04-08:EXLEV", None),
+        leg("2026-04-08", "EXLEV", "100", "2026-04-08:EXLEV", None),
+        trade("2026-04-08", "EXLEV", "100", "-1400.00", Effect::Opening),
+        trade("2026-04-13", "EXLEV", "-200", "5500.00", Effect::Closing),
     ];
     let r = compute(&[of(book)], EOY);
     assert!(warning(&r, "realized_splits").is_none(), "{:?}", r.warnings);
-    assert_eq!(r.splits[0].held_before, 5_000_000_000);
-    assert_eq!(r.short_term, amt("-1700.00"));
+    assert_eq!(r.splits[0].held_before, 4_000_000_000);
+    assert_eq!(r.short_term, amt("500.00"));
     assert!(r.open_lots.is_empty(), "{:?}", r.open_lots);
+}
+
+const PUT_100: &str = "XYZ 2026-12-18 put 100.00";
+const PUT_50: &str = "XYZ 2026-12-18 put 50.00";
+
+/// A put spread at strikes 200 and 100 through a 2-for-1 split: the 200
+/// becomes two at 100 and the 100 two at 50, whichever row comes first.
+/// The 200's new key is the 100's old one, and the two never merge.
+#[test]
+fn a_spread_whose_new_strike_is_its_other_legs_old_one_keeps_two_contracts() {
+    let put_200 = "XYZ 2026-12-18 put 200.00";
+    let opt = |date: &str, symbol: &str, qty: &str, cash: &str, effect: Effect| {
+        super::tests::option_trade(date, symbol, qty, cash, effect, "2026-12-18")
+    };
+    for high_first in [true, false] {
+        let mut opens = vec![
+            opt("2026-03-02", put_200, "1", "-900.00", Effect::Opening),
+            opt("2026-03-02", PUT_100, "-1", "300.00", Effect::Opening),
+        ];
+        if !high_first {
+            opens.reverse();
+        }
+        let mut rows = vec![trade(
+            "2026-03-01",
+            "XYZ",
+            "100",
+            "-5000.00",
+            Effect::Opening,
+        )];
+        rows.extend(opens);
+        rows.extend([
+            leg("2026-06-01", "XYZ", "-100", "fwd", Some((2, 1))),
+            leg("2026-06-01", "XYZ", "200", "fwd", None),
+            // Each leg closed under its own adjusted contract.
+            opt("2026-07-01", PUT_100, "-2", "1000.00", Effect::Closing),
+            opt("2026-07-01", PUT_50, "2", "-100.00", Effect::Closing),
+        ]);
+        let r = compute(&[of(rows)], EOY);
+        assert_eq!(r.unmatched_closes, 0, "high first: {high_first}");
+        // 1,000.00 − 900.00 on the long leg, 300.00 − 100.00 on the short.
+        assert_eq!(r.short_term, amt("300.00"), "high first: {high_first}");
+        assert_eq!(r.open_lots.len(), 1, "only the shares: {:?}", r.open_lots);
+        let mut moved: Vec<(&str, &str)> = r.splits[0]
+            .options
+            .iter()
+            .map(|a| (a.from.as_str(), a.to.as_str()))
+            .collect();
+        moved.sort();
+        assert_eq!(moved, [(PUT_100, PUT_50), (put_200, PUT_100)]);
+    }
+}
+
+/// A put bought in an earlier year and a positions capture from before a
+/// 2-for-1 split that lists it under its old contract: the capture is read
+/// under the new contract and count, so the carried put is no phantom and
+/// closes under its new contract.
+#[test]
+fn a_carried_option_is_checked_against_holdings_from_before_the_split() {
+    let mut book = of(vec![
+        leg("2026-06-01", "XYZ", "-100", "fwd", Some((2, 1))),
+        leg("2026-06-01", "XYZ", "200", "fwd", None),
+        super::tests::option_trade(
+            "2026-07-01",
+            NEW_PUT,
+            "-2",
+            "300.00",
+            Effect::Closing,
+            "2026-12-18",
+        ),
+    ]);
+    book.history = Some(LotHistory {
+        year: 2026,
+        earlier: vec![
+            trade("2025-11-03", "XYZ", "100", "-5000.00", Effect::Opening),
+            super::tests::option_trade(
+                "2025-11-03",
+                OLD_PUT,
+                "1",
+                "-200.00",
+                Effect::Opening,
+                "2026-12-18",
+            ),
+        ],
+        gap: HistoryGap {
+            year: 2024,
+            unreadable: false,
+        },
+        later: Vec::new(),
+        next_year: NextYear::Missing,
+        holdings: Holdings::Snapshot(HeldBook {
+            as_of: "2026-01-02".into(),
+            equities: BTreeMap::from([("XYZ".to_string(), 100_000_000)]),
+            options: Ok(BTreeMap::from([(OLD_PUT.to_string(), 1_000_000)])),
+            unknown: BTreeSet::new(),
+            accounts: BTreeMap::new(),
+            tagged: false,
+            default_accounts: BTreeSet::new(),
+        }),
+        feed_gaps: Vec::new(),
+        earlier_wash_only: Vec::new(),
+        later_wash_only: Vec::new(),
+    });
+    let r = compute(&[book], EOY);
+    assert!(r.phantom_lots.is_empty(), "{:?}", r.phantom_lots);
+    assert_eq!(r.unmatched_closes, 0);
+    assert_eq!(r.short_term, amt("100.00"));
+}
+
+/// A put bought in an IRA before a 2-for-1 split replaces the taxable
+/// puts sold at a loss after it: the IRA's row is re-keyed with the book's,
+/// so § 1091 sees one contract (Rev. Rul. 2008-5) and the 150.00 loss is
+/// disallowed.
+#[test]
+fn a_replacement_option_kept_off_the_books_is_re_keyed_with_them() {
+    let mut ira = super::tests::option_trade(
+        "2026-05-25",
+        OLD_PUT,
+        "1",
+        "-120.00",
+        Effect::Opening,
+        "2026-12-18",
+    );
+    ira.account = Some("SAMPLE09".into());
+    let mut pt = of(protective_put_through_a_forward_split(vec![
+        super::tests::option_trade(
+            "2026-06-10",
+            NEW_PUT,
+            "-2",
+            "50.00",
+            Effect::Closing,
+            "2026-12-18",
+        ),
+    ]));
+    pt.wash_only = vec![WashOnlyTrade {
+        trade: ira,
+        retirement: true,
+        owner: WashOwner::Household,
+    }];
+    *pt.sheltered_rows.entry("ira_roth".into()).or_default() += 1;
+    let r = compute(&[pt], EOY);
+    assert_eq!(r.wash_sales.disallowed_total, amt("150.00"));
 }

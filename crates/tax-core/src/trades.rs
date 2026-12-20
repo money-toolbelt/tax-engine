@@ -175,8 +175,8 @@ pub struct TradeCommand {
 }
 
 /// The family brokerage profile's trade feed (`crate::brokerage`): `<cli>
-/// transactions list --type TRADE` over the span. `--type TRADE` is schw's
-/// and etrd's default and fid's narrowing (fid lists every type unasked).
+/// transactions list --type TRADE` over the span, schw's default. etrd and
+/// fid read [`DELIVERY_COMMANDS`] instead, deliveries included.
 const BROKERAGE_COMMANDS: &[TradeCommand] = &[TradeCommand {
     command: |since, until| {
         vec![
@@ -293,10 +293,13 @@ pub const fn brokerage_source(b: &crate::brokerage::Brokerage) -> TradeSource {
 /// response cap); E*TRADE and Fidelity conform to it, each row naming its
 /// account. Robinhood joined 2026-08-24 (robinhood-cli PRs #9/#10,
 /// LIVE-VERIFIED): equities and options are separate endpoints, so `rhd`
-/// carries four commands (equity orders, option orders, option events and
-/// ACATS transfers), each stored under its own schema in one capture file;
-/// a capture missing any of them names it in `missing_feeds`. Windows are pinned on BOTH ends so a capture cannot bleed outside
-/// its tax year.
+/// carries five commands (equity orders, option orders, option events,
+/// ACATS transfers and stock splits), each stored under its own schema in
+/// one capture file; a capture missing any of them names it in
+/// `missing_feeds`. A capture with the splits feed reads as unreadable to
+/// a reader built before it, so every reader (the portal's wasm build
+/// among them) is upgraded before the collector writes it. Windows are
+/// pinned on BOTH ends so a capture cannot bleed outside its tax year.
 pub const TRADE_SOURCES: &[TradeSource] = &[
     // The family brokerage profile ([`brokerage_source`]).
     brokerage_source(&crate::brokerage::SCHW),
@@ -1289,9 +1292,10 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
             continue;
         };
         // Whether this feed's read asks for deliveries: a delivery row it
-        // serves with no `activity_type` then comes from a CLI that predates
-        // the family's corporate-action words, and could be a split or an
-        // expiry the figure cannot see.
+        // serves with no `activity_type`, or with one in the broker's own
+        // words, then comes from a CLI that predates the family's
+        // corporate-action words, and could be a split or an expiry the
+        // figure cannot see.
         let asks_deliveries = command.is_some_and(|c| {
             (c.command)("", "")
                 .iter()
@@ -1437,8 +1441,9 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
     }
     if unclassed_deliveries > 0 {
         caveats.push(format!(
-            "{unclassed_deliveries} delivery row(s) carry no `activity_type`, so a split or \
-             option expiry among them is not applied — update `{}` and run `{reread}`",
+            "{unclassed_deliveries} delivery row(s) carry no `activity_type`, or one in the \
+             broker's own words, so a split or option expiry among them is not applied — update \
+             `{}` and run `{reread}`",
             pt.provider
         ));
     }

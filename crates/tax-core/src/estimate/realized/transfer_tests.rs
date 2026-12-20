@@ -538,3 +538,47 @@ fn a_default_account_leg_from_an_earlier_year_joins_the_default_book() {
     assert_eq!(r.providers, vec!["aaa", "rrr"]);
     assert_eq!(r.pairs.len(), 1);
 }
+
+/// One leg of a split at the receiving broker, in action `id`.
+fn split_leg(date: &str, symbol: &str, qty: &str, ratio: Option<(i64, i64)>) -> Trade {
+    let mut t = trade(date, symbol, qty, "0", Effect::Split);
+    t.split = Some(SplitLeg {
+        action: Some(format!("{date}:{symbol}")),
+        ratio: ratio.and_then(|(n, o)| Ratio::of(n, o)),
+        cusip: None,
+        cash_in_lieu: false,
+    });
+    t
+}
+
+/// Shares transferred in, then split at the receiving broker, then sold:
+/// the lots that came with the transfer are split too, so every new share
+/// sold finds its basis. A 4-for-1 split sells 40 new shares against the
+/// 10 old ones' 1,000.00; a 1-for-10 split sells the one new share.
+#[test]
+fn shares_split_after_a_transfer_in_carry_their_lots_through_the_split() {
+    for ((new, old), held, sold) in [((4, 1), "40", "-40"), ((1, 10), "1", "-1")] {
+        let receiver = book(
+            "bbb",
+            vec![],
+            vec![
+                transfer("2026-03-05", "XYZ", "10"),
+                split_leg("2026-04-01", "XYZ", "-10", Some((new, old))),
+                split_leg("2026-04-01", "XYZ", held, None),
+                trade("2026-05-01", "XYZ", sold, "1500.00", Effect::Infer),
+            ],
+            none(),
+        );
+        let r = compute(&[sender(), receiver], EOY);
+        assert_eq!(r.unmatched_closes, 0, "{new}:{old}");
+        assert!(r.open_lots.is_empty(), "{new}:{old}: {:?}", r.open_lots);
+        assert_eq!(r.long_term, amt("500.00"), "{new}:{old}");
+        assert_eq!(r.pairs.len(), 1, "{new}:{old}");
+        assert_eq!(r.pairs[0].opened, "2025-02-03");
+        assert!(
+            r.splits[0].problems.is_empty(),
+            "{new}:{old}: {:?}",
+            r.splits[0].problems
+        );
+    }
+}

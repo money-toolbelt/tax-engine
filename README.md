@@ -176,6 +176,13 @@ there) and moves here in a later change. The other-version rule and the
 notes are new here and are not in that specification. How the portal
 finds the data root on Drive is in tax-portal's `docs/data-root.md`.
 
+A feed added to a capture (rhd's stock splits, `split-payment-list/v1`,
+in its trades captures) reads as unreadable to a reader built before it,
+which then treats that year's capture as a gap in the trades history.
+Upgrade every reader, the portal's wasm build among them, before the
+collector writes the new feed; rolling a reader back means taking those
+captures again without it.
+
 One reading differs from the predecessor's. The predecessor's positions
 registry read one mortgage servicer's loan as a rental property's. Here a
 loan is a rental property's mortgage only when an open entity linked to
