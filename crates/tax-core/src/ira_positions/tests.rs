@@ -75,6 +75,7 @@ fn run(
         married,
         designations,
         unreadable: &[],
+        passed_over: &[],
     })
 }
 
@@ -750,6 +751,7 @@ fn unreadable_as(
             as_of: "2026-10-21".into(),
             why,
         }],
+        passed_over: &[],
     })
 }
 
@@ -1168,6 +1170,7 @@ fn an_offline_feeds_own_date_dates_the_reading() {
         married: false,
         designations: &[],
         unreadable: &[],
+        passed_over: &[],
     });
     let c = &d_.components[0];
     assert_eq!(
@@ -1271,6 +1274,7 @@ fn an_unreadable_capture_is_refused_with_its_own_remedy() {
             married: false,
             designations: &[],
             unreadable: std::slice::from_ref(&torn),
+            passed_over: &[],
         })
         .owner_value(IraOwner::Taxpayer),
     );
@@ -1309,6 +1313,7 @@ fn a_closed_providers_provisional_unreadable_capture_is_excluded() {
                 as_of: "2026-10-21".into(),
                 why: positions::LeftOutWhy::Unparsed,
             }],
+            passed_over: &[],
         })
     };
     let d_ = run_closed(&[]);
@@ -1383,4 +1388,46 @@ fn a_designation_on_an_unreadable_capture_names_it() {
     assert!(why.contains("its capture of 2026-10-21"), "{why}");
     assert!(!why.contains("no captured position"), "{why}");
     assert!(!why.contains("tax pull --only positions"), "{why}");
+}
+
+/// A newer capture the reader cannot read (another version, say) is passed
+/// over for an older readable one, and named with its remedy.
+#[test]
+fn a_newer_unreadable_capture_passed_over_is_named() {
+    let mut c = live(&["2026-06-01"]);
+    c.push(Candidate::unread("2026-11-01"));
+    let (chosen, reading) = pick(&c, 2026).unwrap();
+    assert_eq!((chosen, reading), ("2026-06-01", Reading::Provisional));
+    let over: Vec<&str> = passed_over(&c, 2026, chosen)
+        .iter()
+        .map(|c| c.dir.as_str())
+        .collect();
+    assert_eq!(over, ["2026-11-01"]);
+    // One further from December 31 than the choice is not named.
+    let mut c = live(&["2026-11-01"]);
+    c.push(Candidate::unread("2026-06-01"));
+    assert!(passed_over(&c, 2026, "2026-11-01").is_empty());
+
+    let d_ = derive(&Inputs {
+        year: 2026,
+        snapshots: &[rhd("2026-10-20")],
+        entities: &[],
+        today: TODAY,
+        married: false,
+        designations: &[],
+        unreadable: &[],
+        passed_over: &[positions::LeftOut {
+            provider: "rhd".into(),
+            as_of: "2026-11-01".into(),
+            why: positions::LeftOutWhy::OtherVersion("tax-position/v2".into()),
+        }],
+    });
+    let named = d_
+        .unread
+        .iter()
+        .find(|(p, _)| p == "rhd")
+        .map(|(_, why)| why.clone())
+        .expect("named");
+    assert!(named.contains("its capture of 2026-11-01"), "{named}");
+    assert!(named.contains("update this reader"), "{named}");
 }

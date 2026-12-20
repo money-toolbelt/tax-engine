@@ -332,8 +332,9 @@ impl Candidate {
 /// one before on a tie), provisionally. Of captures with the same figures'
 /// date, the latest pull is read. An unreadable provisional capture is
 /// therefore chosen only when no capture reads, and any readable pull
-/// takes its place. Returns the chosen capture's directory date and its
-/// reading; `None` without candidates.
+/// takes its place; the unreadable captures passed over that way are
+/// [`passed_over`]'s to name. Returns the chosen capture's directory date
+/// and its reading; `None` without candidates.
 pub fn pick(candidates: &[Candidate], year: u16) -> Option<(&str, Reading)> {
     let end = year_end(year);
     // Earliest figures' date, then the latest pull.
@@ -375,6 +376,22 @@ pub fn pick(candidates: &[Candidate], year: u16) -> Option<(&str, Reading)> {
         }
     };
     Some((chosen.dir.as_str(), reading_of(&chosen.data, year)))
+}
+
+/// The unreadable candidates [`pick`] passed over for `chosen` (a directory
+/// date it returned) whose dates are nearer December 31 than the chosen
+/// one's figures: a newer capture under another version, say, that the
+/// reader cannot read yet.
+pub fn passed_over<'a>(candidates: &'a [Candidate], year: u16, chosen: &str) -> Vec<&'a Candidate> {
+    let distance = |c: &Candidate| days_after_year_end(&c.data, year).map_or(i64::MAX, i64::abs);
+    let Some(picked) = candidates.iter().find(|c| c.dir == chosen) else {
+        return Vec::new();
+    };
+    let bound = distance(picked);
+    candidates
+        .iter()
+        .filter(|c| !c.readable && c.dir != chosen && distance(c) < bound)
+        .collect()
 }
 
 /// How an IRA's owner was decided.
@@ -1025,6 +1042,11 @@ pub struct Inputs<'a> {
     /// type an IRA or a designation names it, else only named; a
     /// designation naming it points at the capture and its remedy.
     pub unreadable: &'a [positions::LeftOut],
+    /// The unreadable captures [`pick`] passed over for an older readable
+    /// one that are nearer December 31 than it ([`passed_over`]), each with
+    /// why: named in `unread`, since had they read the value would read
+    /// them.
+    pub passed_over: &'a [positions::LeftOut],
 }
 
 /// Derive every person's December 31 value from the chosen captures (see
@@ -1038,6 +1060,7 @@ pub fn derive(inputs: &Inputs) -> Derivation {
         married,
         designations,
         unreadable,
+        passed_over,
     } = *inputs;
     let mut components: Vec<Component> = Vec::new();
     let mut excluded: Vec<(String, String)> = Vec::new();
@@ -1046,6 +1069,23 @@ pub fn derive(inputs: &Inputs) -> Derivation {
     // The closed providers whose provisional capture did not read: their
     // designations are refused below as a closed provider's are.
     let mut closed_unread: Vec<&str> = Vec::new();
+    for positions::LeftOut {
+        provider,
+        as_of,
+        why,
+    } in passed_over
+    {
+        unread.push((
+            provider.clone(),
+            format!(
+                "its capture of {as_of} (`{}`), nearer December 31, is left out: {} — {}; \
+                 the value reads an older capture until it does",
+                positions::rel(as_of, provider),
+                why.reason(),
+                why.remedy()
+            ),
+        ));
+    }
     // The open providers whose chosen capture did not read, and why: a
     // designation naming one points at that capture, not at a new pull.
     let mut open_unread: Vec<(&str, String)> = Vec::new();
