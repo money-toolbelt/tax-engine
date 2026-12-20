@@ -178,6 +178,7 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
                 }));
                 split_in.push(Reached {
                     book: index,
+                    shares: old.clone(),
                     date: action.date.clone(),
                     moves,
                 });
@@ -273,6 +274,9 @@ struct Move {
 /// the contracts it re-keyed.
 struct Reached {
     book: usize,
+    /// The shares the split was of, before it: two splits of different
+    /// shares a few days apart are never gathered as one.
+    shares: String,
     date: String,
     moves: Vec<Move>,
 }
@@ -361,12 +365,13 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
                     .collect();
                 let at = gathered
                     .iter()
-                    .position(|g| g.book == s && near(&g.date, &r.date));
+                    .position(|g| g.book == s && g.shares == r.shares && near(&g.date, &r.date));
                 let entry = match at {
                     Some(i) => &mut gathered[i],
                     None => {
                         gathered.push(Reached {
                             book: s,
+                            shares: r.shares.clone(),
                             date: r.date.clone(),
                             moves: Vec::new(),
                         });
