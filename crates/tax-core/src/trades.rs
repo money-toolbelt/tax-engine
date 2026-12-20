@@ -870,8 +870,6 @@ pub fn attach_history(
     attach_history_from(store, year, current, years)
 }
 
-/// [`attach_history`] over the other years' captures already read, keyed by
-/// year (a year absent from `years` has no capture).
 /// A capture whose feeds carry a warning, or whose rows were left out, may
 /// be short.
 fn read_short(pt: &ProviderTrades) -> bool {
@@ -884,6 +882,8 @@ fn left_out(pt: &ProviderTrades) -> usize {
     pt.malformed_rows + pt.unknown_state_rows + pt.unidentified.rows
 }
 
+/// [`attach_history`] over the other years' captures already read, keyed by
+/// year (a year absent from `years` has no capture).
 fn attach_history_from(
     store: &Store,
     year: u16,
@@ -1220,9 +1220,9 @@ pub fn read_captures(
 /// is one whose lot history read such a capture
 /// ([`ProviderTrades::short_history`]).
 ///
-/// [`check_replayed`] runs after the replay. Both must pass before
-/// [`crate::estimate::reprice_stamped_gains`] prices from it.
-pub fn check_replay(
+/// [`check_replayed`] runs after the replay;
+/// [`crate::estimate::reprice_from_trades`] runs both.
+pub(crate) fn check_replay(
     books: &[ProviderTrades],
     scenario: &crate::estimate::scenario::Scenario,
 ) -> Result<(), CliError> {
@@ -1302,7 +1302,7 @@ pub fn check_replay(
 /// (a household's first captured year reads the same way, so the gap
 /// itself is not refused). Its figure would then understate the gain, so
 /// a scenario with a trade-stamped gain is not repriced from it.
-pub fn check_replayed(
+pub(crate) fn check_replayed(
     realized: &crate::estimate::realized::RealizedYtd,
     scenario: &crate::estimate::scenario::Scenario,
 ) -> Result<(), CliError> {

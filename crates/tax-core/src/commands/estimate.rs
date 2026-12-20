@@ -141,7 +141,15 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
             })
             .collect::<Vec<_>>(),
     });
-    let mut replay = crate::trades::check_replay(&captured_trades, &scenario);
+    // Saved gains repriced from the stored trades, checked; `Ok(None)` when
+    // nothing is trade-stamped.
+    let replay = crate::estimate::reprice_from_trades(
+        &params,
+        &scenario,
+        &estimate,
+        &captured_trades,
+        realized.as_ref(),
+    );
     // Realized gains from captured trades, from the bundle: present only when
     // a trades capture exists for the year. Figures only — the analysis's own
     // warnings join the top-level `warnings[]` below, the same split the MA
@@ -222,14 +230,7 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         // which is at serde_json's recursion limit).
         payload["realized"]["education_rows"] = json!(r.education_rows);
         payload["realized"]["splits"] = json!(splits_json(r));
-        if replay.is_ok() {
-            replay = crate::trades::check_replayed(r, &scenario);
-        }
-        if let Some(repriced) = replay
-            .as_ref()
-            .ok()
-            .and_then(|_| crate::estimate::reprice_stamped_gains(&params, &scenario, &estimate, r))
-        {
+        if let Ok(Some(repriced)) = &replay {
             payload["realized"]["recalculation"] = json!({
                 "federal_tax": repriced.total_liability.money(),
                 "balance_signed": repriced.balance.money(),
