@@ -764,3 +764,51 @@ fn an_option_received_before_a_split_is_re_keyed_at_its_sender_too() {
     assert_eq!(r.short_term, amt("100.00"));
     assert_eq!(r.open_lots.len(), 1, "only the shares: {:?}", r.open_lots);
 }
+
+/// Puts at strikes 40 and 20, both received by linked transfer before a
+/// 2-for-1 split at the receiving broker: the sender's lots are re-keyed
+/// together, so the 40 becomes two at 20 and the 20 two at 10, in either
+/// row order, and each closes against its own cost.
+#[test]
+fn a_spread_received_before_a_split_keeps_two_contracts_at_its_sender() {
+    let put = |strike: &str| format!("XYZ 2026-12-18 put {strike}");
+    let opt = |date: &str, symbol: &str, qty: &str, cash: &str, effect: Effect| {
+        super::tests::option_trade(date, symbol, qty, cash, effect, "2026-12-18")
+    };
+    for high_first in [true, false] {
+        let mut opens = vec![
+            (put("40.00"), "-500.00", "2026-03-02"),
+            (put("20.00"), "-100.00", "2026-03-03"),
+        ];
+        if !high_first {
+            opens.reverse();
+        }
+        let mut sent = Vec::new();
+        let mut received = vec![trade(
+            "2026-03-01",
+            "XYZ",
+            "100",
+            "-5000.00",
+            Effect::Opening,
+        )];
+        for (symbol, cash, day) in &opens {
+            sent.push(opt("2026-02-02", symbol, "1", cash, Effect::Opening));
+            sent.push(transfer(day, symbol, "-1"));
+            let arrived = format!("2026-03-{:02}", day[8..].parse::<u32>().unwrap() + 3);
+            received.push(transfer(&arrived, symbol, "1"));
+        }
+        received.extend([
+            split_leg("2026-06-01", "XYZ", "-100", Some((2, 1))),
+            split_leg("2026-06-01", "XYZ", "200", None),
+            opt("2026-07-01", &put("20.00"), "-2", "800.00", Effect::Closing),
+            opt("2026-07-01", &put("10.00"), "-2", "160.00", Effect::Closing),
+        ]);
+        let sender = book("aaa", vec![], sent, holding("2026-05-01", &[]));
+        let receiver = book("bbb", vec![], received, none());
+        let r = compute(&[sender, receiver], EOY);
+        assert_eq!(r.unmatched_closes, 0, "high first: {high_first}");
+        // 800.00 − 500.00 and 160.00 − 100.00.
+        assert_eq!(r.short_term, amt("360.00"), "high first: {high_first}");
+        assert_eq!(r.open_lots.len(), 1, "only the shares: {:?}", r.open_lots);
+    }
+}

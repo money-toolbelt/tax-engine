@@ -163,21 +163,22 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
                 }
             }
             if let Some((old, new, ratio)) = &done {
-                split_in.push(Reached {
-                    book: index,
+                // The shares and the contracts it re-keyed, together.
+                let mut moves = vec![Move {
                     old: old.clone(),
                     new: new.clone(),
-                    date: action.date.clone(),
                     ratio: *ratio,
-                });
-                // Its re-keyed contracts are followed the same way.
-                split_in.extend(record.options.iter().map(|o| Reached {
-                    book: index,
+                }];
+                moves.extend(record.options.iter().map(|o| Move {
                     old: o.from.clone(),
                     new: o.to.clone(),
-                    date: action.date.clone(),
                     ratio: o.ratio,
                 }));
+                split_in.push(Reached {
+                    book: index,
+                    date: action.date.clone(),
+                    moves,
+                });
             }
             if let Some((old, new, ratio)) = done {
                 let seen = applied
@@ -256,27 +257,36 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
     records
 }
 
-/// A split applied to a book's rows of `old` dated before `date`.
-struct Reached {
-    book: usize,
+/// One instrument a split restated: the shares, or a contract on them.
+#[derive(Clone)]
+struct Move {
     old: String,
     new: String,
-    date: String,
     ratio: Ratio,
+}
+
+/// A split applied to a book's rows dated before `date`: its shares and
+/// the contracts it re-keyed.
+struct Reached {
+    book: usize,
+    date: String,
+    moves: Vec<Move>,
 }
 
 /// How far apart two brokers may date one split: one dates it by the
 /// exchange's day, another by the payment's.
 const SAME_SPLIT_DAYS: i64 = 7;
 
-/// Shares a book received by a linked transfer before its split arrive as
-/// the sending book's lots, which the split's rows never reached. The
-/// sending book's rows of the instrument dated before the split (its
-/// transfers out and any sale between them included) and its positions
-/// capture are restated by the same split, once per sender, so the lots it
-/// sends are in the new shares. A sender with its own split of the
-/// instrument within [`SAME_SPLIT_DAYS`] restated them already. The
-/// sender's own receipts before the split are followed the same way.
+/// Shares or contracts a book received by a linked transfer before its
+/// split arrive as the sending book's lots, which the split's rows never
+/// reached. The sending book's rows of each instrument dated before the
+/// split (its transfers out and any sale between them included) and its
+/// positions capture are restated by the same split, once per sender, and
+/// all of a split's instruments together, as [`adjust_options`] does, so
+/// one contract's new key never takes in another's rows. A sender with its
+/// own split of the instrument within [`SAME_SPLIT_DAYS`] restated them
+/// already. The sender's own receipts before the split are followed the
+/// same way.
 fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
     let near = |a: &str, b: &str| match (
         crate::core::time::iso_days(a),
@@ -288,7 +298,11 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
     // Every (book, instrument, split day) restated, its own splits first.
     let mut done: Vec<(usize, String, String)> = reached
         .iter()
-        .map(|r| (r.book, r.old.clone(), r.date.clone()))
+        .flat_map(|r| {
+            r.moves
+                .iter()
+                .map(|m| (r.book, m.old.clone(), r.date.clone()))
+        })
         .collect();
     let link_of = |t: &Trade| t.transfer.as_ref().and_then(|l| l.link);
     // In the order the splits were applied, so a second split of the
@@ -301,9 +315,9 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
             .flat_map(|&span| rows(&books[r.book], span))
             .filter(|t| {
                 t.quantity > 0
-                    && t.symbol == r.new
                     && t.restated.is_some()
                     && t.date.as_str() <= r.date.as_str()
+                    && r.moves.iter().any(|m| t.symbol == m.new)
             })
             .filter_map(link_of)
             .collect();
@@ -313,8 +327,10 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
                 i != r.book
                     && SPANS.iter().flat_map(|&span| rows(b, span)).any(|t| {
                         t.quantity < 0
-                            && (t.symbol == r.old || t.symbol == r.new)
                             && link_of(t) == Some(link)
+                            && r.moves
+                                .iter()
+                                .any(|m| t.symbol == m.old || t.symbol == m.new)
                     })
             });
             if let Some(s) = sender.filter(|s| !senders.contains(s)) {
@@ -322,28 +338,60 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
             }
         }
         for s in senders {
-            let restated = done
+            let moves: Vec<Move> = r
+                .moves
                 .iter()
-                .any(|(b, old, date)| *b == s && *old == r.old && near(date, &r.date));
-            if restated {
+                .filter(|m| {
+                    !done
+                        .iter()
+                        .any(|(b, old, date)| *b == s && *old == m.old && near(date, &r.date))
+                })
+                .cloned()
+                .collect();
+            if moves.is_empty() {
                 continue;
             }
-            restate_rows(&mut books[s], &r.old, &r.new, &r.date, false, r.ratio);
-            scale_holdings(&mut books[s], &r.old, &r.new, &r.date, r.ratio);
-            let contract = OptionAdjustment {
-                from: r.old.clone(),
-                to: r.new.clone(),
-                ratio: r.ratio,
-            };
-            scale_held_options(&mut books[s], &r.date, std::slice::from_ref(&contract));
-            done.push((s, r.old.clone(), r.date.clone()));
+            // Parked first, then renamed, so each row is restated once.
+            let parked = |i: usize| format!("\u{1}transfer split {i}");
+            for (i, m) in moves.iter().enumerate() {
+                restate_rows(&mut books[s], &m.old, &parked(i), &r.date, false, m.ratio);
+            }
+            for (i, m) in moves.iter().enumerate() {
+                rename(&mut books[s], &parked(i), &m.new);
+                scale_holdings(&mut books[s], &m.old, &m.new, &r.date, m.ratio);
+            }
+            let contracts: Vec<OptionAdjustment> = moves
+                .iter()
+                .map(|m| OptionAdjustment {
+                    from: m.old.clone(),
+                    to: m.new.clone(),
+                    ratio: m.ratio,
+                })
+                .collect();
+            scale_held_options(&mut books[s], &r.date, &contracts);
+            done.extend(moves.iter().map(|m| (s, m.old.clone(), r.date.clone())));
             work.push(Reached {
                 book: s,
-                old: r.old.clone(),
-                new: r.new.clone(),
                 date: r.date.clone(),
-                ratio: r.ratio,
+                moves,
             });
+        }
+    }
+}
+
+/// Every row of the book, and its share leg, under `from` renamed `to`.
+fn rename(book: &mut ProviderTrades, from: &str, to: &str) {
+    for span in SPANS {
+        let Some(rows) = rows_mut(book, span) else {
+            continue;
+        };
+        for t in rows.iter_mut() {
+            if t.symbol == from {
+                t.symbol = to.to_string();
+            }
+            if let Some(d) = t.delivery.as_mut().filter(|d| d.symbol == from) {
+                d.symbol = to.to_string();
+            }
         }
     }
 }
@@ -903,20 +951,7 @@ fn adjust_options(
         }
     }
     for (i, plan) in plans.iter().enumerate() {
-        let key = parked(i);
-        for span in SPANS {
-            let Some(rows) = rows_mut(book, span) else {
-                continue;
-            };
-            for t in rows.iter_mut() {
-                if t.symbol == key {
-                    t.symbol = plan.to.clone();
-                }
-                if let Some(d) = t.delivery.as_mut().filter(|d| d.symbol == key) {
-                    d.symbol = plan.to.clone();
-                }
-            }
-        }
+        rename(book, &parked(i), &plan.to);
     }
     scale_held_options(book, date, &plans);
     record.options.extend(plans);
