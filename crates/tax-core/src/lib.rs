@@ -37,3 +37,4 @@ pub mod provenance;
 pub mod rental;
 pub mod stamps;
 pub mod store;
+pub mod trades;

@@ -142,6 +142,8 @@ mod history_tests;
 #[cfg(test)]
 mod retirement_tests;
 #[cfg(test)]
+mod scale_tests;
+#[cfg(test)]
 mod section_1256_tests;
 #[cfg(test)]
 mod split_tests;

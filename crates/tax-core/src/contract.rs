@@ -79,6 +79,27 @@ impl ContractId {
     pub fn expiry(&self) -> &str {
         &self.expiry
     }
+
+    /// A call (`true`) or a put.
+    pub(crate) fn is_call(&self) -> bool {
+        self.kind == OptionKind::Call
+    }
+
+    /// The strike in cents, a fraction of a cent dropped; `None` when the
+    /// strike is not a decimal number.
+    pub(crate) fn strike_cents(&self) -> Option<i64> {
+        let (whole, fraction) = self.strike.split_once('.').unwrap_or((&self.strike, ""));
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        if !digits(whole) || !(fraction.is_empty() || digits(fraction)) {
+            return None;
+        }
+        let cents: String = fraction.chars().chain("00".chars()).take(2).collect();
+        whole
+            .parse::<i64>()
+            .ok()?
+            .checked_mul(100)?
+            .checked_add(cents.parse::<i64>().ok()?)
+    }
 }
 
 fn is_iso_date(s: &str) -> bool {
@@ -195,6 +216,22 @@ pub fn normalize_occ_symbol(symbol: &str) -> (String, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parsed_key_gives_its_kind_and_strike_in_cents() {
+        let id = ContractId::parse("SAMPL 2026-03-20 call 55.00").unwrap();
+        assert!(id.is_call());
+        assert_eq!(id.strike_cents(), Some(5_500));
+        let id = ContractId::parse("SAMPL 2026-03-20 put 2.125").unwrap();
+        assert!(!id.is_call());
+        assert_eq!(id.strike_cents(), Some(212));
+        assert_eq!(
+            ContractId::parse("SAMPL 2026-03-20 put 7")
+                .unwrap()
+                .strike_cents(),
+            Some(700)
+        );
+    }
 
     #[test]
     fn the_key_round_trips_through_parse() {
