@@ -42,6 +42,9 @@ pub const INCOME_SCHEMA: &str = "tax-income/v1";
 
 /// One provider's income feeds.
 pub struct IncomeSource {
+    /// Capabilities of the row readers, independent of which payments occurred.
+    pub dividends: bool,
+    pub interest: bool,
     pub source_cli: &'static str,
     pub commands: &'static [IncomeCommand],
 }
@@ -88,6 +91,8 @@ pub enum FeedRead {
 pub const INCOME_SOURCES: &[IncomeSource] = &[
     IncomeSource {
         source_cli: "rhd",
+        dividends: true,
+        interest: true,
         commands: &[
             IncomeCommand {
                 command: |since, until| {
@@ -123,6 +128,8 @@ pub const INCOME_SOURCES: &[IncomeSource] = &[
     },
     IncomeSource {
         source_cli: "sfi",
+        dividends: false,
+        interest: true,
         commands: &[
             IncomeCommand {
                 command: |since, until| {
@@ -159,6 +166,8 @@ pub const INCOME_SOURCES: &[IncomeSource] = &[
     },
     IncomeSource {
         source_cli: "alp",
+        dividends: true,
+        interest: true,
         commands: &[IncomeCommand {
             command: |since, until| {
                 vec![
@@ -177,6 +186,8 @@ pub const INCOME_SOURCES: &[IncomeSource] = &[
     },
     IncomeSource {
         source_cli: "m1f",
+        dividends: true,
+        interest: false,
         commands: &[IncomeCommand {
             command: |since, until| {
                 vec![
@@ -244,6 +255,8 @@ const TYPED_BROKERAGE_COMMANDS: &[IncomeCommand] = &[IncomeCommand {
 pub const fn brokerage_source(b: &crate::brokerage::Brokerage) -> IncomeSource {
     IncomeSource {
         source_cli: b.cli,
+        dividends: !b.income_feed.types().is_empty(),
+        interest: !b.income_feed.types().is_empty(),
         commands: match b.income_feed {
             crate::brokerage::IncomeFeed::Combined => COMBINED_BROKERAGE_COMMANDS,
             crate::brokerage::IncomeFeed::Typed => TYPED_BROKERAGE_COMMANDS,

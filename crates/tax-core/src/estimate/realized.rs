@@ -591,6 +591,11 @@ pub struct ProviderTrades {
     /// (`crate::feed_warning`): its rows may be incomplete, so the realized
     /// figure and the wash-sale look-back say so.
     pub feed_warnings: Vec<crate::feed_warning::FeedWarning>,
+    /// The lot-history years (earlier, or the next) whose capture carried a
+    /// feed warning or left rows out (malformed, with no state or no
+    /// symbol): lots read from them may be short, so saved gains are not
+    /// repriced from them (`crate::trades::check_replay`).
+    pub short_history: Vec<u16>,
     /// The account numbers the provider marks as its login's default, from
     /// every capture the rows were read from (the year's and its
     /// neighbours'): a row naming one of them belongs to the default book
@@ -650,4 +655,7 @@ pub struct ProviderTrades {
     /// each read year's into [`LotHistory::feed_gaps`]; the engine reads
     /// them there.
     pub missing_feeds: Vec<String>,
+    /// First required payload absent from this book or its attached history.
+    /// An older revision of a present feed is a separate, reported caveat.
+    pub absent_feed: Option<&'static str>,
 }

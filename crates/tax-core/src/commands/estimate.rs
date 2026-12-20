@@ -141,6 +141,7 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
             })
             .collect::<Vec<_>>(),
     });
+    let mut replay = crate::trades::check_replay(&captured_trades, &scenario);
     // Realized gains from captured trades, from the bundle: present only when
     // a trades capture exists for the year. Figures only — the analysis's own
     // warnings join the top-level `warnings[]` below, the same split the MA
@@ -221,6 +222,20 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         // which is at serde_json's recursion limit).
         payload["realized"]["education_rows"] = json!(r.education_rows);
         payload["realized"]["splits"] = json!(splits_json(r));
+        if replay.is_ok() {
+            replay = crate::trades::check_replayed(r, &scenario);
+        }
+        if let Some(repriced) = replay
+            .as_ref()
+            .ok()
+            .and_then(|_| crate::estimate::reprice_stamped_gains(&params, &scenario, &estimate, r))
+        {
+            payload["realized"]["recalculation"] = json!({
+                "federal_tax": repriced.total_liability.money(),
+                "balance_signed": repriced.balance.money(),
+                "balance_change": (repriced.balance - estimate.balance).money(),
+            });
+        }
         // Added in tax-engine, beside the predecessor's fields: the figure by
         // the month of each sale and by book and symbol.
         payload["realized"]["by_month"] = json!(by_month_json(r, year));
@@ -236,6 +251,9 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
     payload["facts"] = facts_view(store, year, as_of, &scenario);
     // Warnings sit last in the DTO so the text renderer ends on them.
     payload["warnings"] = warnings(&estimate);
+    if let (Err(reason), Some(arr)) = (replay, payload["warnings"].as_array_mut()) {
+        arr.push(json!({"code":"trade_replay_unavailable", "message":format!("Cannot reprice saved gains from stored trades. {reason}")}));
+    }
     // The headroom ran in the command (not the engine), so the engine's
     // `note_pending` can't reach it — surface the pending-param warning here when
     // the pending 401(k) limit actually moved a published figure (a 401(k) account
@@ -286,9 +304,12 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
     }
     // A file by year that a closed entity's login keeps: the open one's share is in no
     // figure. A registry that does not read is its own check's (`tax doctor`).
-    let missing = store
-        .load_entities()
-        .and_then(|entities| crate::capture_store::missing(store, &entities, Some(year), as_of));
+    let missing = store.load_entities().and_then(|entities| {
+        if let Some(arr) = payload["warnings"].as_array_mut() {
+            arr.extend(investment_coverage(&entities));
+        }
+        crate::capture_store::missing(store, &entities, Some(year), as_of)
+    });
     let missing = match missing {
         Ok(missing) => crate::capture_store::missing_warning(year, &missing),
         Err(e) => Some(json!({
@@ -798,6 +819,52 @@ fn phantom_lots_json(r: &crate::estimate::realized::RealizedYtd) -> Value {
         })
         .collect();
     v
+}
+
+/// A balance feed alone says nothing about realized gains. Unlinked figures
+/// are household totals and cannot prove coverage of a particular broker.
+fn investment_coverage(entities: &[crate::store::Entity]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for entity in entities {
+        let Some(cli) = entity.source_cli.as_deref() else {
+            continue;
+        };
+        if entity.lifecycle() == crate::store::EntityStatus::Closed {
+            continue;
+        }
+        let expects = |form: &str| {
+            entity.expected_forms.iter().any(|f| {
+                f.eq_ignore_ascii_case(form)
+                    || (entity.kind == "brokerage" && f.eq_ignore_ascii_case("1099"))
+            })
+        };
+        let mut missing = Vec::new();
+        let missing_sales = expects("1099-B") && crate::trades::source_for(cli).is_none();
+        if missing_sales {
+            missing.push("realized gains and losses after wash sales");
+        }
+        let income = crate::income::source_for(cli);
+        if expects("1099-DIV") && !income.is_some_and(|source| source.dividends) {
+            missing.push("dividends");
+        }
+        if expects("1099-INT") && !income.is_some_and(|source| source.interest) {
+            missing.push("interest");
+        }
+        if !missing.is_empty() {
+            let harvest = if missing_sales {
+                " Harvest activity amounts alone do not establish losses."
+            } else {
+                ""
+            };
+            warnings.push(json!({
+                "code": "investment_capture_gap",
+                "provider": cli,
+                "missing": missing,
+                "message": format!("{} ({cli}) has no automatic capture for {}. Compare tax reports with any amounts already included in the scenario.{harvest}", entity.name, missing.join(", ")),
+            }));
+        }
+    }
+    warnings
 }
 
 fn warnings(e: &Estimate) -> Value {

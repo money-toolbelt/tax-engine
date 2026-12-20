@@ -524,8 +524,8 @@ pub fn read_dir(store: &Store, year_dir: &str, schema: &str) -> Result<Vec<Captu
     let contents = store.backend().read_files(&rels)?;
     let files = rels
         .into_iter()
-        .zip(names.iter().zip(contents))
-        .filter_map(|(rel, (name, content))| Some((rel, capture_file(name, content, schema)?)))
+        .zip(contents)
+        .filter_map(|(rel, content)| capture_file(&rel, content, schema).map(|f| (rel, f)))
         .collect();
     settle(store, files)
 }
@@ -540,11 +540,10 @@ pub fn read_one_split(
     rel: &str,
     schema: &str,
 ) -> Result<(Vec<Value>, Vec<Unread>), CliError> {
-    let name = rel.rsplit('/').next().unwrap_or(rel);
     let file = store
         .backend()
         .read_file(rel)?
-        .and_then(|content| capture_file(name, Some(content), schema));
+        .and_then(|content| capture_file(rel, Some(content), schema));
     split(settle(
         store,
         file.into_iter().map(|f| (rel.to_string(), f)).collect(),
@@ -555,7 +554,8 @@ pub fn read_one_split(
 /// file (gone since the listing, not JSON, or another version of `schema`
 /// — [`same_family`] — that this reader cannot read), or `None` for a file
 /// under an unrelated schema.
-fn capture_file(name: &str, content: Option<String>, schema: &str) -> Option<CaptureFile> {
+fn capture_file(rel: &str, content: Option<String>, schema: &str) -> Option<CaptureFile> {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
     let torn = || CaptureFile::Torn {
         provider: name.trim_end_matches(".json").to_string(),
     };
@@ -567,9 +567,20 @@ fn capture_file(name: &str, content: Option<String>, schema: &str) -> Option<Cap
     };
     match snap.get("schema").and_then(Value::as_str) {
         // A capture names its provider; one that does not cannot be read
-        // as anyone's, so it is named by its file.
+        // as anyone's, so it is named by its file. A trades capture whose
+        // year or provider is not its path's, or with no sources, is torn
+        // too: a wrong year or broker is never used as another book. The
+        // same check covers a single year's read and the batched lot
+        // history.
         Some(found)
-            if found == schema && snap.get("provider").and_then(Value::as_str).is_none() =>
+            if found == schema
+                && (snap.get("provider").and_then(Value::as_str).is_none()
+                    || (schema == crate::trades::TRADES_SCHEMA
+                        && !crate::trades::valid_envelope(
+                            &snap,
+                            year_of(rel),
+                            name.trim_end_matches(".json"),
+                        ))) =>
         {
             Some(torn())
         }
@@ -657,9 +668,9 @@ impl YearListing {
         let mut out: BTreeMap<u16, Vec<CaptureFile>> = BTreeMap::new();
         let mut years: Vec<u16> = Vec::new();
         let mut files: Vec<(String, CaptureFile)> = Vec::new();
-        for (((year, name), content), rel) in wanted.into_iter().zip(contents).zip(rels) {
+        for (((year, _), content), rel) in wanted.into_iter().zip(contents).zip(rels) {
             out.entry(year).or_default();
-            if let Some(file) = capture_file(name, content, schema) {
+            if let Some(file) = capture_file(&rel, content, schema) {
                 years.push(year);
                 files.push((rel, file));
             }

@@ -34,6 +34,8 @@ pub mod private_activity;
 pub mod pub15t;
 pub mod realized;
 pub mod rental_projection;
+#[cfg(test)]
+mod reprice_tests;
 pub mod retirement;
 pub mod return_of_capital;
 pub mod savings;
@@ -216,6 +218,45 @@ fn burn_trailed(scenario: &scenario::Scenario) -> bool {
         .as_ref()
         .and_then(|m| m.get(savings::BURN_PATH))
         .is_some_and(|e| crate::provenance::describes_live(e, Some(live)))
+}
+
+/// Price just the machine-owned figures that changed. Keep manually reconciled
+/// and unlinked amounts. A split-only household needs per-owner routing first.
+/// Call it only once [`crate::trades::check_replay`] (before the replay)
+/// and [`crate::trades::check_replayed`] (after it) both pass: a replay
+/// from short or partial captures would price the wrong gain.
+pub fn reprice_stamped_gains(
+    params: &params::Params,
+    scenario: &scenario::Scenario,
+    base: &Estimate,
+    realized: &realized::RealizedYtd,
+) -> Option<Estimate> {
+    let stamps = scenario.pulled.as_ref()?;
+    let mut figures = scenario.figures.clone();
+    if figures.is_empty() && scenario.filing_split.is_some() {
+        return None;
+    }
+    // Machine-owned: stamped by the trades fill, and not reconciled since.
+    // A `sources` entry that still describes the live figure wins over the
+    // stamp, as in `provenance::trail`.
+    let owned = |field: &str, live: amount::Amount| {
+        stamps
+            .get(field)
+            .is_some_and(|s| s.provider == scenario::TRADES_FILL_SOURCE)
+            && !scenario
+                .sources
+                .as_ref()
+                .and_then(|m| m.get(field))
+                .is_some_and(|e| crate::provenance::describes_live(e, Some(live)))
+    };
+    if owned("short_term_gains", scenario.figures.short_term_gains) {
+        figures.short_term_gains = realized.short_term;
+    }
+    if owned("long_term_gains", scenario.figures.long_term_gains) {
+        figures.long_term_gains = realized.long_term;
+    }
+    (figures != scenario.figures)
+        .then(|| compute_as(params, &figures, base.filing_status, &base.as_of))
 }
 
 /// The scenario figures with the trades' realized gains in the gains lines,

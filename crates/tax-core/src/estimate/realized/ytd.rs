@@ -494,8 +494,7 @@ impl RealizedYtd {
 
     /// Engine-side consistency rail: when the scenario's `short_term_gains`
     /// or `long_term_gains` differs numerically from the trades-computed
-    /// figure, say so — the derived pull fills never clobber an existing
-    /// figure, so a stale or hand-entered value can silently diverge from the
+    /// figure, say so. A stale pull or a hand-entered value can diverge from the
     /// captured trades. The long-term side is checked only when the trades
     /// hold a long-term figure: `long_term_gains` also carries gains the
     /// captures never see (a fund's distributions, another brokerage), and
@@ -526,8 +525,8 @@ impl RealizedYtd {
                     message: format!(
                         "the scenario's {field} ({}) differs from the figure computed from \
                          captured trades ({}) — the estimate above uses the scenario's; \
-                         update it by hand, or clear it to 0 and re-run `tax pull` to \
-                         refresh the derived fill",
+                         preview `tax pull --stored-trades` for the same year. Reconcile \
+                         hand entries separately against broker statements",
                         scenario.money(),
                         computed.money()
                     ),

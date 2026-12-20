@@ -100,6 +100,9 @@ fn a_year_directory_capture_of_another_login_is_noted() {
     let (_tmp, store) = household(&["home"]);
     let mut gone = capture(Some("gone"), "2026-12-01");
     gone["schema"] = json!("tax-trades/v1");
+    gone["year"] = json!(2026);
+    gone["provider"] = json!("vgd");
+    gone["sources"] = json!({ "brokerage-transaction-list/v1": {} });
     write(&store, "trades/2026/vgd.json", &gone, "capture").unwrap();
     let read = read_dir(&store, "trades/2026", "tax-trades/v1").unwrap();
     let [CaptureFile::OtherLogin { provider, why, .. }] = read.as_slice() else {
@@ -117,8 +120,12 @@ fn a_year_directory_capture_of_another_login_is_noted() {
 fn another_version_of_the_schema_is_torn() {
     let read = |schema: &str| {
         capture_file(
-            "vgd.json",
-            Some(json!({ "schema": schema, "provider": "vgd" }).to_string()),
+            "trades/2026/vgd.json",
+            Some(
+                json!({ "schema": schema, "year": 2026, "provider": "vgd",
+                        "sources": { "brokerage-transaction-list/v1": {} } })
+                .to_string(),
+            ),
             "tax-trades/v1",
         )
     };
