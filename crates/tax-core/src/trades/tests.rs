@@ -963,6 +963,11 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
     // so it is counted, never dropped.
     let mut odd = order("r0", "2026-07-03", "OTHER", "buy", "100.00");
     odd.as_object_mut().unwrap().remove("state");
+    // An IRA order of no quantity does not read, and one with no symbol
+    // names no security: both counted, with the latter's cash.
+    let mut empty = order("r5", "2026-07-04", "OTHER", "buy", "100.00");
+    empty["quantity"] = json!("0");
+    let nameless = order("r6", "2026-07-05", "", "buy", "250.00");
     let rhd = assemble(
         "rhd",
         2026,
@@ -977,7 +982,9 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
                            "SAMPLE03", "ira_roth", false),
                     tagged(order("r1", "2026-07-01", "OTHER", "buy", "800.00"),
                            "SAMPLE03", "ira_roth", false),
-                    tagged(odd, "SAMPLE03", "ira_roth", false)
+                    tagged(odd, "SAMPLE03", "ira_roth", false),
+                    tagged(empty, "SAMPLE03", "ira_roth", false),
+                    tagged(nameless, "SAMPLE03", "ira_roth", false)
                 ]}),
             ),
             (
@@ -999,8 +1006,11 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
     assert_eq!(alp.transfer_fees.len(), 1);
     assert_eq!(alp.transfer_fees[0].amount, Amount::parse("25.00").unwrap());
     let rhd = provider_trades(&rhd).expect("lifts");
-    assert_eq!(rhd.sheltered_rows.get("ira_roth"), Some(&3));
+    assert_eq!(rhd.sheltered_rows.get("ira_roth"), Some(&5));
     assert_eq!(rhd.unknown_state_rows, 1);
+    assert_eq!(rhd.malformed_rows, 1);
+    assert_eq!(rhd.unidentified.rows, 1);
+    assert_eq!(rhd.unidentified.cash, Amount::parse("-250.00").unwrap());
     assert_eq!(rhd.trades.len(), 1);
     assert_eq!(rhd.trades[0].account.as_deref(), Some("SAMPLE02"));
     // The IRA's trades realize nothing here but stay for the wash-sale
@@ -1033,7 +1043,7 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
         .iter()
         .find(|w| w.code == "realized_wash_sales")
         .expect("the wash scope");
-    assert!(wash.message.contains("ira_roth: 3"), "{}", wash.message);
+    assert!(wash.message.contains("ira_roth: 5"), "{}", wash.message);
     assert!(!codes.contains(&"realized_cash_check"), "{:?}", r.warnings);
     assert!(book.agrees(), "{}", book.reconciliation());
     assert_eq!(book.rows.len(), 1);

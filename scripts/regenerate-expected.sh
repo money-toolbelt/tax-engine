@@ -19,7 +19,10 @@ fixtures="$repo/crates/tax-core/tests/fixtures/households"
 
 # Untracked files count too: cargo can build one (a new bin, a build.rs, a
 # .cargo/config.toml) that the stamped commit does not hold.
-if [ -n "$(git -C "$tax_cli" status --porcelain)" ]; then
+# Assigned first so a failing `git status` stops the script (set -e), and
+# untracked files asked for whatever the git config says.
+status="$(git -C "$tax_cli" status --porcelain --untracked-files=normal)"
+if [ -n "$status" ]; then
   echo "the predecessor checkout $tax_cli has uncommitted or untracked files; commit, stash or remove them first" >&2
   exit 1
 fi

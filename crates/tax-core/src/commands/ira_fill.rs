@@ -24,8 +24,9 @@ pub(super) struct YearEndCaptures {
     /// and why (absent, torn, another version, another login's): never
     /// skipped silently, since its IRAs would be missing from the sum.
     pub unreadable: Vec<positions::LeftOut>,
-    /// Each unreadable capture passed over for an older readable one that
-    /// is nearer December 31 ([`ira_positions::passed_over`]), and why.
+    /// Each unreadable capture, nearer December 31, passed over for a
+    /// readable one farther from it ([`ira_positions::passed_over`]), and
+    /// why.
     pub passed_over: Vec<positions::LeftOut>,
 }
 

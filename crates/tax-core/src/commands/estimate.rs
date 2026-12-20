@@ -324,8 +324,9 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
     // sales of shares a return of capital was paid on.
     let wants_private_activity = estimate.tax_exempt_interest.is_positive()
         && !figure_owned(&raw_scenario, PRIVATE_ACTIVITY_FIELD);
-    // A failed read is the pull's to name for the AMT check; the realized
-    // gains name it themselves (`realized_return_of_capital`).
+    // A failed or torn read is named by both checks: the AMT check in
+    // `amt_private_activity_not_checked`, the realized gains in
+    // `realized_return_of_capital`.
     let income = if wants_private_activity || realized.is_some() {
         match crate::income::read_captures(store, year) {
             Ok((stored, torn)) => IncomeCaptures {
@@ -343,12 +344,17 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
     };
     if wants_private_activity {
         let mut unread: Vec<String> = income.error.iter().cloned().collect();
-        unread.extend(
-            income
-                .torn
-                .iter()
-                .map(|t| format!("`{}` does not read", crate::income::rel(year, &t.provider))),
-        );
+        unread.extend(income.torn.iter().map(|t| match &t.other_login {
+            // Left out on purpose, with its own reason and remedy.
+            Some((_, why)) => why.clone(),
+            None => format!(
+                "`{}` does not read (it does not parse, or it is under another version of its \
+                 schema): take it again with `tax pull --year {year} --only income --provider {} \
+                 --force`",
+                crate::income::rel(year, &t.provider),
+                t.provider
+            ),
+        }));
         match private_activity_unknown(&income.stored, &params, &scenario, &estimate, as_of) {
             Ok(Some((block, warning))) => {
                 payload["amt"]["private_activity_unknown"] = block;

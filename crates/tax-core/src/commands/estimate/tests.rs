@@ -220,8 +220,46 @@ fn an_unread_income_capture_leaves_the_private_activity_unchecked() {
         .filter(|w| w["code"] == "amt_private_activity_not_checked")
         .collect();
     assert_eq!(w.len(), 1, "{}", out["warnings"]);
-    assert!(w[0]["message"]
-        .as_str()
+    let message = w[0]["message"].as_str().unwrap();
+    assert!(message.contains("income/2026/rhd.json"), "{message}");
+    assert!(
+        message.contains("tax pull --year 2026 --only income --provider rhd --force"),
+        "{message}"
+    );
+}
+
+/// An income capture that reads but does not add up (rhd's without its
+/// dividend feed) is named with the problem, never read as no
+/// private-activity interest.
+#[test]
+fn income_that_does_not_add_up_leaves_the_private_activity_unchecked() {
+    let scenario = json!({
+        "schema": "estimate-scenario/v1", "filing_status": "single", "wages": "90000",
+        "tax_exempt_interest": "500"
+    });
+    let interest_only = json!({
+        "schema": crate::income::INCOME_SCHEMA, "provider": "rhd", "year": 2026,
+        "as_of": "2026-09-10",
+        "sources": { "interest-list/v1": { "schema": "interest-list/v1", "items": [] } }
+    });
+    let root = MemoryRoot::new(vec![
+        (
+            "estimates/2026-scenario.json".to_string(),
+            scenario.to_string(),
+        ),
+        (
+            "income/2026/rhd.json".to_string(),
+            interest_only.to_string(),
+        ),
+    ]);
+    let out = estimate(&Store::new(Backend::new(root)), 2026, "2026-10-31").unwrap();
+    let w: Vec<&Value> = out["warnings"]
+        .as_array()
         .unwrap()
-        .contains("income/2026/rhd.json"));
+        .iter()
+        .filter(|w| w["code"] == "amt_private_activity_not_checked")
+        .collect();
+    assert_eq!(w.len(), 1, "{}", out["warnings"]);
+    let message = w[0]["message"].as_str().unwrap();
+    assert!(message.contains("dividend-list/v1"), "{message}");
 }

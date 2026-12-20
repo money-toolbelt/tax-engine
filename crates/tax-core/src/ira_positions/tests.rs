@@ -1463,4 +1463,23 @@ fn a_newer_unreadable_capture_passed_over_is_named() {
     let named = &d_.unread.iter().find(|(p, _)| p == "rhd").expect("named").1;
     assert!(named.contains("restore the file from a copy"), "{named}");
     assert!(!named.contains("next pull"), "{named}");
+
+    // A closed provider's passed-over capture is not named: its older
+    // reading is excluded, not read.
+    let closed = [entity("rhd", Some(Owner::Taxpayer), "closed")];
+    let d_ = derive(&Inputs {
+        year: 2026,
+        snapshots: &[rhd("2027-01-04")],
+        entities: &closed,
+        today: TODAY,
+        married: false,
+        designations: &[],
+        unreadable: &[],
+        passed_over: &[positions::LeftOut {
+            provider: "rhd".into(),
+            as_of: "2026-12-31".into(),
+            why: positions::LeftOutWhy::Unparsed,
+        }],
+    });
+    assert!(d_.unread.iter().all(|(p, _)| p != "rhd"), "{:?}", d_.unread);
 }
