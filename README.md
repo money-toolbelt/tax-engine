@@ -123,13 +123,17 @@ is invented. It holds:
 compares its JSON with the expected output, key order included.
 `PREDECESSOR` names the predecessor commit the expected outputs came from.
 
-One deliberate difference: where the predecessor printed a note to stderr
+Deliberate differences: where the predecessor printed a note to stderr
 about a capture it left out (a positions snapshot of another login, for
 example), tax-core has no stderr. The estimate adds such a note to its
 `warnings` with the code `capture_left_out`. And where the rental
 projection reports `not_ported`, the estimate's `warnings` (the split's
 `caveats`) carry `rental_projection_not_ported`, since its totals then
-differ from the predecessor's. No household here has either.
+differ from the predecessor's. No household here has either. And where
+shares or options arrive by a linked transfer and then split at the
+receiving broker, tax-core restates the sending book's lots in the new
+shares too; the predecessor does not, so their realized figures and open
+lots can differ. No household here has such a transfer.
 
 To regenerate the expected outputs after a change in the predecessor:
 
@@ -175,6 +179,13 @@ still the predecessor's (`docs/data-contract.md` and `docs/estimation.md`
 there) and moves here in a later change. The other-version rule and the
 notes are new here and are not in that specification. How the portal
 finds the data root on Drive is in tax-portal's `docs/data-root.md`.
+
+A feed added to a capture (rhd's stock splits, `split-payment-list/v1`,
+in its trades captures) reads as unreadable to a reader built before it,
+which then treats that year's capture as a gap in the trades history.
+Upgrade every reader, the portal's wasm build among them, before the
+collector writes the new feed; rolling a reader back means taking those
+captures again without it.
 
 One reading differs from the predecessor's. The predecessor's positions
 registry read one mortgage servicer's loan as a rental property's. Here a

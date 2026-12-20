@@ -711,6 +711,11 @@ fn splits_json(r: &crate::estimate::realized::RealizedYtd) -> Vec<Value> {
                 "removed": s.removed.map(fmt_qty),
                 "fraction_sold": fmt_qty(s.fraction),
                 "cash_in_lieu": s.cash_in_lieu.money(),
+                "options": s.options.iter().map(|o| json!({
+                    "from": o.from,
+                    "to": o.to,
+                    "ratio": { "new": o.ratio.new, "old": o.ratio.old },
+                })).collect::<Vec<_>>(),
                 "problems": s.problems,
             })
         })

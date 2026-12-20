@@ -14,8 +14,9 @@
 //! replay holds is a quantity of one instrument, and the § 1091 pass
 //! counts a lot's shares one by one across the whole history. So instead of
 //! rescaling lots mid-replay, every row of the instrument the book traded
-//! before the split is restated in the new shares here, before the replay
-//! runs: a lot then opens at its scaled quantity with its own cash and date,
+//! before the split (and on its day, when the broker's removed shares show
+//! they were held at the split) is restated in the new shares here, before
+//! the replay runs: a lot then opens at its scaled quantity with its own cash and date,
 //! and a sale, a wash or a transfer before the split counts in the same
 //! shares as one after it. Each restated row keeps the ratio
 //! ([`Trade::restated`]) so a sale before the split still reports the
@@ -68,8 +69,23 @@ pub struct SplitRecord {
     /// when none).
     pub fraction: i64,
     pub cash_in_lieu: Amount,
+    /// The option contracts on the instrument open through the split, and
+    /// the contract each became.
+    pub options: Vec<OptionAdjustment>,
     /// What did not add up, each named in the `realized_splits` warning.
     pub problems: Vec<String>,
+}
+
+/// An option contract open through a split of its underlying, re-keyed to
+/// the contract the split made of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OptionAdjustment {
+    pub from: String,
+    pub to: String,
+    /// New contracts for old: `n : 1` after a whole-number forward split
+    /// (the strike divided by `n`), `1 : 1` for an adjusted contract (its
+    /// deliverable changed, not its count).
+    pub ratio: Ratio,
 }
 
 /// Where a row sits: the capture it came from and its index there.
@@ -111,6 +127,8 @@ struct Applied {
     new: String,
     date: String,
     ratio: Ratio,
+    /// The option contracts the split re-keyed.
+    options: Vec<OptionAdjustment>,
 }
 
 /// Apply every split each book's rows carry: restate the book's earlier
@@ -122,7 +140,9 @@ struct Applied {
 pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
     let mut records = Vec::new();
     let mut applied: Vec<Applied> = Vec::new();
-    for book in books.iter_mut() {
+    // Each book's splits, for the shares it received by transfer.
+    let mut split_in: Vec<Reached> = Vec::new();
+    for (index, book) in books.iter_mut().enumerate() {
         let actions = actions(book);
         if actions.is_empty() {
             continue;
@@ -142,18 +162,45 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
                     replaced.push(at);
                 }
             }
+            if let Some((old, new, ratio)) = &done {
+                // The shares and the contracts it re-keyed, together.
+                let mut moves = vec![Move {
+                    old: old.clone(),
+                    new: new.clone(),
+                    ratio: *ratio,
+                }];
+                moves.extend(record.options.iter().map(|o| Move {
+                    old: o.from.clone(),
+                    new: o.to.clone(),
+                    ratio: o.ratio,
+                }));
+                split_in.push(Reached {
+                    book: index,
+                    date: action.date.clone(),
+                    moves,
+                });
+            }
             if let Some((old, new, ratio)) = done {
                 let seen = applied
-                    .iter()
-                    .any(|a| a.provider == provider && a.old == old && a.date == action.date);
-                if !seen {
-                    applied.push(Applied {
+                    .iter_mut()
+                    .find(|a| a.provider == provider && a.old == old && a.date == action.date);
+                match seen {
+                    // Another account's book re-keyed its own contracts.
+                    Some(a) => {
+                        for o in &record.options {
+                            if !a.options.iter().any(|x| x.from == o.from) {
+                                a.options.push(o.clone());
+                            }
+                        }
+                    }
+                    None => applied.push(Applied {
                         provider: provider.clone(),
                         old,
                         new,
                         date: action.date.clone(),
                         ratio,
-                    });
+                        options: record.options.clone(),
+                    }),
                 }
             }
             records.push(record);
@@ -172,6 +219,7 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
             }
         }
     }
+    through_transfers(books, split_in);
     applied.sort_by(|a, b| a.date.cmp(&b.date));
     for split in &applied {
         let mut unreduced = 0usize;
@@ -179,7 +227,23 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
             .iter_mut()
             .filter(|b| crate::accounts::split(&b.provider).0 == split.provider)
         {
-            unreduced += restate_wash_only(book, split);
+            unreduced += restate_wash_only(book, &split.old, &split.new, &split.date, split.ratio);
+            // The re-keyed contracts, parked first as in the books.
+            let parked = |i: usize| format!("\u{1}split {i}");
+            for (i, o) in split.options.iter().enumerate() {
+                unreduced += restate_wash_only(book, &o.from, &parked(i), &split.date, o.ratio);
+            }
+            for (i, o) in split.options.iter().enumerate() {
+                let key = parked(i);
+                for w in wash_only_rows(book) {
+                    if w.trade.symbol == key {
+                        w.trade.symbol = o.to.clone();
+                    }
+                    if let Some(d) = w.trade.delivery.as_mut().filter(|d| d.symbol == key) {
+                        d.symbol = o.to.clone();
+                    }
+                }
+            }
         }
         if unreduced > 0 {
             if let Some(r) = records
@@ -193,46 +257,189 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
     records
 }
 
-/// The provider's rows kept off the taxable books, restated like
-/// [`restate_rows`] with a running position per account: the number of rows
-/// whose earlier ratio could not be composed with this one.
-fn restate_wash_only(book: &mut ProviderTrades, split: &Applied) -> usize {
-    let mut positions: Vec<(Option<String>, i64, i64)> = Vec::new();
-    let mut unreduced = 0;
-    let hist = book.history.as_mut();
-    let (earlier, later) = match hist {
-        Some(h) => (Some(&mut h.earlier_wash_only), Some(&mut h.later_wash_only)),
-        None => (None, None),
+/// One instrument a split restated: the shares, or a contract on them.
+#[derive(Clone)]
+struct Move {
+    old: String,
+    new: String,
+    ratio: Ratio,
+}
+
+/// A split applied to a book's rows dated before `date`: its shares and
+/// the contracts it re-keyed.
+struct Reached {
+    book: usize,
+    date: String,
+    moves: Vec<Move>,
+}
+
+/// How far apart two brokers may date one split: one dates it by the
+/// exchange's day, another by the payment's.
+const SAME_SPLIT_DAYS: i64 = 7;
+
+/// Shares or contracts a book received by a linked transfer before its
+/// split arrive as the sending book's lots, which the split's rows never
+/// reached. The sending book's rows of each instrument dated before the
+/// split (its transfers out and any sale between them included) and its
+/// positions capture are restated by the same split, once per sender, and
+/// all of a split's instruments together, as [`adjust_options`] does, so
+/// one contract's new key never takes in another's rows. A sender with its
+/// own split of the instrument within [`SAME_SPLIT_DAYS`] restated them
+/// already. The sender's own receipts before the split are followed the
+/// same way.
+fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
+    let near = |a: &str, b: &str| match (
+        crate::core::time::iso_days(a),
+        crate::core::time::iso_days(b),
+    ) {
+        (Some(x), Some(y)) => (x - y).abs() <= SAME_SPLIT_DAYS,
+        _ => a == b,
     };
-    let lists = earlier
-        .into_iter()
-        .chain(std::iter::once(&mut book.wash_only))
-        .chain(later);
-    for list in lists {
-        for w in list.iter_mut() {
-            let t = &mut w.trade;
-            let i = match positions.iter().position(|(a, _, _)| *a == t.account) {
-                Some(i) => i,
-                None => {
-                    positions.push((t.account.clone(), 0, 0));
-                    positions.len() - 1
-                }
-            };
-            let (_, before, after) = &mut positions[i];
-            if !restate_row(
-                t,
-                &split.old,
-                &split.new,
-                &split.date,
-                split.ratio,
-                before,
-                after,
-            ) {
-                unreduced += 1;
+    // Every (book, instrument, split day) restated, its own splits first.
+    let mut done: Vec<(usize, String, String)> = reached
+        .iter()
+        .flat_map(|r| {
+            r.moves
+                .iter()
+                .map(|m| (r.book, m.old.clone(), r.date.clone()))
+        })
+        .collect();
+    let link_of = |t: &Trade| t.transfer.as_ref().and_then(|l| l.link);
+    // In the order the splits were applied, so a second split of the
+    // instrument finds the sender's rows under the first one's symbol.
+    let mut work = reached;
+    while !work.is_empty() {
+        let r = work.remove(0);
+        let links: Vec<usize> = SPANS
+            .iter()
+            .flat_map(|&span| rows(&books[r.book], span))
+            .filter(|t| {
+                t.quantity > 0
+                    && t.restated.is_some()
+                    && t.date.as_str() <= r.date.as_str()
+                    && r.moves.iter().any(|m| t.symbol == m.new)
+            })
+            .filter_map(link_of)
+            .collect();
+        let mut senders: Vec<usize> = Vec::new();
+        for link in links {
+            let sender = books.iter().enumerate().position(|(i, b)| {
+                i != r.book
+                    && SPANS.iter().flat_map(|&span| rows(b, span)).any(|t| {
+                        t.quantity < 0
+                            && link_of(t) == Some(link)
+                            && r.moves
+                                .iter()
+                                .any(|m| t.symbol == m.old || t.symbol == m.new)
+                    })
+            });
+            if let Some(s) = sender.filter(|s| !senders.contains(s)) {
+                senders.push(s);
+            }
+        }
+        for s in senders {
+            let moves: Vec<Move> = r
+                .moves
+                .iter()
+                .filter(|m| {
+                    !done
+                        .iter()
+                        .any(|(b, old, date)| *b == s && *old == m.old && near(date, &r.date))
+                })
+                .cloned()
+                .collect();
+            if moves.is_empty() {
+                continue;
+            }
+            // Parked first, then renamed, so each row is restated once.
+            let parked = |i: usize| format!("\u{1}transfer split {i}");
+            for (i, m) in moves.iter().enumerate() {
+                restate_rows(&mut books[s], &m.old, &parked(i), &r.date, false, m.ratio);
+            }
+            for (i, m) in moves.iter().enumerate() {
+                rename(&mut books[s], &parked(i), &m.new);
+                scale_holdings(&mut books[s], &m.old, &m.new, &r.date, m.ratio);
+            }
+            let contracts: Vec<OptionAdjustment> = moves
+                .iter()
+                .map(|m| OptionAdjustment {
+                    from: m.old.clone(),
+                    to: m.new.clone(),
+                    ratio: m.ratio,
+                })
+                .collect();
+            scale_held_options(&mut books[s], &r.date, &contracts);
+            done.extend(moves.iter().map(|m| (s, m.old.clone(), r.date.clone())));
+            work.push(Reached {
+                book: s,
+                date: r.date.clone(),
+                moves,
+            });
+        }
+    }
+}
+
+/// Every row of the book, and its share leg, under `from` renamed `to`.
+fn rename(book: &mut ProviderTrades, from: &str, to: &str) {
+    for span in SPANS {
+        let Some(rows) = rows_mut(book, span) else {
+            continue;
+        };
+        for t in rows.iter_mut() {
+            if t.symbol == from {
+                t.symbol = to.to_string();
+            }
+            if let Some(d) = t.delivery.as_mut().filter(|d| d.symbol == from) {
+                d.symbol = to.to_string();
             }
         }
     }
+}
+
+/// The provider's rows kept off the taxable books, restated like
+/// [`restate_rows`] with a running position per account: the number of rows
+/// whose earlier ratio could not be composed with this one.
+fn restate_wash_only(
+    book: &mut ProviderTrades,
+    old: &str,
+    new: &str,
+    date: &str,
+    ratio: Ratio,
+) -> usize {
+    let mut positions: Vec<(Option<String>, i64, i64)> = Vec::new();
+    let mut unreduced = 0;
+    for w in wash_only_rows(book) {
+        let t = &mut w.trade;
+        let i = match positions.iter().position(|(a, _, _)| *a == t.account) {
+            Some(i) => i,
+            None => {
+                positions.push((t.account.clone(), 0, 0));
+                positions.len() - 1
+            }
+        };
+        let (_, before, after) = &mut positions[i];
+        let cut = Cut {
+            date,
+            with_day: false,
+        };
+        if !restate_row(t, old, new, cut, ratio, before, after) {
+            unreduced += 1;
+        }
+    }
     unreduced
+}
+
+/// The provider's rows kept off the taxable books, earliest capture first.
+fn wash_only_rows(book: &mut ProviderTrades) -> impl Iterator<Item = &mut super::WashOnlyTrade> {
+    let (earlier, later) = match book.history.as_mut() {
+        Some(h) => (Some(&mut h.earlier_wash_only), Some(&mut h.later_wash_only)),
+        None => (None, None),
+    };
+    earlier
+        .into_iter()
+        .chain(std::iter::once(&mut book.wash_only))
+        .chain(later)
+        .flat_map(|list| list.iter_mut())
 }
 
 fn unreduced_problem(rows: usize) -> String {
@@ -256,11 +463,13 @@ fn actions(book: &ProviderTrades) -> Vec<Action> {
             else {
                 continue;
             };
-            let key = format!(
-                "{}\u{1f}{}",
-                t.date,
-                leg.action.as_deref().unwrap_or_default()
-            );
+            // The provider's action id ties the legs and the cash in lieu
+            // across days (E*TRADE posts the cash days after the exchange);
+            // with none, one day's split rows are one action.
+            let key = match leg.action.as_deref().filter(|a| !a.is_empty()) {
+                Some(id) => format!("id\u{1f}{id}"),
+                None => format!("day\u{1f}{}", t.date),
+            };
             let at = At { span, index };
             match out.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, a)) => a.legs.push(at),
@@ -275,6 +484,15 @@ fn actions(book: &ProviderTrades) -> Vec<Action> {
         }
     }
     let mut out: Vec<Action> = out.into_iter().map(|(_, a)| a).collect();
+    // An action is dated by its earliest row (the exchange, not the cash
+    // paid later), and its fraction's sale takes that row's place.
+    for action in &mut out {
+        action
+            .legs
+            .sort_by_key(|at| (rows(book, at.span)[at.index].date.clone(), *at));
+        let first = action.legs[0];
+        action.date = rows(book, first.span)[first.index].date.clone();
+    }
     out.sort_by(|a, b| a.date.cmp(&b.date));
     out
 }
@@ -349,6 +567,7 @@ fn apply(
         removed: (removed > 0).then_some(removed),
         fraction: 0,
         cash_in_lieu: cash,
+        options: Vec::new(),
         problems,
     };
     let Some(ratio) = record.ratio else {
@@ -363,14 +582,29 @@ fn apply(
             .push("no row names the instrument, so it was not applied".into());
         return (record, None, None);
     }
-    let (held_before, held_after, unreduced) =
-        restate_rows(book, &old_symbol, &new_symbol, &action.date, ratio);
+    let with_day = restates_its_day(book, &old_symbol, &action.date, removed);
+    let (held_before, held_after, unreduced) = restate_rows(
+        book,
+        &old_symbol,
+        &new_symbol,
+        &action.date,
+        with_day,
+        ratio,
+    );
     let done = Some((old_symbol.clone(), new_symbol.clone(), ratio));
     record.held_before = held_before;
     if unreduced > 0 {
         record.problems.push(unreduced_problem(unreduced));
     }
     scale_holdings(book, &old_symbol, &new_symbol, &action.date, ratio);
+    adjust_options(
+        book,
+        &old_symbol,
+        &new_symbol,
+        &action.date,
+        ratio,
+        &mut record,
+    );
     if removed > 0 && removed != held_before {
         record.problems.push(format!(
             "the broker removed {} old shares and the book held {}",
@@ -444,6 +678,37 @@ fn apply(
     (record, Some(sale), done)
 }
 
+/// Whether the split restates the rows dated on its own day too, not only
+/// those dated before it: yes when the broker's removed shares say they were
+/// held at the split. A broker can post a buy on the split's own
+/// day (it traded before the ex-date's open, or the feed dates the split by
+/// its effective day), and a book that read it as after the split would
+/// keep those shares unsplit. The day's rows count only when they make the
+/// book's position equal what the broker removed and the earlier rows alone
+/// do not, so a buy after the split on the same day stays after it.
+fn restates_its_day(book: &ProviderTrades, old: &str, date: &str, removed: i64) -> bool {
+    let earlier = held(book, old, date);
+    if removed <= 0 || earlier == removed {
+        return false;
+    }
+    let same_day: i64 = SPANS
+        .iter()
+        .flat_map(|&span| rows(book, span))
+        // As in `held`: a row that is not VALID moved no shares.
+        .filter(|t| t.valid && t.date == date && t.effect != Effect::Split)
+        .map(|t| flow(t, old))
+        .sum();
+    same_day != 0 && earlier + same_day == removed
+}
+
+/// Where a split's restatement ends: the rows dated before `date`, and
+/// those dated on it too when `with_day`.
+#[derive(Clone, Copy)]
+struct Cut<'a> {
+    date: &'a str,
+    with_day: bool,
+}
+
 /// The book's position in `symbol` from the rows dated before `date`.
 fn held(book: &ProviderTrades, symbol: &str, date: &str) -> i64 {
     SPANS
@@ -469,8 +734,8 @@ fn flow(t: &Trade, symbol: &str) -> i64 {
     own + leg
 }
 
-/// Restate every row of `old` dated before `date` in the new shares, under
-/// `new`: the book's position before the split (old shares), after the
+/// Restate every row of `old` dated before `date` (and on it, `with_day`)
+/// in the new shares, under `new`: the book's position before the split (old shares), after the
 /// restatement (new shares), and the rows whose earlier ratio could not be
 /// composed with this one.
 fn restate_rows(
@@ -478,6 +743,7 @@ fn restate_rows(
     old: &str,
     new: &str,
     date: &str,
+    with_day: bool,
     ratio: Ratio,
 ) -> (i64, i64, usize) {
     let (mut before, mut after, mut unreduced) = (0i64, 0i64, 0usize);
@@ -486,7 +752,15 @@ fn restate_rows(
             continue;
         };
         for t in rows.iter_mut() {
-            if !restate_row(t, old, new, date, ratio, &mut before, &mut after) {
+            if !restate_row(
+                t,
+                old,
+                new,
+                Cut { date, with_day },
+                ratio,
+                &mut before,
+                &mut after,
+            ) {
                 unreduced += 1;
             }
         }
@@ -494,7 +768,8 @@ fn restate_rows(
     (before, after, unreduced)
 }
 
-/// Restate one row of `old` dated before `date`, and its share leg, in the
+/// Restate one row of `old` dated before `date` (or on it, `with_day`), and
+/// its share leg, in the
 /// new shares with cumulative rounding over the running position `before`
 /// (old shares) and `after` (new). `false` when the row had been restated
 /// by an earlier split and the two ratios do not compose (an overflow): it
@@ -503,12 +778,17 @@ fn restate_row(
     t: &mut Trade,
     old: &str,
     new: &str,
-    date: &str,
+    cut: Cut<'_>,
     ratio: Ratio,
     before: &mut i64,
     after: &mut i64,
 ) -> bool {
-    if t.effect == Effect::Split || t.date.as_str() >= date || t.date.is_empty() {
+    let after_split = match t.date.as_str().cmp(cut.date) {
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => !cut.with_day,
+        std::cmp::Ordering::Greater => true,
+    };
+    if t.effect == Effect::Split || after_split || t.date.is_empty() {
         return true;
     }
     // A row that is not VALID moves no position: it is restated on its own,
@@ -560,6 +840,155 @@ fn restate_row(
                 false
             }
         },
+    }
+}
+
+/// Re-key the option contracts on the split instrument that are open
+/// through the split. The OCC adjusts them: after a whole-number forward
+/// split of `n` for 1 a contract becomes `n` contracts at the strike divided
+/// by `n` on the same deliverable; after a reverse or fractional split the
+/// count and strike stay and the deliverable changes, under an adjusted root
+/// (`XYZ1`). The contract a later row of the book names wins: one on the
+/// old or new root followed by digits (or on the new root, when the split
+/// changed the ticker), with the same expiry, kind and strike. Failing
+/// that, a whole-number forward split's contract is computed. Each open
+/// contract's rows before the split are then restated under its new
+/// contract, as the shares' are, so a later close, expiry, exercise or
+/// assignment finds its lots and § 1091 sees one contract. Several
+/// candidates is a problem the record names; none, after a reverse split,
+/// leaves the contract as it was (no later row needs it).
+fn adjust_options(
+    book: &mut ProviderTrades,
+    old: &str,
+    new: &str,
+    date: &str,
+    ratio: Ratio,
+    record: &mut SplitRecord,
+) {
+    use crate::contract::ContractId;
+    let (mut before, mut after): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for span in SPANS {
+        for t in rows(book, span) {
+            if t.effect == Effect::Split || ContractId::parse(&t.symbol).is_none() {
+                continue;
+            }
+            let list = if t.date.as_str() < date {
+                &mut before
+            } else {
+                &mut after
+            };
+            if !list.contains(&t.symbol) {
+                list.push(t.symbol.clone());
+            }
+        }
+    }
+    let adjusted_root = |root: &str| {
+        let digits = |rest: &str| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit());
+        (new != old && root == new)
+            || root.strip_prefix(old).is_some_and(digits)
+            || root.strip_prefix(new).is_some_and(digits)
+    };
+    let whole_forward = (ratio.old == 1 && ratio.new > 1).then_some(ratio.new);
+    // Every contract's new key, from the book as it stood before any is
+    // moved: one contract's new key can be another's old one (a spread at
+    // strikes 200 and 100 through a 2-for-1 split).
+    let mut plans: Vec<OptionAdjustment> = Vec::new();
+    for symbol in &before {
+        let Some(id) = ContractId::parse(symbol) else {
+            continue;
+        };
+        if id.root() != old || id.expiry() < date || held(book, symbol, date) == 0 {
+            continue;
+        }
+        let candidates: Vec<&String> = after
+            .iter()
+            .filter(|s| !before.contains(s))
+            .filter(|s| {
+                ContractId::parse(s).is_some_and(|a| {
+                    a.expiry() == id.expiry()
+                        && a.kind() == id.kind()
+                        && a.strike() == id.strike()
+                        && adjusted_root(a.root())
+                })
+            })
+            .collect();
+        let one = Ratio::of(1, 1).expect("positive");
+        let (to, by) = match (candidates.as_slice(), whole_forward) {
+            ([c], _) => ((*c).clone(), one),
+            ([], Some(n)) => match id.split_forward(new, n) {
+                Some(c) => (c.to_string(), ratio),
+                None => {
+                    record.problems.push(format!(
+                        "{symbol} was open through the split and its strike cannot be divided \
+                         by {n}, so its lots keep the old contract"
+                    ));
+                    continue;
+                }
+            },
+            ([], None) => continue,
+            (several, _) => {
+                record.problems.push(format!(
+                    "{symbol} was open through the split and later rows name {} adjusted \
+                         contracts that could be it, so its lots keep the old contract",
+                    several.len()
+                ));
+                continue;
+            }
+        };
+        plans.push(OptionAdjustment {
+            from: symbol.clone(),
+            to,
+            ratio: by,
+        });
+    }
+    // Each contract's rows go first under a key no row holds, then under
+    // its new one, so a row is restated once and two contracts never merge.
+    let parked = |i: usize| format!("\u{1}split {i}");
+    for (i, plan) in plans.iter().enumerate() {
+        let (_, _, unreduced) = restate_rows(book, &plan.from, &parked(i), date, false, plan.ratio);
+        if unreduced > 0 {
+            record.problems.push(unreduced_problem(unreduced));
+        }
+    }
+    for (i, plan) in plans.iter().enumerate() {
+        rename(book, &parked(i), &plan.to);
+    }
+    scale_held_options(book, date, &plans);
+    record.options.extend(plans);
+}
+
+/// A positions capture taken before the split lists each re-keyed contract
+/// under its old key and count: move it to the new key at the new count, so
+/// the carried lots are checked against it.
+fn scale_held_options(book: &mut ProviderTrades, date: &str, plans: &[OptionAdjustment]) {
+    let Some(Holdings::Snapshot(held)) = book.history.as_mut().map(|h| &mut h.holdings) else {
+        return;
+    };
+    if held.as_of.as_str() >= date {
+        return;
+    }
+    let Ok(options) = held.options.as_mut() else {
+        return;
+    };
+    // All taken out first, for the same reason the rows are parked.
+    let moved: Vec<(String, i64)> = plans
+        .iter()
+        .filter_map(|p| {
+            options
+                .remove(&p.from)
+                .map(|q| (p.to.clone(), p.ratio.apply(q)))
+        })
+        .collect();
+    for (to, q) in moved {
+        *options.entry(to).or_default() += q;
+    }
+    if held.unknown.is_empty() {
+        return;
+    }
+    for p in plans {
+        if held.unknown.remove(&p.from) {
+            held.unknown.insert(p.to.clone());
+        }
     }
 }
 

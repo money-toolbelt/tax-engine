@@ -159,7 +159,7 @@ pub use breakdown::{
 pub use compute::*;
 pub use phantom::*;
 pub use section_1256::*;
-pub use split::SplitRecord;
+pub use split::{OptionAdjustment, SplitRecord};
 pub use transfer::{TransferFee, TransferRecord};
 // Named by consumers matching on `TransferRecord::found`; only tests do yet.
 #[cfg_attr(not(test), allow(unused_imports))]

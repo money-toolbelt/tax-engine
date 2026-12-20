@@ -33,6 +33,7 @@ pub(super) fn legacy_lift(provider: &str, schema: &str) -> Option<fn(&Value) -> 
         // this collision.
         ("alp", "transaction-list/v1") => Some(lift_alp_activity_row),
         ("rhd", super::RHD_ACATS_SCHEMA) => Some(lift_rhd_acats_row),
+        ("rhd", super::RHD_SPLITS_SCHEMA) => Some(lift_rhd_split_row),
         _ => None,
     }
 }
@@ -1055,6 +1056,84 @@ pub(super) fn lift_rhd_acats_row(row: &Value) -> Lifted {
             trades,
             estimated: None,
         },
+    }
+}
+
+/// One rhd `split-payment-list/v1` item, a split as paid into one account
+/// (robinhood-cli docs/api.md §3.15), lifted to the split engine's two
+/// legs: the old shares out and the new shares in, tied by the split's id
+/// and carrying its ratio. Only a `paid` row moved shares (another state
+/// is unexecuted, a missing one unknown). A row whose shares or ratio do
+/// not read is malformed, never a split of nothing. An instrument whose
+/// ticker did not resolve keeps its id as its symbol, so it is named.
+pub(super) fn lift_rhd_split_row(row: &Value) -> Lifted {
+    let str_of = |k: &str| row.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    match str_of("state") {
+        Some("paid") => {}
+        Some(_) => return Lifted::Unexecuted,
+        None => return Lifted::UnknownState,
+    }
+    let Some(date) = str_of("date").and_then(|d| d.get(..10)) else {
+        return Lifted::Malformed;
+    };
+    let shares = |k: &str| str_of(k).and_then(parse_rhd_qty).filter(|q| *q > 0);
+    let (Some(old_shares), Some(new_shares)) = (shares("old_shares"), shares("new_shares")) else {
+        return Lifted::Malformed;
+    };
+    let ratio = row.get("split_ratio").and_then(|r| {
+        let part = |k: &str| r.get(k).and_then(Value::as_str).and_then(parse_rhd_qty);
+        realized::Ratio::of(part("new")?, part("old")?)
+    });
+    let Some(ratio) = ratio else {
+        return Lifted::Malformed;
+    };
+    let named = |symbol: &str, id: &str| match (str_of(symbol), str_of(id)) {
+        (Some(s), _) => Some(s.to_string()),
+        (None, Some(id)) => Some(format!("instrument {id}")),
+        (None, None) => None,
+    };
+    let Some(new_symbol) = named("symbol", "instrument_id") else {
+        return Lifted::Malformed;
+    };
+    // The old instrument only when the split moved the shares to another.
+    let old_symbol = match str_of("old_instrument_id") {
+        Some(_) => match named("old_symbol", "old_instrument_id") {
+            Some(s) => s,
+            None => return Lifted::Malformed,
+        },
+        None => new_symbol.clone(),
+    };
+    let action = str_of("corporate_action_id")
+        .or_else(|| str_of("id"))
+        .map(str::to_string);
+    let leg = |symbol: String, quantity: i64| {
+        let mut t = Trade {
+            date: date.to_string(),
+            time: None,
+            symbol,
+            quantity,
+            net_amount: Amount::ZERO,
+            effect: Effect::Split,
+            valid: true,
+            expires: None,
+            signing: CashSigning::DerivedAtLift,
+            delivery: None,
+            account: None,
+            transfer: None,
+            split: None,
+            restated: None,
+        };
+        t.split = Some(realized::SplitLeg {
+            action: action.clone(),
+            ratio: Some(ratio),
+            cusip: None,
+            cash_in_lieu: false,
+        });
+        t
+    };
+    Lifted::Legs {
+        trades: vec![leg(old_symbol, -old_shares), leg(new_symbol, new_shares)],
+        estimated: None,
     }
 }
 

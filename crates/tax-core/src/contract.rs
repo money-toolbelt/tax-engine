@@ -100,6 +100,38 @@ impl ContractId {
             .checked_mul(100)?
             .checked_add(cents.parse::<i64>().ok()?)
     }
+
+    /// The underlying's root (`XYZ`, or an adjusted contract's `XYZ1`).
+    pub(crate) fn root(&self) -> &str {
+        &self.root
+    }
+
+    pub(crate) fn kind(&self) -> OptionKind {
+        self.kind
+    }
+
+    /// The normalized strike text (`570.00`, `7.505`).
+    pub(crate) fn strike(&self) -> &str {
+        &self.strike
+    }
+
+    /// The contract a whole-number forward split of `n` for 1 makes of this
+    /// one: on `root`, the strike divided by `n` and rounded to the nearest
+    /// thousandth, as the OCC adjusts a standard contract. `None` when the
+    /// strike has more precision than a thousandth or `n` is not above 1.
+    pub(crate) fn split_forward(&self, root: &str, n: i64) -> Option<ContractId> {
+        if n < 2 {
+            return None;
+        }
+        let (int, frac) = self.strike.split_once('.').unwrap_or((&self.strike, ""));
+        if frac.len() > 3 {
+            return None;
+        }
+        let thousandths: i64 = format!("{int}{frac:0<3}").parse().ok()?;
+        let adjusted = (thousandths + n / 2) / n;
+        let strike = format!("{}.{:03}", adjusted / 1000, adjusted % 1000);
+        ContractId::new(root, &self.expiry, &self.kind.to_string(), &strike)
+    }
 }
 
 fn is_iso_date(s: &str) -> bool {
@@ -216,6 +248,22 @@ pub fn normalize_occ_symbol(symbol: &str) -> (String, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 4-for-1 split makes a 570 call a 142.50 one; a strike that does
+    /// not divide evenly rounds to the nearest thousandth.
+    #[test]
+    fn a_forward_split_divides_the_strike() {
+        let id = ContractId::parse("XYZ 2026-09-18 call 570.00").unwrap();
+        let split = id.split_forward("XYZ", 4).unwrap();
+        assert_eq!(split.to_string(), "XYZ 2026-09-18 call 142.50");
+        assert_eq!(split.expiry(), "2026-09-18");
+        let odd = ContractId::parse("XYZ 2026-09-18 put 10.00").unwrap();
+        assert_eq!(
+            odd.split_forward("XYZN", 3).unwrap().to_string(),
+            "XYZN 2026-09-18 put 3.333"
+        );
+        assert!(id.split_forward("XYZ", 1).is_none());
+    }
 
     #[test]
     fn a_parsed_key_gives_its_kind_and_strike_in_cents() {
