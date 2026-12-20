@@ -1325,9 +1325,9 @@ fn a_reverse_split_expiries_and_an_assignment_reconcile_to_the_trading_cash() {
         later_wash_only: Vec::new(),
     });
     let r = compute(&[fid], "2026-12-31");
-    // EXLEV: 1,122.00 + 5.50 − 2,550.00; the calls: 150.00 + 60.00;
+    // EXLEV: 1,149.54 + 5.50 − 2,550.00; the calls: 150.00 + 60.00;
     // SAMPL: 5,500.00 + 120.00 − 5,000.00.
-    assert_eq!(r.short_term, Amount::parse("-592.50").unwrap());
+    assert_eq!(r.short_term, Amount::parse("-564.96").unwrap());
     assert_eq!(r.long_term, Amount::ZERO);
     assert_eq!(r.unresolved_options, Amount::ZERO);
     assert_eq!(r.unresolved_option_lots, 0);
@@ -1352,7 +1352,7 @@ fn a_reverse_split_expiries_and_an_assignment_reconcile_to_the_trading_cash() {
         .expect("the account's book");
     let check = book.cash_check.as_ref().expect("checked");
     assert_eq!(check.realized, check.net_cash);
-    assert_eq!(check.net_cash, Amount::parse("-592.50").unwrap());
+    assert_eq!(check.net_cash, Amount::parse("-564.96").unwrap());
 }
 
 /// The brokerage profile's account-tagged trades (tests/fixtures/

@@ -367,14 +367,14 @@ fn rhd_lift_validation_fails_closed_row_by_row() {
     let mut bare = no_symbol.clone();
     bare.as_object_mut().unwrap().remove("side");
     assert!(matches!(lift_rhd_equity_row(&bare), Lifted::Malformed));
-    // Fees fold into the derived cash: buy 10 @ 1000 + 1 fee = −1001.
+    // Fees fold into the derived cash: the notional and a 1.25 fee.
     let buy = json!({ "date": "2026-05-01", "symbol": "X", "side": "buy",
             "state": "filled", "cumulative_quantity": "10.0",
             "executed_notional": { "amount": "1000.00", "currency": "USD" },
-            "fees": { "amount": "1.00", "currency": "USD" } });
+            "fees": { "amount": "1.25", "currency": "USD" } });
     match lift_rhd_equity_row(&buy) {
         Lifted::Trade(t) => {
-            assert_eq!(t.net_amount, Amount::parse("-1001.00").unwrap());
+            assert_eq!(t.net_amount, Amount::parse("-1001.25").unwrap());
             assert_eq!(t.quantity, 10_000_000);
             assert!(matches!(t.effect, Effect::Infer));
             assert_eq!(t.signing, CashSigning::DerivedAtLift);
