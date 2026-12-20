@@ -89,6 +89,35 @@ mod tests {
         assert_eq!(out["scenario_path"], "estimates/2026-scenario.json");
     }
 
+    /// The realized block carries the fields tax-engine adds to
+    /// `tax-estimate/v1`: the figure by month and by book and symbol.
+    #[test]
+    fn the_estimate_carries_realized_by_month_and_breakdown() {
+        const ROOT: &str = "../tax-core/tests/fixtures/households/capital-gains-trades/root";
+        let files: serde_json::Map<String, serde_json::Value> = [
+            "estimates/2026-scenario.json",
+            "trades/2025/schw.json",
+            "trades/2026/schw.json",
+        ]
+        .into_iter()
+        .map(|rel| {
+            let text = std::fs::read_to_string(format!("{ROOT}/{rel}")).unwrap();
+            (rel.to_string(), serde_json::Value::String(text))
+        })
+        .collect();
+        let files = serde_json::Value::Object(files).to_string();
+        let out: serde_json::Value =
+            serde_json::from_str(&estimate_json(&files, 2026, "2026-10-31").unwrap()).unwrap();
+        let realized = &out["realized"];
+        let months = realized["by_month"].as_array().unwrap();
+        assert_eq!(months.len(), 12);
+        assert_eq!(months[0]["month"], "2026-01");
+        assert!(months[0]["short_term"].is_string(), "decimal strings");
+        let book = &realized["breakdown"][0];
+        assert_eq!(book["book"], "schw");
+        assert!(book["symbols"][0]["short_term"]["proceeds"].is_string());
+    }
+
     #[test]
     fn errors_name_the_problem() {
         let err = estimate_json("{}", 2026, "2026-06-30").unwrap_err();

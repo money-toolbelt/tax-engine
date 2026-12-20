@@ -58,6 +58,32 @@ an ISO date. Errors come back as a `JsError` whose message reads as the
 predecessor's did, except that an invalid date names the `as_of` parameter
 instead of the `--as-of` flag.
 
+### Fields added to `tax-estimate/v1`
+
+The estimate prints the predecessor's DTO, plus these optional fields.
+They are present only where the block that holds them is (`realized`,
+when the year has a trades capture), and a reader of the predecessor's
+output can ignore them. Every amount in them is a decimal string.
+
+- `realized.by_month`: twelve entries, January first, one for each month
+  of the tax year, by the month each sale closed in. Each has `month`
+  (`YYYY-MM`), `short_term`, `long_term` and `wash_disallowed` (the loss
+  § 1091 disallowed on the month's sales). A month with no sale is zeros.
+  A § 1256 contract's gain is split 60/40 as the year's figure splits it.
+- `realized.breakdown`: one entry per book with a sale in the year
+  (`book`, `label`), and inside it one per symbol (`symbol`). The book and
+  each symbol carry `short_term` and `long_term` (the Form 8949 sales by
+  holding period) and `section_1256` (the § 1256 sales, or `null`). Each
+  of those has `proceeds`, `cost_basis`, `gain`, `wash_disallowed` and
+  `loss_deferred` (loss disallowed on earlier sales and carried into these
+  shares' basis, part of `cost_basis`); `section_1256` adds
+  `short_term_gain` and `long_term_gain`, its 40% and 60%.
+
+The months and the books add up exactly to `realized.short_term` and
+`realized.long_term`. The predecessor prints neither field, so the parity
+test below takes them out before it compares, and a test of its own checks
+that they add up on every household with trades.
+
 ## Parity with the predecessor
 
 Each household under `crates/tax-core/tests/fixtures/households/<name>/`
