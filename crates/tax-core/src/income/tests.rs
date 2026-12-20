@@ -93,9 +93,9 @@ fn schw_rows_classify_by_description_and_fail_closed() {
 
 /// etrd's and fid's income rows (tests/fixtures/brokerage/): each
 /// classed by the broker's own activity wording and stamped by its
-/// account, read row by row. etrd's rows carry no registration or
-/// retirement flag (etrade-cli 0.1.0), so each is unstamped and the
-/// summation refuses rather than guessing whose return it lands on.
+/// account, read row by row. etrd stamps each row from its account list;
+/// a row naming an account the list does not describe is unstamped, and
+/// `analyze` sets it aside with a note.
 #[test]
 fn etrd_and_fid_rows_class_by_activity_and_carry_their_account() {
     let read = |provider: &str, text: &str| {
@@ -779,6 +779,7 @@ fn the_projection_reads_each_capture_by_its_own_date_and_total() {
     let mut other = sfi_capture("2026-09-10", None);
     other["year"] = json!(2025);
     other["provider"] = json!("rhd");
+    other["sources"]["dividend-list/v1"] = json!({ "schema": "dividend-list/v1", "items": [] });
     let err = analyze(&[&sfi, &other]).unwrap_err();
     assert!(err[0].contains("more than one tax year"), "{err:?}");
     // One provider captured twice is a caller error, never a double count.
@@ -811,4 +812,43 @@ fn rows_of_dispatches_by_provider_and_schema_and_fails_loud() {
     });
     let err = rows_of(&unknown).expect_err("no reader");
     assert!(err.contains("mystery/v1"), "{err}");
+}
+
+/// Every row feed of a provider is required: a capture missing one, or
+/// with none at all, refuses rather than reading as no income.
+#[test]
+fn a_capture_missing_a_row_feed_refuses() {
+    let interest_only = json!({
+        "schema": INCOME_SCHEMA, "provider": "rhd", "year": 2026, "as_of": "2026-09-10",
+        "sources": { "interest-list/v1": { "schema": "interest-list/v1", "items": [] } }
+    });
+    let err = rows_of(&interest_only).unwrap_err();
+    assert!(err.contains("lacks `dividend-list/v1`"), "{err}");
+    let mut empty = interest_only.clone();
+    empty["sources"] = json!({});
+    assert!(rows_of(&empty).is_err());
+    // sfi's own total is optional: its row feed alone reads.
+    assert!(rows_of(&sfi_capture("2026-09-10", None)).is_ok());
+}
+
+/// A withholding that is there but not a Money amount refuses, as a bad
+/// amount does; an absent or null one is none.
+#[test]
+fn a_malformed_withholding_refuses() {
+    let row = |withholding: Value| {
+        let mut item = json!({ "id": "d1", "date": "2026-06-01", "symbol": "SAMPA",
+            "amount": { "amount": "3.25", "currency": "USD" } });
+        if !withholding.is_null() {
+            item["withholding"] = withholding;
+        }
+        read_rhd_dividends(&json!({ "items": [item] }), "rhd")
+    };
+    assert_eq!(row(Value::Null).unwrap()[0].withholding, Amount::ZERO);
+    assert_eq!(
+        row(json!({ "amount": "0.30", "currency": "USD" })).unwrap()[0].withholding,
+        Amount::parse("0.30").unwrap()
+    );
+    let err = row(json!("0.30")).unwrap_err();
+    assert!(err.contains("withholding"), "{err}");
+    assert!(row(json!({ "amount": "0.301", "currency": "USD" })).is_err());
 }

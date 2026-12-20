@@ -77,6 +77,11 @@ pub struct EmptiedRun {
     pub readings: usize,
     /// The latest captured trade dated after `since`, if any.
     pub trade_after: Option<String>,
+    /// The year of the provider's trades capture, of a year from the
+    /// run's own start on, that did not read in full (torn, another
+    /// login's, or a feed that did not read): a later trade is not ruled
+    /// out. The latest such year when there are several.
+    pub trades_unread: Option<u16>,
 }
 
 impl EmptiedRun {
@@ -109,6 +114,7 @@ pub fn trailing_empty_run<'a>(
                     latest: as_of.to_string(),
                     readings: 1,
                     trade_after: None,
+                    trades_unread: None,
                 })
             }
             Some(r) => {
@@ -192,6 +198,9 @@ pub enum WindDown {
     Unlinked,
     /// A captured trade after the run began: the account is still in use.
     TradeAfter(String),
+    /// The provider's trades capture of `year`, a year the run spans, did
+    /// not read, so whether the account traded is not known.
+    TradesUnread { provider: String, year: u16 },
     /// The empty readings span fewer than [`WIND_DOWN_SUSTAIN_DAYS`].
     TooShort { span_days: i64 },
 }
@@ -204,6 +213,7 @@ impl WindDown {
             WindDown::Inactive(_) => "inactive",
             WindDown::Unlinked => "unlinked",
             WindDown::TradeAfter(_) => "trade-after",
+            WindDown::TradesUnread { .. } => "trades-unread",
             WindDown::TooShort { .. } => "too-short",
         }
     }
@@ -217,6 +227,12 @@ impl WindDown {
             WindDown::Inactive(s) => format!("entity already {}", s.as_str()),
             WindDown::Unlinked => "no entity links this provider".into(),
             WindDown::TradeAfter(d) => format!("a trade on {d} says it is still in use"),
+            WindDown::TradesUnread { provider, year } => format!(
+                "the trades capture `trades/{year}/{provider}.json`, of a year since it emptied, \
+                 could not be read in full (torn, another login's, or a feed that did not read), \
+                 so a later trade is not ruled out: take it again with `tax pull --year {year} \
+                 --only trades --provider {provider} --force`"
+            ),
             WindDown::TooShort { span_days } => format!(
                 "{span_days} days of readings; a reading {WIND_DOWN_SUSTAIN_DAYS}+ days after \
                  the first confirms a wind-down"
@@ -236,6 +252,12 @@ pub fn verdict(run: &EmptiedRun, entities: &[Entity]) -> WindDown {
     }
     if let Some(d) = &run.trade_after {
         return WindDown::TradeAfter(d.clone());
+    }
+    if let Some(year) = run.trades_unread {
+        return WindDown::TradesUnread {
+            provider: run.provider.clone(),
+            year,
+        };
     }
     let span_days = run.span_days();
     if span_days < WIND_DOWN_SUSTAIN_DAYS {

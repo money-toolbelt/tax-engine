@@ -90,10 +90,6 @@ pub struct WindowSpan {
     pub warnings: Vec<crate::feed_warning::FeedWarning>,
 }
 
-// The whole-capture time budget lives in `provider::capture_budget()` —
-// shared with the income capture, since it parameterizes the same bounded
-// subprocess call and nothing about it is trades-specific.
-
 // --------------------------------------------------------- the source registry
 
 /// One provider whose year of transactions `tax pull` captures, keyed by the
@@ -122,9 +118,9 @@ pub struct TradeSource {
     /// The command listing the accounts whose `id` each row's `account_id`
     /// names, for a CLI whose ids can change between pulls (fid derives them
     /// from the imported account numbers): before reusing stored months,
-    /// the capture checks that every account the stored rows name is still
-    /// listed ([`stored_accounts_listed`]), and pulls fresh when one is not,
-    /// so one account never books as two. `None` skips the check.
+    /// the collector checks that every account the stored rows name is
+    /// still listed, and pulls fresh when one is not, so one account never
+    /// books as two. `None` skips the check.
     pub account_list: Option<&'static [&'static str]>,
 }
 
@@ -293,8 +289,9 @@ pub const fn brokerage_source(b: &crate::brokerage::Brokerage) -> TradeSource {
 /// response cap); E*TRADE and Fidelity conform to it, each row naming its
 /// account. Robinhood joined 2026-08-24 (robinhood-cli PRs #9/#10,
 /// LIVE-VERIFIED): equities and options are separate endpoints, so `rhd`
-/// carries two commands, each stored under its own schema in one capture
-/// file. Windows are pinned on BOTH ends so a capture cannot bleed outside
+/// carries four commands (equity orders, option orders, option events and
+/// ACATS transfers), each stored under its own schema in one capture file;
+/// a capture missing any of them names it in `missing_feeds`. Windows are pinned on BOTH ends so a capture cannot bleed outside
 /// its tax year.
 pub const TRADE_SOURCES: &[TradeSource] = &[
     // The family brokerage profile ([`brokerage_source`]).
@@ -306,7 +303,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
     // The Florida 529 plan (fpp): every row, for its cash flows; none is a
     // trade of the household's.
     brokerage_source(&crate::brokerage::FPP),
-    // Robinhood — TWO feeds (the provider splits equities from options; for
+    // Robinhood — the provider splits equities from options (for
     // an options-heavy account the options feed is most of the realized
     // P/L), robinhood-cli docs/api.md §3.4/§3.4.1. Captured once a
     // Robinhood entity with `source_cli: rhd` exists.
@@ -670,11 +667,19 @@ fn lift_files(files: Vec<CaptureFile>) -> Vec<ProviderTrades> {
     let mut out = Vec::new();
     for file in files {
         match file {
-            CaptureFile::Snapshot(snap) => {
-                if let Some(pt) = provider_trades(&snap) {
-                    out.push(pt);
+            // A tagged capture always lifts: one that `provider_trades`
+            // cannot read (no `sources` object) is named as unreadable.
+            CaptureFile::Snapshot(snap) => out.push(provider_trades(&snap).unwrap_or_else(|| {
+                ProviderTrades {
+                    provider: snap
+                        .get("provider")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                    unreadable_sources: 1,
+                    ..ProviderTrades::default()
                 }
-            }
+            })),
             CaptureFile::Torn { provider } | CaptureFile::OtherLogin { provider, .. } => {
                 out.push(ProviderTrades {
                     provider,
@@ -1086,7 +1091,9 @@ fn holdings_evidence(
 /// pre-lifted rows. The torn list is returned, not dropped: a torn provider
 /// silently missing from the fill set would let the fill write an understated
 /// household aggregate — the same hazard the capture's refuse-on-partial rule
-/// exists to prevent, one level up ([`fill_sources`] applies the refusal).
+/// exists to prevent, one level up. tax-core does not refuse for the
+/// caller: a caller that fills from these captures must refuse to fill
+/// while the torn list is not empty.
 pub fn read_captures(
     store: &Store,
     year: u16,
@@ -1191,6 +1198,16 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
     let mut events: Vec<usize> = Vec::new();
     let mut share_legs: Vec<usize> = Vec::new();
     let mut unclassed_deliveries = 0usize;
+    // The pull that takes this capture again, as `WarnedCapture::reread`
+    // names it.
+    let reread = format!(
+        "tax pull {}--only trades --provider {} --force",
+        snapshot
+            .get("year")
+            .and_then(Value::as_u64)
+            .map_or(String::new(), |y| format!("--year {y} ")),
+        pt.provider
+    );
     // A feed the registry declares that the capture lacks was registered
     // after the capture was taken: its rows are absent from the figure, so
     // the gap is named rather than read as "nothing happened".
@@ -1199,7 +1216,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
             if !sources.contains_key(command.schema) {
                 pt.missing_feeds.push(command.schema.to_string());
                 caveats.push(format!(
-                    "the stored capture predates its {} feed — re-run `tax pull` with a \
+                    "the stored capture predates its {} feed — run `{reread}` with a \
                      current `{}` to fetch it",
                     command.schema, pt.provider
                 ));
@@ -1212,8 +1229,8 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 ));
                 caveats.push(format!(
                     "the stored capture took its {} feed at an older shape (before revision \
-                     {}), so rows the current read carries are absent — re-run `tax pull \
-                     --force` for that year with a current `{}`",
+                     {}), so rows the current read carries are absent — run `{reread}` with \
+                     a current `{}`",
                     command.schema, command.revision, pt.provider
                 ));
             }
@@ -1318,7 +1335,17 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                     Lifted::Legs { trades, .. } => {
                         pt.wash_only.extend(trades.into_iter().map(kept))
                     }
-                    _ => {}
+                    // A row that does not read may be a purchase that washes
+                    // a taxable loss (Rev. Rul. 2008-5): counted with the
+                    // taxable rows that do not read, so the warnings name it.
+                    Lifted::Malformed => pt.malformed_rows += 1,
+                    Lifted::UnknownState => pt.unknown_state_rows += 1,
+                    Lifted::Unidentified(cash) => {
+                        pt.unidentified.rows += 1;
+                        pt.unidentified.cash += cash;
+                    }
+                    // No purchase in these.
+                    Lifted::NonTrade | Lifted::Unexecuted | Lifted::TransferFee { .. } => {}
                 }
                 continue;
             }
@@ -1380,8 +1407,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
     if unclassed_deliveries > 0 {
         caveats.push(format!(
             "{unclassed_deliveries} delivery row(s) carry no `activity_type`, so a split or \
-             option expiry among them is not applied — update `{}` and re-run `tax pull \
-             --force` for that year",
+             option expiry among them is not applied — update `{}` and run `{reread}`",
             pt.provider
         ));
     }

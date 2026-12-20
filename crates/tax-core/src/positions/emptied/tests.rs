@@ -77,6 +77,11 @@ fn emptied_runs_walk_the_store_newest_first_and_note_later_trades() {
         &[],
     );
     crate::trades::write(&store, &crate::trades::rel(2026, "rhd"), &capture).unwrap();
+    // sfi's trades capture is torn: its run cannot rule a trade out.
+    store
+        .backend()
+        .write_file(&crate::trades::rel(2026, "sfi"), "{ torn")
+        .unwrap();
 
     let runs = emptied_runs(&store, &dated(&store, None).unwrap(), "2026-10-01").unwrap();
     assert_eq!(runs.keys().collect::<Vec<_>>(), ["rhd", "sfi", "wfr"]);
@@ -86,7 +91,9 @@ fn emptied_runs_walk_the_store_newest_first_and_note_later_trades() {
         ("2026-08-01", 2, 45)
     );
     assert_eq!(sfi.trade_after, None);
+    assert_eq!(sfi.trades_unread, Some(2026));
     assert_eq!(runs["rhd"].trade_after.as_deref(), Some("2026-08-20"));
+    assert_eq!(runs["rhd"].trades_unread, None);
     assert_eq!(
         (runs["wfr"].since.as_str(), runs["wfr"].readings),
         ("2026-09-15", 1)
@@ -142,4 +149,69 @@ fn emptied_runs_read_in_growing_rounds_match_a_reading_at_a_time() {
         ]
     );
     assert_eq!(runs["sfi"].latest, "2026-03-11");
+}
+
+/// Two runs that began in different years: an unreadable capture of the
+/// earlier year is read for the earlier run, and says nothing of the later
+/// one, which holds no trade from then. A retirement account's trade after
+/// the later run began is a trade after it.
+#[test]
+fn an_older_unread_year_leaves_a_later_run_alone_and_an_ira_trade_counts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store_at(tmp.path());
+    let put = |date: &str, provider: &str, amount: &str| {
+        let snap = asset_snap(provider, date, &[("net-worth/v1", balance(amount))]);
+        write(&store, &rel(date, provider), &snap).unwrap()
+    };
+    // m1f emptied in 2025; rhd and sfi in 2026.
+    put("2025-03-01", "m1f", "0.00");
+    put("2026-09-15", "m1f", "0.00");
+    for p in ["rhd", "sfi"] {
+        put("2026-08-01", p, "0.00");
+        put("2026-09-15", p, "0.00");
+    }
+    // Both 2025 trades captures are torn.
+    for p in ["m1f", "sfi"] {
+        store
+            .backend()
+            .write_file(&crate::trades::rel(2025, p), "{ torn")
+            .unwrap();
+    }
+    // rhd's only trade after it emptied is in its Roth IRA.
+    let order = json!({ "id": "r1", "date": "2026-08-20", "symbol": "XYZ", "side": "buy",
+        "quantity": "1", "state": "filled", "account_number": "SAMPLE03",
+        "account_kind": "ira_roth",
+        "executed_notional": { "amount": "10.00", "currency": "USD" },
+        "fees": { "amount": "0.00", "currency": "USD" } });
+    let capture = crate::trades::assemble(
+        "rhd",
+        2026,
+        "2026-09-15",
+        &[
+            (
+                "transaction-list/v1",
+                json!({ "schema": "transaction-list/v1", "items": [order] }),
+            ),
+            (
+                "option-order-list/v1",
+                json!({ "schema": "option-order-list/v1", "items": [] }),
+            ),
+            (
+                "option-event-list/v1",
+                json!({ "schema": "option-event-list/v1", "items": [] }),
+            ),
+            (
+                crate::trades::RHD_ACATS_SCHEMA,
+                json!({ "schema": crate::trades::RHD_ACATS_SCHEMA, "items": [] }),
+            ),
+        ],
+        &[],
+    );
+    crate::trades::write(&store, &crate::trades::rel(2026, "rhd"), &capture).unwrap();
+
+    let runs = emptied_runs(&store, &dated(&store, None).unwrap(), "2026-10-01").unwrap();
+    assert_eq!(runs["m1f"].trades_unread, Some(2025));
+    assert_eq!(runs["sfi"].trades_unread, None);
+    let rhd = &runs["rhd"];
+    assert_eq!(rhd.trade_after.as_deref(), Some("2026-08-20"));
 }

@@ -17,9 +17,9 @@ year (`tax-params/v1`). Every value block cites its source and is marked
 Status: phase 1 of the
 [plan](https://github.com/money-toolbelt/tax-portal/blob/main/docs/plan.md)
 brings the predecessor's estimate here. `estimate` and the filing-status
-split run here and match the predecessor's JSON byte for byte, apart from
-the fields tax-engine adds to `tax-estimate/v1` (below), on the households
-under `crates/tax-core/tests/fixtures/households/`.
+split run here and produce the predecessor's JSON, key order included,
+apart from the fields tax-engine adds to `tax-estimate/v1` (below), on the
+households under `crates/tax-core/tests/fixtures/households/`.
 
 Not ported yet, from the predecessor's `estimate`: the record, history and
 changes modes, `why`, the income and compare views, the sale comparison,
@@ -58,6 +58,27 @@ file's text or its parsed JSON; `null` reads as a missing file. `as_of` is
 an ISO date. Errors come back as a `JsError` whose message reads as the
 predecessor's did, except that an invalid date names the `as_of` parameter
 instead of the `--as-of` flag.
+
+The map must hold every file the computation reads: a missing key, or
+`null`, reads as a file that does not exist. A caller that could not fetch
+a file must fail the call rather than leave it out, or the estimate reads
+that provider as never captured. The readers also read other years: the
+trades history reads each earlier year's trades capture back to the first
+one missing (a year left out is a gap that cuts off every year before it,
+and the lots opened then lose their basis), and the next year's; the
+return-of-capital window reads the income captures of the years either
+side. Fetch all of them.
+
+Beyond the predecessor's output, `estimate` adds these codes to
+`warnings`, and `filing_status_split` the first two to `caveats`:
+
+- `capture_left_out`: a capture a reader left out (another login's, or
+  one under another schema version), which the predecessor printed to
+  stderr.
+- `rental_projection_not_ported`: stored rental ledgers this build does
+  not project.
+- `amt_private_activity_not_checked`: income captures the AMT's
+  private-activity check could not read.
 
 ### Fields added to `tax-estimate/v1`
 
@@ -122,9 +143,9 @@ The script builds the predecessor from its checkout (`TAX_CLI`, default
 `target/parity/`, and runs `tax --json estimate --year <Y> --as-of <D>`
 (plus `--split` for the `split` mode) there, with `TAX_TODAY` set to the
 as-of date and a throwaway `HOME`, so no real configuration or data is
-read. It refuses a predecessor checkout with uncommitted changes. Run on
-named households, it refuses a checkout other than the one `PREDECESSOR`
-names; run on all of them, it records the checkout there once every
+read. It refuses a predecessor checkout with uncommitted changes or
+untracked files. Run on named households, it refuses a checkout other than
+the one `PREDECESSOR` names; run on all of them, it records the checkout there once every
 household has succeeded.
 It strips the copy's path from the output, which leaves every path
 data-root-relative, as tax-core prints it. A new household is a new folder
@@ -146,7 +167,10 @@ rather than skip it, so a collector a version ahead never leaves a provider
 out unnamed. The rental ledger and positions readers leave such a file out
 and record why in the store's notes (`Store::take_notes`), which a
 computation takes before and after its reads; a `Store` serves one
-computation at a time. The written specification of these formats is
+computation at a time. The stored-warnings listing
+(`feed_warning::stored`) names such a positions file in
+`Stored::unreadable` instead, and the emptied-account signal treats it as
+a reading it cannot judge, without a note. The written specification of these formats is
 still the predecessor's (`docs/data-contract.md` and `docs/estimation.md`
 there) and moves here in a later change. The other-version rule and the
 notes are new here and are not in that specification. How the portal

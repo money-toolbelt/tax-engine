@@ -17,19 +17,23 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 tax_cli="${TAX_CLI:-$HOME/Dev/tax-cli}"
 fixtures="$repo/crates/tax-core/tests/fixtures/households"
 
+# Untracked files count too: cargo can build one (a new bin, a build.rs, a
+# .cargo/config.toml) that the stamped commit does not hold.
+# Assigned first so a failing `git status` stops the script (set -e), and
+# untracked files asked for whatever the git config says.
+status="$(git -C "$tax_cli" status --porcelain --untracked-files=normal)"
+if [ -n "$status" ]; then
+  echo "the predecessor checkout $tax_cli has uncommitted or untracked files; commit, stash or remove them first" >&2
+  exit 1
+fi
+
 CARGO_TARGET_DIR="$repo/target/predecessor" \
   cargo build --quiet --locked --manifest-path "$tax_cli/src-tauri/Cargo.toml"
 tax="$repo/target/predecessor/debug/tax"
 
 commit="$(git -C "$tax_cli" rev-parse --short HEAD)"
-describe="$(git -C "$tax_cli" describe --tags --always --dirty)"
+describe="$(git -C "$tax_cli" describe --tags --always)"
 stamp="$(printf 'tax-cli %s (%s)' "$commit" "$describe")"
-case "$describe" in
-  *-dirty)
-    echo "the predecessor checkout $tax_cli has uncommitted changes; commit or stash them first" >&2
-    exit 1
-    ;;
-esac
 
 if [ "$#" -gt 0 ]; then
   # A subset keeps the other households' outputs, so it must come from the

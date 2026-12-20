@@ -144,6 +144,19 @@ fn the_prior_year_bounds_the_before_capture() {
     // Taken mid-2025, the capture could not see a December payment.
     assert_eq!(check(Some(("2025-07-01", "DIV"))), "unchecked");
     assert_eq!(check(Some(("2025-12-31T23:00:00Z", "DIV"))), "unchecked");
+    // Taken after the year end, but its feed warned it may be short.
+    let tmp = tempfile::tempdir().unwrap();
+    let store = with_prior(tmp.path());
+    let rel = crate::income::rel(2025, "alp");
+    let mut warned: Value =
+        serde_json::from_str(&std::fs::read_to_string(tmp.path().join(&rel)).unwrap()).unwrap();
+    warned["sources"]["dividend-list/v1"]["warnings"] =
+        json!([{ "code": "short-read", "message": "the walk stopped early" }]);
+    crate::income::write(&store, &rel, &warned).unwrap();
+    held(&store, "2026-02-01", "100.00");
+    held(&store, "2026-09-01", "99.67");
+    let out = return_of_capital_checks(&store, 2026, &[payment()]);
+    assert_eq!(out.checks[0].outcome.status(), "unchecked");
 }
 
 /// The next year's first return of capital on the symbol closes the

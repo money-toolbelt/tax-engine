@@ -566,6 +566,13 @@ fn capture_file(name: &str, content: Option<String>, schema: &str) -> Option<Cap
         return Some(torn());
     };
     match snap.get("schema").and_then(Value::as_str) {
+        // A capture names its provider; one that does not cannot be read
+        // as anyone's, so it is named by its file.
+        Some(found)
+            if found == schema && snap.get("provider").and_then(Value::as_str).is_none() =>
+        {
+            Some(torn())
+        }
         Some(found) if found == schema => Some(CaptureFile::Snapshot(snap)),
         // The collector writes the captures and tax-core reads them, so a
         // collector a version ahead must not leave a provider out unnamed.
@@ -665,7 +672,7 @@ impl YearListing {
 }
 
 /// [`read_year`] split into `(readable envelopes, torn provider names)` —
-/// the shape the fills' `fill_sources` overlay consumes.
+/// the shape a collector's fills consume.
 pub fn read_year_split(
     store: &Store,
     dir: &str,

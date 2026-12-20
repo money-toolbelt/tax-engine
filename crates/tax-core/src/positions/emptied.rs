@@ -76,14 +76,23 @@ pub(super) fn attach_trades_after(
     };
     let last = year_of(today).unwrap_or(first).max(first);
     let years = crate::trades::read_years(store, |y| (first..=last).contains(&y))?;
-    for pts in years.into_values() {
+    for (year, pts) in years {
         for pt in pts {
             let Some(run) = runs.get_mut(&pt.provider) else {
                 continue;
             };
+            // A capture that did not read cannot rule a trade out, if it is
+            // of a year the run spans: the years are read from the earliest
+            // run's start, and an older one holds no trade after this run's.
+            let spans = year_of(&run.since).is_some_and(|since| year >= since);
+            if pt.unreadable_sources > 0 && spans {
+                run.trades_unread = Some(year);
+            }
+            // A retirement or unstamped account's trades are in `wash_only`.
             let latest_after = pt
                 .trades
                 .iter()
+                .chain(pt.wash_only.iter().map(|w| &w.trade))
                 .map(|t| t.date.as_str())
                 .filter(|d| *d > run.since.as_str())
                 .max();

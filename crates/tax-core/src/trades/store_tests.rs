@@ -759,6 +759,33 @@ fn read_of_no_captures_is_empty_not_an_error() {
     assert!(read_trades(&store, 2026).unwrap().is_empty());
 }
 
+/// A tagged capture that names no provider, or carries no `sources`
+/// object, reads back as unreadable, never as no capture.
+#[test]
+fn a_tagged_capture_missing_its_envelope_reads_back_unreadable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store_at(tmp.path());
+    let backend = store.backend();
+    backend
+        .write_file(
+            &rel(2026, "schw"),
+            r#"{"schema": "tax-trades/v1", "provider": "schw"}"#,
+        )
+        .unwrap();
+    backend
+        .write_file(
+            &rel(2026, "fid"),
+            r#"{"schema": "tax-trades/v1", "sources": {}}"#,
+        )
+        .unwrap();
+    let all = read_trades(&store, 2026).unwrap();
+    let named: Vec<(&str, usize)> = all
+        .iter()
+        .map(|p| (p.provider.as_str(), p.unreadable_sources))
+        .collect();
+    assert_eq!(named, [("fid", 1), ("schw", 1)]);
+}
+
 /// A capture file that fails to PARSE (truncated/half-synced bytes) reads
 /// back loud — an unreadable-source row named after the file — not as
 /// "no capture exists". Without this, a torn Drive sync would silently

@@ -224,11 +224,24 @@ pub fn stored(store: &Store) -> Result<Stored, CliError> {
     // Read by path rather than through `read_latest_snapshots_in`, which
     // drops a file that does not parse: here that file is named, so a
     // positions capture whose warnings cannot be read never reads as clean.
+    // Another login's capture is left out and noted, as the trades and
+    // income captures are and as every other positions read does.
     let contents = store.backend().read_files(&latest_positions)?;
-    for (rel, content) in latest_positions.into_iter().zip(contents) {
-        let Some(snap) = content.as_deref().and_then(positions::parse_snapshot) else {
-            out.unreadable.push(rel);
-            continue;
+    let parsed: Vec<(String, Option<Value>)> = latest_positions
+        .iter()
+        .cloned()
+        .zip(contents)
+        .map(|(rel, content)| (rel, content.as_deref().and_then(positions::parse_snapshot)))
+        .collect();
+    let read = crate::capture_store::one_login_why(store, parsed)?;
+    for (rel, snap) in latest_positions.into_iter().zip(read) {
+        let snap = match snap {
+            Ok(snap) => snap,
+            Err(Some(_)) => continue,
+            Err(None) => {
+                out.unreadable.push(rel);
+                continue;
+            }
         };
         out.positions += 1;
         out.warned
