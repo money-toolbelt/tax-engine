@@ -7,7 +7,7 @@
   "scenario_path": "estimates/2026-scenario.json",
   "income": {
     "wages": {
-      "amount": "110000.00",
+      "amount": "110275.00",
       "currency": "USD"
     },
     "taxable_dependent_care_benefits": {
@@ -15,7 +15,7 @@
       "currency": "USD"
     },
     "total_wages": {
-      "amount": "110000.00",
+      "amount": "110275.00",
       "currency": "USD"
     },
     "interest": {
@@ -119,7 +119,7 @@
         "currency": "USD"
       },
       "allowance_magi": {
-        "amount": "110900.00",
+        "amount": "111175.00",
         "currency": "USD"
       },
       "allowed": {
@@ -188,11 +188,11 @@
       "currency": "USD"
     },
     "gross": {
-      "amount": "110900.00",
+      "amount": "111175.00",
       "currency": "USD"
     },
     "agi": {
-      "amount": "110900.00",
+      "amount": "111175.00",
       "currency": "USD"
     }
   },
@@ -232,7 +232,7 @@
         "currency": "USD"
       },
       "magi": {
-        "amount": "110900.00",
+        "amount": "111175.00",
         "currency": "USD"
       },
       "phaseout_start": {
@@ -265,7 +265,7 @@
         "currency": "USD"
       },
       "medical_floor": {
-        "amount": "8317.50",
+        "amount": "8338.13",
         "currency": "USD"
       },
       "medical_deductible": {
@@ -293,7 +293,7 @@
         "currency": "USD"
       },
       "charitable_floor": {
-        "amount": "554.50",
+        "amount": "555.88",
         "currency": "USD"
       },
       "charitable_deductible": {
@@ -332,11 +332,11 @@
   },
   "taxable_income": {
     "total": {
-      "amount": "94800.00",
+      "amount": "95075.00",
       "currency": "USD"
     },
     "ordinary": {
-      "amount": "94800.00",
+      "amount": "95075.00",
       "currency": "USD"
     },
     "preferential": {
@@ -346,7 +346,7 @@
   },
   "tax": {
     "ordinary": {
-      "amount": "15568.00",
+      "amount": "15628.50",
       "currency": "USD"
     },
     "ordinary_bands": [
@@ -402,11 +402,11 @@
           "currency": "USD"
         },
         "income": {
-          "amount": "44400.00",
+          "amount": "44675.00",
           "currency": "USD"
         },
         "tax": {
-          "amount": "9768.00",
+          "amount": "9828.50",
           "currency": "USD"
         }
       }
@@ -435,22 +435,22 @@
     },
     "preferential_bands": [],
     "stacked": {
-      "amount": "15568.00",
+      "amount": "15628.50",
       "currency": "USD"
     },
     "all_ordinary": {
-      "amount": "15568.00",
+      "amount": "15628.50",
       "currency": "USD"
     },
     "worksheet_cap_applied": false,
     "before_credits": {
-      "amount": "15568.00",
+      "amount": "15628.50",
       "currency": "USD"
     }
   },
   "amt": {
     "amti": {
-      "amount": "110900.00",
+      "amount": "111175.00",
       "currency": "USD"
     },
     "addback": {
@@ -462,11 +462,11 @@
       "currency": "USD"
     },
     "base": {
-      "amount": "20800.00",
+      "amount": "21075.00",
       "currency": "USD"
     },
     "tentative": {
-      "amount": "5408.00",
+      "amount": "5479.50",
       "currency": "USD"
     },
     "amount": {
@@ -494,7 +494,7 @@
         "currency": "USD"
       },
       "tax_limit": {
-        "amount": "15568.00",
+        "amount": "15628.50",
         "currency": "USD"
       },
       "allowed": {
@@ -516,20 +516,20 @@
           "currency": "USD"
         },
         "earned_income": {
-          "amount": "110000.00",
+          "amount": "110275.00",
           "currency": "USD"
         },
         "earned_income_over_threshold": {
-          "amount": "107500.00",
+          "amount": "107775.00",
           "currency": "USD"
         },
         "earned_income_limit": {
-          "amount": "16125.00",
+          "amount": "16166.25",
           "currency": "USD"
         },
         "social_security": null,
         "refundable_limit": {
-          "amount": "16125.00",
+          "amount": "16166.25",
           "currency": "USD"
         },
         "amount": {
@@ -571,7 +571,7 @@
     }
   },
   "total_tax": {
-    "amount": "15568.00",
+    "amount": "15628.50",
     "currency": "USD"
   },
   "surtaxes": {
@@ -621,14 +621,14 @@
     }
   },
   "total_liability": {
-    "amount": "15568.00",
+    "amount": "15628.50",
     "currency": "USD"
   },
   "effective_rate": {
-    "on_agi": "14.0379%",
-    "on_agi_decimal": "0.140379",
-    "on_taxable": "16.4219%",
-    "on_taxable_decimal": "0.164219"
+    "on_agi": "14.0576%",
+    "on_agi_decimal": "0.140576",
+    "on_taxable": "16.4381%",
+    "on_taxable_decimal": "0.164381"
   },
   "payments": {
     "federal_withholding_ytd": {
@@ -681,11 +681,11 @@
   "balance": {
     "kind": "due",
     "amount": {
-      "amount": "3568.00",
+      "amount": "3628.50",
       "currency": "USD"
     },
     "signed": {
-      "amount": "3568.00",
+      "amount": "3628.50",
       "currency": "USD"
     }
   },
@@ -695,7 +695,7 @@
         "id": "current_year",
         "label": "90% of current-year tax",
         "amount": {
-          "amount": "14011.20",
+          "amount": "14065.65",
           "currency": "USD"
         },
         "available": true
@@ -806,14 +806,14 @@
     "explain": {
       "rule": {
         "id": "prior_year_100",
-        "text": "the binding rule is the prior-year safe harbor at 100%: prior-year AGI ($100000.00) did not exceed $150000.00, so the floor is 100% × $13000.00 (prior-year total tax, Form 1040 line 24 less refundable credits) = $13000.00. Paying in at least that much avoids a § 6654 underpayment penalty no matter what this year's return finally owes",
+        "text": "the binding rule is the prior-year safe harbor at 100%: prior-year AGI ($103170.00) did not exceed $150000.00, so the floor is 100% × $13000.00 (prior-year total tax, Form 1040 line 24 less refundable credits) = $13000.00. Paying in at least that much avoids a § 6654 underpayment penalty no matter what this year's return finally owes",
         "multiplier": "1",
         "prior_year_tax": {
           "amount": "13000.00",
           "currency": "USD"
         },
         "prior_year_agi": {
-          "amount": "100000.00",
+          "amount": "103170.00",
           "currency": "USD"
         }
       },
@@ -870,19 +870,19 @@
           "factor": "4",
           "applicable_pct": "0.225",
           "annualized_agi": {
-            "amount": "110900.00",
+            "amount": "111175.00",
             "currency": "USD"
           },
           "annualized_taxable_income": {
-            "amount": "94800.00",
+            "amount": "95075.00",
             "currency": "USD"
           },
           "annualized_tax": {
-            "amount": "15568.00",
+            "amount": "15628.50",
             "currency": "USD"
           },
           "cumulative_target": {
-            "amount": "3502.80",
+            "amount": "3516.41",
             "currency": "USD"
           },
           "prior_required": {
@@ -890,7 +890,7 @@
             "currency": "USD"
           },
           "annualized_installment": {
-            "amount": "3502.80",
+            "amount": "3516.41",
             "currency": "USD"
           },
           "regular_installment": {
@@ -917,19 +917,19 @@
           "factor": "2.4",
           "applicable_pct": "0.45",
           "annualized_agi": {
-            "amount": "110900.00",
+            "amount": "111175.00",
             "currency": "USD"
           },
           "annualized_taxable_income": {
-            "amount": "94800.00",
+            "amount": "95075.00",
             "currency": "USD"
           },
           "annualized_tax": {
-            "amount": "15568.00",
+            "amount": "15628.50",
             "currency": "USD"
           },
           "cumulative_target": {
-            "amount": "7005.60",
+            "amount": "7032.83",
             "currency": "USD"
           },
           "prior_required": {
@@ -937,7 +937,7 @@
             "currency": "USD"
           },
           "annualized_installment": {
-            "amount": "3755.60",
+            "amount": "3782.83",
             "currency": "USD"
           },
           "regular_installment": {
@@ -964,19 +964,19 @@
           "factor": "1.5",
           "applicable_pct": "0.675",
           "annualized_agi": {
-            "amount": "110900.00",
+            "amount": "111175.00",
             "currency": "USD"
           },
           "annualized_taxable_income": {
-            "amount": "94800.00",
+            "amount": "95075.00",
             "currency": "USD"
           },
           "annualized_tax": {
-            "amount": "15568.00",
+            "amount": "15628.50",
             "currency": "USD"
           },
           "cumulative_target": {
-            "amount": "10508.40",
+            "amount": "10549.24",
             "currency": "USD"
           },
           "prior_required": {
@@ -984,7 +984,7 @@
             "currency": "USD"
           },
           "annualized_installment": {
-            "amount": "4008.40",
+            "amount": "4049.24",
             "currency": "USD"
           },
           "regular_installment": {
@@ -1011,19 +1011,19 @@
           "factor": "1",
           "applicable_pct": "0.9",
           "annualized_agi": {
-            "amount": "110900.00",
+            "amount": "111175.00",
             "currency": "USD"
           },
           "annualized_taxable_income": {
-            "amount": "94800.00",
+            "amount": "95075.00",
             "currency": "USD"
           },
           "annualized_tax": {
-            "amount": "15568.00",
+            "amount": "15628.50",
             "currency": "USD"
           },
           "cumulative_target": {
-            "amount": "14011.20",
+            "amount": "14065.65",
             "currency": "USD"
           },
           "prior_required": {
@@ -1031,7 +1031,7 @@
             "currency": "USD"
           },
           "annualized_installment": {
-            "amount": "4261.20",
+            "amount": "4315.65",
             "currency": "USD"
           },
           "regular_installment": {
@@ -1060,7 +1060,7 @@
           "source": null,
           "through": null,
           "undated": {
-            "amount": "110000.00",
+            "amount": "110275.00",
             "currency": "USD"
           }
         },

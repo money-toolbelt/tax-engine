@@ -5,7 +5,7 @@
   "mfj": {
     "filing_status": "mfj",
     "agi": {
-      "amount": "151200.00",
+      "amount": "151275.00",
       "currency": "USD"
     },
     "deduction": {
@@ -16,15 +16,15 @@
       }
     },
     "taxable_income": {
-      "amount": "119000.00",
+      "amount": "119075.00",
       "currency": "USD"
     },
     "ordinary_income": {
-      "amount": "119000.00",
+      "amount": "119075.00",
       "currency": "USD"
     },
     "ordinary_tax": {
-      "amount": "15604.00",
+      "amount": "15620.50",
       "currency": "USD"
     },
     "ordinary_bands": [
@@ -80,11 +80,11 @@
           "currency": "USD"
         },
         "income": {
-          "amount": "18200.00",
+          "amount": "18275.00",
           "currency": "USD"
         },
         "tax": {
-          "amount": "4004.00",
+          "amount": "4020.50",
           "currency": "USD"
         }
       }
@@ -95,7 +95,7 @@
       "rate": "22%",
       "rate_decimal": "0.22",
       "ordinary_income": {
-        "amount": "119000.00",
+        "amount": "119075.00",
         "currency": "USD"
       },
       "bracket_from": {
@@ -107,14 +107,14 @@
         "currency": "USD"
       },
       "room_in_bracket": {
-        "amount": "92400.00",
+        "amount": "92325.00",
         "currency": "USD"
       },
       "next_rate": "24%",
       "next_rate_decimal": "0.24"
     },
     "tax_before_credits": {
-      "amount": "15604.00",
+      "amount": "15620.50",
       "currency": "USD"
     },
     "dependent_care_credit": {
@@ -146,7 +146,7 @@
       "currency": "USD"
     },
     "total_liability": {
-      "amount": "15604.00",
+      "amount": "15620.50",
       "currency": "USD"
     },
     "warnings": [
@@ -172,7 +172,7 @@
     "spouse_a": {
       "filing_status": "mfs",
       "agi": {
-        "amount": "90400.00",
+        "amount": "90475.00",
         "currency": "USD"
       },
       "deduction": {
@@ -183,15 +183,15 @@
         }
       },
       "taxable_income": {
-        "amount": "74300.00",
+        "amount": "74375.00",
         "currency": "USD"
       },
       "ordinary_income": {
-        "amount": "74300.00",
+        "amount": "74375.00",
         "currency": "USD"
       },
       "ordinary_tax": {
-        "amount": "11058.00",
+        "amount": "11074.50",
         "currency": "USD"
       },
       "ordinary_bands": [
@@ -247,11 +247,11 @@
             "currency": "USD"
           },
           "income": {
-            "amount": "23900.00",
+            "amount": "23975.00",
             "currency": "USD"
           },
           "tax": {
-            "amount": "5258.00",
+            "amount": "5274.50",
             "currency": "USD"
           }
         }
@@ -262,7 +262,7 @@
         "rate": "22%",
         "rate_decimal": "0.22",
         "ordinary_income": {
-          "amount": "74300.00",
+          "amount": "74375.00",
           "currency": "USD"
         },
         "bracket_from": {
@@ -274,14 +274,14 @@
           "currency": "USD"
         },
         "room_in_bracket": {
-          "amount": "31400.00",
+          "amount": "31325.00",
           "currency": "USD"
         },
         "next_rate": "24%",
         "next_rate_decimal": "0.24"
       },
       "tax_before_credits": {
-        "amount": "11058.00",
+        "amount": "11074.50",
         "currency": "USD"
       },
       "dependent_care_credit": {
@@ -313,7 +313,7 @@
         "currency": "USD"
       },
       "total_liability": {
-        "amount": "11058.00",
+        "amount": "11074.50",
         "currency": "USD"
       },
       "warnings": [
@@ -478,7 +478,7 @@
       ]
     },
     "combined_total_liability": {
-      "amount": "16174.00",
+      "amount": "16190.50",
       "currency": "USD"
     }
   },

@@ -1335,7 +1335,7 @@
   },
   "realized": {
     "short_term": {
-      "amount": "-592.50",
+      "amount": "-564.96",
       "currency": "USD"
     },
     "long_term": {
@@ -1579,7 +1579,7 @@
     },
     {
       "code": "realized_scenario_divergence",
-      "message": "the scenario's short_term_gains ($0.00) differs from the figure computed from captured trades ($-592.50) — the estimate above uses the scenario's; update it by hand, or clear it to 0 and re-run `tax pull` to refresh the derived fill"
+      "message": "the scenario's short_term_gains ($0.00) differs from the figure computed from captured trades ($-564.96) — the estimate above uses the scenario's; update it by hand, or clear it to 0 and re-run `tax pull` to refresh the derived fill"
     }
   ]
 }

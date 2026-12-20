@@ -3,7 +3,7 @@
   "tax_year": 2026,
   "filing_status": "single",
   "note": "invented household: moved into Massachusetts on September 1",
-  "wages": "110000",
+  "wages": "110275",
   "federal_withholding_ytd": "12000",
   "interest": "900",
   "ma": {
@@ -12,5 +12,5 @@
     "interest_dividends": "300",
     "withholding": "1800"
   },
-  "prior_year": { "total_tax": "13000", "agi": "100000" }
+  "prior_year": { "total_tax": "13000", "agi": "103170" }
 }
