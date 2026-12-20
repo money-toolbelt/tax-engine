@@ -220,12 +220,38 @@ fn burn_trailed(scenario: &scenario::Scenario) -> bool {
         .is_some_and(|e| crate::provenance::describes_live(e, Some(live)))
 }
 
+/// Saved gains repriced from the stored trades, checked: the one entry
+/// point for a caller. `Ok(None)` when no gain is trade-stamped (nothing to
+/// reprice, and nothing to warn of) or the trades give the figures the
+/// scenario holds; `Err` with the reason when [`crate::trades::check_replay`]
+/// (before the replay) or [`crate::trades::check_replayed`] (after it)
+/// refuses. `realized` is the replay of `books`, absent with no capture.
+pub fn reprice_from_trades(
+    params: &params::Params,
+    scenario: &scenario::Scenario,
+    base: &Estimate,
+    books: &[realized::ProviderTrades],
+    realized: Option<&realized::RealizedYtd>,
+) -> Result<Option<Estimate>, crate::error::CliError> {
+    let stamped = scenario.pulled.as_ref().is_some_and(|m| {
+        m.values()
+            .any(|s| s.provider == scenario::TRADES_FILL_SOURCE)
+    });
+    if !stamped {
+        return Ok(None);
+    }
+    crate::trades::check_replay(books, scenario)?;
+    let Some(r) = realized else {
+        return Ok(None);
+    };
+    crate::trades::check_replayed(r, scenario)?;
+    Ok(reprice_stamped_gains(params, scenario, base, r))
+}
+
 /// Price just the machine-owned figures that changed. Keep manually reconciled
 /// and unlinked amounts. A split-only household needs per-owner routing first.
-/// Call it only once [`crate::trades::check_replay`] (before the replay)
-/// and [`crate::trades::check_replayed`] (after it) both pass: a replay
-/// from short or partial captures would price the wrong gain.
-pub fn reprice_stamped_gains(
+/// Unchecked: [`reprice_from_trades`] runs the checks first.
+pub(crate) fn reprice_stamped_gains(
     params: &params::Params,
     scenario: &scenario::Scenario,
     base: &Estimate,

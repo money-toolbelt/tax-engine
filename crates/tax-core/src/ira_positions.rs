@@ -42,8 +42,11 @@
 //! that does not read as a snapshot (of a provider whose feeds type an IRA,
 //! or one a designation names), a positions feed that cannot be read as
 //! accounts (a row names no account) while a row is stamped a traditional
-//! IRA, and a page-capped positions feed the accounts would be read from
-//! make every person's figure incomplete — the IRA could be either's —
+//! IRA, a page-capped positions feed the accounts would be read from, and,
+//! under a rule that reads no positions ([`IraRule::Untyped`],
+//! [`IraRule::ByType`]), a positions row stamped `is_retirement` (a
+//! retirement account that can be neither typed nor valued) make every
+//! person's figure incomplete — the IRA could be either's —
 //! so each is named and both figures are refused ([`Derivation::blockers`],
 //! [`OwnerValueError::Refused`]). An unreadable capture of a provider that
 //! could hold no counted IRA, a capture that lists no account at all, and

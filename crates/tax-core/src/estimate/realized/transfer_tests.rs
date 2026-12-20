@@ -958,3 +958,45 @@ fn a_contract_left_to_restate_alone_is_re_keyed_in_the_senders_holdings() {
     assert_eq!(r.short_term, amt("300.00"));
     assert_eq!(r.open_lots.len(), 2, "only the shares: {:?}", r.open_lots);
 }
+
+/// One sender's shares of two companies, sent to a book that splits XYZ
+/// 4-for-1 on 1 April and ABC 2-for-1 on 4 April. The sender sells ABC on
+/// 2 April, between the two: its sale is restated by ABC's own split, not
+/// left in the old shares because XYZ's split came first.
+#[test]
+fn two_shares_split_days_apart_are_each_restated_to_their_own_day() {
+    let sender = book(
+        "aaa",
+        vec![
+            trade("2025-02-03", "XYZ", "10", "-1000.00", Effect::Infer),
+            trade("2025-02-03", "ABC", "20", "-2000.00", Effect::Infer),
+        ],
+        vec![
+            transfer("2026-03-02", "XYZ", "-10"),
+            transfer("2026-03-02", "ABC", "-10"),
+            trade("2026-04-02", "ABC", "-10", "1400.00", Effect::Infer),
+        ],
+        holding("2026-05-01", &[]),
+    );
+    let receiver = book(
+        "bbb",
+        vec![],
+        vec![
+            transfer("2026-03-05", "XYZ", "10"),
+            transfer("2026-03-05", "ABC", "10"),
+            split_leg("2026-04-01", "XYZ", "-10", Some((4, 1))),
+            split_leg("2026-04-01", "XYZ", "40", None),
+            split_leg("2026-04-04", "ABC", "-10", Some((2, 1))),
+            split_leg("2026-04-04", "ABC", "20", None),
+            trade("2026-06-01", "XYZ", "-40", "1500.00", Effect::Infer),
+            trade("2026-06-01", "ABC", "-20", "1300.00", Effect::Infer),
+        ],
+        none(),
+    );
+    let r = compute(&[sender, receiver], EOY);
+    assert_eq!(r.unmatched_closes, 0);
+    assert!(r.open_lots.is_empty(), "{:?}", r.open_lots);
+    assert!(r.phantom_lots.is_empty(), "{:?}", r.phantom_lots);
+    // XYZ 1,500.00 − 1,000.00; ABC 1,400.00 − 1,000.00 and 1,300.00 − 1,000.00.
+    assert_eq!(r.long_term, amt("1200.00"));
+}

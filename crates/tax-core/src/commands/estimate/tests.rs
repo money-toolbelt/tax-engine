@@ -382,3 +382,96 @@ fn another_logins_income_leaves_the_private_activity_unchecked_with_why() {
     assert!(!message.contains("--force"), "{message}");
     assert!(!message.contains("does not parse"), "{message}");
 }
+
+/// A household whose saved short-term gain the trades fill stamped, and
+/// one schw capture newer than the stamp: `stamped` stamps the gain,
+/// `warned` puts a feed warning on the capture's list.
+fn replay_household(stamped: bool, warned: bool) -> Value {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(Backend::Mount(tmp.path().to_path_buf()));
+    let mut scenario = json!({
+        "schema": "estimate-scenario/v1", "filing_status": "single", "wages": "90000",
+        "short_term_gains": "930.00"
+    });
+    if stamped {
+        scenario["pulled"] = json!({ "short_term_gains": {
+            "provider": "trades", "as_of": "2026-06-30",
+            "captures": { "schw": "2026-06-30" } } });
+    }
+    store
+        .backend()
+        .write_file("estimates/2026-scenario.json", &scenario.to_string())
+        .unwrap();
+    let row = |date: &str, qty: &str, net: &str, effect: &str| {
+        json!({ "id": format!("{date}-XYZ"), "date": date, "type": "TRADE",
+                "symbol": "XYZ", "quantity": qty,
+                "net_amount": { "amount": net, "currency": "USD" },
+                "position_effect": effect, "status": "VALID" })
+    };
+    let mut list = json!({
+        "schema": "brokerage-transaction-list/v1",
+        "items": [
+            row("2026-02-03", "10", "-1000.00", "OPENING"),
+            row("2026-05-04", "-10", "1412.35", "CLOSING"),
+        ]
+    });
+    if warned {
+        list["warnings"] = json!([{ "code": "short-read", "message": "the walk stopped early" }]);
+    }
+    let capture = crate::trades::assemble(
+        "schw",
+        2026,
+        "2026-08-24",
+        &[("brokerage-transaction-list/v1", list)],
+        &[],
+    );
+    crate::trades::write(&store, &crate::trades::rel(2026, "schw"), &capture).unwrap();
+    estimate(&store, 2026, "2026-10-31").unwrap()
+}
+
+/// The command publishes the recalculation from a whole capture (less gain
+/// than saved, so less tax), refuses it with a warning from a short one,
+/// and says nothing of a replay when no gain is trade-stamped.
+#[test]
+fn the_estimate_reprices_a_stamped_gain_only_from_a_whole_capture() {
+    let unavailable = |out: &Value| {
+        out["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "trade_replay_unavailable")
+    };
+    let whole = replay_household(true, false);
+    assert_eq!(whole["realized"]["short_term"]["amount"], "412.35");
+    let change = &whole["realized"]["recalculation"]["balance_change"]["amount"];
+    assert!(
+        change.as_str().unwrap().starts_with('-'),
+        "{}",
+        whole["realized"]
+    );
+    assert!(!unavailable(&whole), "{}", whole["warnings"]);
+
+    let short = replay_household(true, true);
+    assert!(short["realized"]["recalculation"].is_null());
+    assert!(unavailable(&short), "{}", short["warnings"]);
+
+    let unstamped = replay_household(false, true);
+    assert!(unstamped["realized"]["recalculation"].is_null());
+    assert!(!unavailable(&unstamped), "{}", unstamped["warnings"]);
+}
+
+/// A brokerage's plain 1099 counts as all three forms: realized gains,
+/// dividends and interest.
+#[test]
+fn a_brokerages_plain_1099_expects_every_figure() {
+    let warnings = investment_coverage(&[registered("wfr", "brokerage", &["1099"])]);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(
+        warnings[0]["missing"],
+        json!([
+            "realized gains and losses after wash sales",
+            "dividends",
+            "interest"
+        ])
+    );
+}
