@@ -263,3 +263,49 @@ fn income_that_does_not_add_up_leaves_the_private_activity_unchecked() {
     let message = w[0]["message"].as_str().unwrap();
     assert!(message.contains("dividend-list/v1"), "{message}");
 }
+
+/// Another login's income capture is named with its own reason, not as a
+/// file that does not read: the pull that would overwrite it is not
+/// offered.
+#[test]
+fn another_logins_income_leaves_the_private_activity_unchecked_with_why() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(Backend::Mount(tmp.path().to_path_buf()));
+    let entity = json!({ "id": "e0", "name": "Sample", "kind": "brokerage",
+                         "source_cli": "rhd", "source_profile": "home" });
+    store
+        .save_entities(vec![serde_json::from_value(entity).unwrap()])
+        .unwrap();
+    let scenario = json!({
+        "schema": "estimate-scenario/v1", "filing_status": "single", "wages": "90000",
+        "tax_exempt_interest": "500"
+    });
+    let capture = json!({
+        "schema": crate::income::INCOME_SCHEMA, "provider": "rhd", "year": 2026,
+        "as_of": "2026-09-10", "profile": "gone",
+        "sources": {
+            "interest-list/v1": { "schema": "interest-list/v1", "items": [] },
+            "dividend-list/v1": { "schema": "dividend-list/v1", "items": [] }
+        }
+    });
+    store
+        .backend()
+        .write_file("estimates/2026-scenario.json", &scenario.to_string())
+        .unwrap();
+    store
+        .backend()
+        .write_file("income/2026/rhd.json", &capture.to_string())
+        .unwrap();
+    let out = estimate(&store, 2026, "2026-10-31").unwrap();
+    let w: Vec<&Value> = out["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == "amt_private_activity_not_checked")
+        .collect();
+    assert_eq!(w.len(), 1, "{}", out["warnings"]);
+    let message = w[0]["message"].as_str().unwrap();
+    assert!(message.contains("gone"), "{message}");
+    assert!(!message.contains("--force"), "{message}");
+    assert!(!message.contains("does not parse"), "{message}");
+}
