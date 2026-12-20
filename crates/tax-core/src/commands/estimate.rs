@@ -596,8 +596,6 @@ fn facts_view(store: &Store, year: u16, as_of: &str, scenario: &Scenario) -> Val
     facts::for_year(store, year, as_of, Some(scenario)).block(|i| i.concerns_scenario())
 }
 
-/// `realized.splits`: each split the books' rows carried, as the engine
-/// applied it (the predecessor's docs/estimation.md, "Splits").
 /// `realized.by_month`: every month of the year, January first, as
 /// decimal strings ([`crate::estimate::realized::by_month`]).
 fn by_month_json(r: &crate::estimate::realized::RealizedYtd, year: u16) -> Vec<Value> {
@@ -661,6 +659,8 @@ fn breakdown_json(r: &crate::estimate::realized::RealizedYtd) -> Vec<Value> {
         .collect()
 }
 
+/// `realized.splits`: each split the books' rows carried, as the engine
+/// applied it (the predecessor's docs/estimation.md, "Splits").
 fn splits_json(r: &crate::estimate::realized::RealizedYtd) -> Vec<Value> {
     use crate::estimate::realized::fmt_qty;
     r.splits

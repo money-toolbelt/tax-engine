@@ -17,8 +17,9 @@ year (`tax-params/v1`). Every value block cites its source and is marked
 Status: phase 1 of the
 [plan](https://github.com/money-toolbelt/tax-portal/blob/main/docs/plan.md)
 brings the predecessor's estimate here. `estimate` and the filing-status
-split run here and match the predecessor's JSON byte for byte on the
-households under `crates/tax-core/tests/fixtures/households/`.
+split run here and match the predecessor's JSON byte for byte, apart from
+the fields tax-engine adds to `tax-estimate/v1` (below), on the households
+under `crates/tax-core/tests/fixtures/households/`.
 
 Not ported yet, from the predecessor's `estimate`: the record, history and
 changes modes, `why`, the income and compare views, the sale comparison,
@@ -63,7 +64,10 @@ instead of the `--as-of` flag.
 The estimate prints the predecessor's DTO, plus these optional fields.
 They are present only where the block that holds them is (`realized`,
 when the year has a trades capture), and a reader of the predecessor's
-output can ignore them. Every amount in them is a decimal string.
+output can ignore them. Every amount in them is a decimal string in US
+dollars (`"1250.00"`), not the `{ "amount", "currency" }` object of the
+predecessor's money fields: they are chart series, and the portal's
+design asks for plain decimal strings, one per point.
 
 - `realized.by_month`: twelve entries, January first, one for each month
   of the tax year, by the month each sale closed in. Each has `month`
@@ -71,10 +75,10 @@ output can ignore them. Every amount in them is a decimal string.
   § 1091 disallowed on the month's sales). A month with no sale is zeros.
   A § 1256 contract's gain is split 60/40 as the year's figure splits it.
 - `realized.breakdown`: one entry per book with a sale in the year
-  (`book`, `label`), and inside it one per symbol (`symbol`). The book and
-  each symbol carry `short_term` and `long_term` (the Form 8949 sales by
-  holding period) and `section_1256` (the § 1256 sales, or `null`). Each
-  of those has `proceeds`, `cost_basis`, `gain`, `wash_disallowed` and
+  (`book`, `label`), and in it a `symbols` array, one entry per symbol
+  (`symbol`). The book and each symbol carry `short_term` and `long_term`
+  (the Form 8949 sales by holding period) and `section_1256` (the § 1256
+  sales, or `null`). Each of those has `proceeds`, `cost_basis`, `gain`, `wash_disallowed` and
   `loss_deferred` (loss disallowed on earlier sales and carried into these
   shares' basis, part of `cost_basis`); `section_1256` adds
   `short_term_gain` and `long_term_gain`, its 40% and 60%.

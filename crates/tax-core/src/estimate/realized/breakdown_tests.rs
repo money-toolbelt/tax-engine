@@ -102,7 +102,7 @@ fn a_sale_dated_outside_the_year_counts_in_december() {
 
 /// § 1256 nets split 60/40 so that the parts add to the year's one
 /// rounding: three months of 0.01 each are 0.03 for the year, of which
-/// 0.02 is long (60% rounded half away from zero), not 0.00 + 0.00 + 0.00.
+/// 0.02 is long (60% rounded half away from zero), not 0.01 + 0.01 + 0.01.
 #[test]
 fn section_1256_parts_add_up_to_the_years_split() {
     let mut pairs = Vec::new();

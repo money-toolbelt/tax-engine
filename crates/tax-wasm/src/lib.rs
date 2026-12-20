@@ -31,8 +31,10 @@ pub fn params(year: u16) -> Result<String, JsError> {
 }
 
 /// The year's estimate (`tax-estimate/v1`), as `tax estimate --json --year
-/// <tax_year> --as-of <as_of>` printed it. `as_of` is an ISO date; it is
-/// also the "today" the predecessor read from the clock.
+/// <tax_year> --as-of <as_of>` printed it, plus the fields tax-engine adds
+/// (`realized.by_month` and `realized.breakdown`, see the README). `as_of`
+/// is an ISO date; it is also the "today" the predecessor read from the
+/// clock.
 #[wasm_bindgen]
 pub fn estimate(files_json: &str, tax_year: u16, as_of: &str) -> Result<String, JsError> {
     estimate_json(files_json, tax_year, as_of).map_err(|e| JsError::new(&e))

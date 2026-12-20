@@ -1,0 +1,29 @@
+{
+  "schema": "tax-trades/v1",
+  "provider": "schw",
+  "year": 2026,
+  "as_of": "2026-10-31",
+  "sources": {
+    "brokerage-transaction-list/v1": {
+      "schema": "brokerage-transaction-list/v1",
+      "items": [
+        { "id": "9", "date": "2026-08-03", "type": "TRADE", "symbol": "ABC", "quantity": "-10",
+          "net_amount": { "amount": "1100.00", "currency": "USD" }, "position_effect": "CLOSING", "status": "VALID" },
+        { "id": "8", "date": "2026-06-10", "type": "TRADE", "symbol": "ABC", "quantity": "10",
+          "net_amount": { "amount": "-850.00", "currency": "USD" }, "position_effect": "OPENING", "status": "VALID" },
+        { "id": "7", "date": "2026-06-01", "type": "TRADE", "symbol": "ABC", "quantity": "-10",
+          "net_amount": { "amount": "800.00", "currency": "USD" }, "position_effect": "CLOSING", "status": "VALID" },
+        { "id": "6", "date": "2026-05-04", "type": "TRADE", "symbol": "SPXW  261218C05000000", "quantity": "-1",
+          "net_amount": { "amount": "900.00", "currency": "USD" }, "position_effect": "CLOSING", "status": "VALID" },
+        { "id": "5", "date": "2026-04-20", "type": "TRADE", "symbol": "XYZ", "quantity": "10",
+          "net_amount": { "amount": "-950.00", "currency": "USD" }, "position_effect": "CLOSING", "status": "VALID" },
+        { "id": "4", "date": "2026-04-01", "type": "TRADE", "symbol": "XYZ", "quantity": "-10",
+          "net_amount": { "amount": "1200.00", "currency": "USD" }, "position_effect": "OPENING", "status": "VALID" },
+        { "id": "3", "date": "2026-03-02", "type": "TRADE", "symbol": "SPXW  261218C05000000", "quantity": "1",
+          "net_amount": { "amount": "-400.00", "currency": "USD" }, "position_effect": "OPENING", "status": "VALID" },
+        { "id": "1", "date": "2026-01-05", "type": "TRADE", "symbol": "ABC", "quantity": "10",
+          "net_amount": { "amount": "-1000.00", "currency": "USD" }, "position_effect": "OPENING", "status": "VALID" }
+      ]
+    }
+  }
+}
