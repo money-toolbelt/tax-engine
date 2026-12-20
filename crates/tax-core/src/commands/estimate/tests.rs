@@ -385,8 +385,10 @@ fn another_logins_income_leaves_the_private_activity_unchecked_with_why() {
 
 /// A household whose saved short-term gain the trades fill stamped, and
 /// one schw capture newer than the stamp: `stamped` stamps the gain,
-/// `warned` puts a feed warning on the capture's list.
-fn replay_household(stamped: bool, warned: bool) -> Value {
+/// `warned` puts a feed warning on the capture's list, `orphan` adds a
+/// sale of shares no capture shows bought (an earlier year's capture
+/// missing).
+fn replay_household(stamped: bool, warned: bool, orphan: bool) -> Value {
     let tmp = tempfile::tempdir().unwrap();
     let store = Store::new(Backend::Mount(tmp.path().to_path_buf()));
     let mut scenario = json!({
@@ -415,6 +417,14 @@ fn replay_household(stamped: bool, warned: bool) -> Value {
             row("2026-05-04", "-10", "1412.35", "CLOSING"),
         ]
     });
+    if orphan {
+        list["items"].as_array_mut().unwrap().push(
+            json!({ "id": "2026-05-11-ABC", "date": "2026-05-11", "type": "TRADE",
+                          "symbol": "ABC", "quantity": "-5",
+                          "net_amount": { "amount": "612.45", "currency": "USD" },
+                          "position_effect": "CLOSING", "status": "VALID" }),
+        );
+    }
     if warned {
         list["warnings"] = json!([{ "code": "short-read", "message": "the walk stopped early" }]);
     }
@@ -441,7 +451,7 @@ fn the_estimate_reprices_a_stamped_gain_only_from_a_whole_capture() {
             .iter()
             .any(|w| w["code"] == "trade_replay_unavailable")
     };
-    let whole = replay_household(true, false);
+    let whole = replay_household(true, false, false);
     assert_eq!(whole["realized"]["short_term"]["amount"], "412.35");
     let change = &whole["realized"]["recalculation"]["balance_change"]["amount"];
     assert!(
@@ -451,13 +461,20 @@ fn the_estimate_reprices_a_stamped_gain_only_from_a_whole_capture() {
     );
     assert!(!unavailable(&whole), "{}", whole["warnings"]);
 
-    let short = replay_household(true, true);
+    let short = replay_household(true, true, false);
     assert!(short["realized"]["recalculation"].is_null());
     assert!(unavailable(&short), "{}", short["warnings"]);
 
-    let unstamped = replay_household(false, true);
+    let unstamped = replay_household(false, true, false);
     assert!(unstamped["realized"]["recalculation"].is_null());
     assert!(!unavailable(&unstamped), "{}", unstamped["warnings"]);
+
+    // A whole capture whose replay leaves a sale without a lot: refused
+    // after the replay.
+    let orphan = replay_household(true, false, true);
+    assert_eq!(orphan["realized"]["unmatched_closes"], 1);
+    assert!(orphan["realized"]["recalculation"].is_null());
+    assert!(unavailable(&orphan), "{}", orphan["warnings"]);
 }
 
 /// A brokerage's plain 1099 counts as all three forms: realized gains,

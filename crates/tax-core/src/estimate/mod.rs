@@ -225,7 +225,10 @@ fn burn_trailed(scenario: &scenario::Scenario) -> bool {
 /// reprice, and nothing to warn of) or the trades give the figures the
 /// scenario holds; `Err` with the reason when [`crate::trades::check_replay`]
 /// (before the replay) or [`crate::trades::check_replayed`] (after it)
-/// refuses. `realized` is the replay of `books`, absent with no capture.
+/// refuses. `books` must be read with their lot history attached
+/// (`trades::read_with_history`), or a short history year is not seen, and
+/// `realized` must be the replay of those same books (absent with no
+/// capture).
 pub fn reprice_from_trades(
     params: &params::Params,
     scenario: &scenario::Scenario,
