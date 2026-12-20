@@ -25,6 +25,7 @@ pub mod export;
 pub mod facts;
 pub mod feed_warning;
 pub mod figure_path;
+pub mod income;
 pub mod ira_positions;
 pub mod money;
 pub mod output;
