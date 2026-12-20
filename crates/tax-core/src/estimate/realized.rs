@@ -125,6 +125,7 @@ use crate::core::time::UtcInstant;
 // other unparseable date.
 use crate::core::time::{iso_days, iso_from_days};
 
+mod breakdown;
 mod carried;
 mod compute;
 mod phantom;
@@ -152,6 +153,9 @@ mod tests;
 #[cfg(test)]
 mod transfer_tests;
 
+pub use breakdown::{
+    breakdown, by_month, BookSales, ByTerm, MonthFigure, Sales, Section1256Sales, SymbolSales,
+};
 pub use compute::*;
 pub use phantom::*;
 pub use section_1256::*;

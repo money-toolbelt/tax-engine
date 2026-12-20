@@ -37,6 +37,21 @@ fn store_of(root: &Path) -> Store {
     Store::new(Backend::new(MemoryRoot::new(files)))
 }
 
+/// The fields tax-engine adds to `tax-estimate/v1` that the predecessor
+/// never printed (the README lists them), as `(block, key)`.
+const ADDED: [(&str, &str); 2] = [("realized", "by_month"), ("realized", "breakdown")];
+
+/// `estimate` with the added fields taken out, for the comparison with the
+/// predecessor's output.
+fn without_additions(mut estimate: Value) -> Value {
+    for (block, key) in ADDED {
+        if let Some(b) = estimate.get_mut(block).and_then(Value::as_object_mut) {
+            b.shift_remove(key);
+        }
+    }
+    estimate
+}
+
 /// Every household's every mode, compared as pretty-printed JSON so a
 /// difference in key order fails too. Returns the failures.
 fn run_all() -> Vec<String> {
@@ -67,6 +82,7 @@ fn run_all() -> Vec<String> {
                 other => panic!("{name}: unknown mode {other}"),
             }
             .unwrap_or_else(|e| panic!("{name} {mode}: {e}"));
+            let got = without_additions(got);
             let path = dir.join("expected").join(format!("{mode}.json"));
             let want: Value =
                 serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -97,4 +113,66 @@ fn run_all() -> Vec<String> {
 fn every_household_matches_the_predecessor() {
     let failures = run_all();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A Money object's or a decimal string's cents.
+fn cents(v: &Value) -> i64 {
+    let s = v
+        .get("amount")
+        .unwrap_or(v)
+        .as_str()
+        .unwrap_or_else(|| panic!("not an amount: {v}"));
+    let (whole, frac) = s.split_once('.').unwrap_or((s, "00"));
+    let sign = if whole.starts_with('-') { -1 } else { 1 };
+    let whole: i64 = whole.trim_start_matches('-').parse().unwrap();
+    sign * (whole * 100 + frac.parse::<i64>().unwrap())
+}
+
+/// On every household with trades, the added fields add up to the
+/// realized figure: the months and the books to its short-term and
+/// long-term gain, the months' disallowed loss to the books'.
+#[test]
+fn the_added_realized_fields_add_up_to_the_figure() {
+    let mut checked = 0;
+    for entry in std::fs::read_dir(households()).unwrap() {
+        let dir = entry.unwrap().path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let case: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("case.json")).unwrap()).unwrap();
+        let year = case["tax_year"].as_u64().unwrap() as u16;
+        let as_of = case["as_of"].as_str().unwrap();
+        let got = tax_core::commands::estimate::estimate(&store_of(&dir.join("root")), year, as_of)
+            .unwrap();
+        let Some(r) = got.get("realized") else {
+            continue;
+        };
+        let name = dir.display();
+        let months = r["by_month"].as_array().unwrap();
+        assert_eq!(months.len(), 12, "{name}");
+        let sum = |key: &str| months.iter().map(|m| cents(&m[key])).sum::<i64>();
+        assert_eq!(sum("short_term"), cents(&r["short_term"]), "{name}");
+        assert_eq!(sum("long_term"), cents(&r["long_term"]), "{name}");
+        let books = r["breakdown"].as_array().unwrap();
+        let part = |b: &Value, term: &str| {
+            cents(&b[term]["gain"])
+                + b["section_1256"]
+                    .get(format!("{term}_gain"))
+                    .map_or(0, cents)
+        };
+        let short: i64 = books.iter().map(|b| part(b, "short_term")).sum();
+        let long: i64 = books.iter().map(|b| part(b, "long_term")).sum();
+        assert_eq!(short, cents(&r["short_term"]), "{name}");
+        assert_eq!(long, cents(&r["long_term"]), "{name}");
+        let disallowed: i64 = books
+            .iter()
+            .flat_map(|b| ["short_term", "long_term", "section_1256"].map(|t| &b[t]))
+            .filter(|t| !t.is_null())
+            .map(|t| cents(&t["wash_disallowed"]))
+            .sum();
+        assert_eq!(sum("wash_disallowed"), disallowed, "{name}");
+        checked += 1;
+    }
+    assert!(checked > 0, "no household with trades");
 }

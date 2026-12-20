@@ -705,3 +705,20 @@ fn thread_cpu_time() -> Duration {
     assert_eq!(rc, 0, "clock_gettime(CLOCK_THREAD_CPUTIME_ID) failed");
     Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32)
 }
+
+/// The months and the books add up to the figure on every book here, the
+/// full-size one under both readings included.
+#[test]
+fn the_months_and_books_add_up_to_the_figure() {
+    use super::breakdown::tests::assert_reconciles;
+    assert_reconciles(heavy_figure(), YEAR);
+    let disallowed: Amount = heavy_figure().pairs.iter().map(|p| p.wash_disallowed).sum();
+    assert_eq!(disallowed, heavy_figure().wash_sales.disallowed_total);
+    assert_reconciles(&compute_with(heavy(), AS_OF, WashIdentity::Broad), YEAR);
+    for seed in [0x0001, 0x0002, 0x0003] {
+        assert_reconciles(
+            &compute_with(&household(seed, 10), AS_OF, WashIdentity::Exact),
+            YEAR,
+        );
+    }
+}

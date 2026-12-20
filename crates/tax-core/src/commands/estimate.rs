@@ -221,6 +221,10 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         // which is at serde_json's recursion limit).
         payload["realized"]["education_rows"] = json!(r.education_rows);
         payload["realized"]["splits"] = json!(splits_json(r));
+        // Added in tax-engine, beside the predecessor's fields: the figure by
+        // the month of each sale and by book and symbol.
+        payload["realized"]["by_month"] = json!(by_month_json(r, year));
+        payload["realized"]["breakdown"] = json!(breakdown_json(r));
     }
     // Whether `--split` has a per-spouse `filing_split` to compare.
     payload["has_filing_split"] = json!(scenario.filing_split.is_some());
@@ -590,6 +594,69 @@ fn capitalized(s: &str) -> String {
 /// satisfied or not, and the count that needs action.
 fn facts_view(store: &Store, year: u16, as_of: &str, scenario: &Scenario) -> Value {
     facts::for_year(store, year, as_of, Some(scenario)).block(|i| i.concerns_scenario())
+}
+
+/// `realized.by_month`: every month of the year, January first, as
+/// decimal strings ([`crate::estimate::realized::by_month`]).
+fn by_month_json(r: &crate::estimate::realized::RealizedYtd, year: u16) -> Vec<Value> {
+    crate::estimate::realized::by_month(r, year)
+        .into_iter()
+        .map(|m| {
+            json!({
+                "month": m.month,
+                "short_term": m.short_term.money().amount,
+                "long_term": m.long_term.money().amount,
+                "wash_disallowed": m.wash_disallowed.money().amount,
+            })
+        })
+        .collect()
+}
+
+/// `realized.breakdown`: each book's sales and each symbol's in it
+/// ([`crate::estimate::realized::breakdown`]), as decimal strings.
+fn breakdown_json(r: &crate::estimate::realized::RealizedYtd) -> Vec<Value> {
+    use crate::estimate::realized::{ByTerm, Sales};
+    let sales = |s: &Sales| {
+        json!({
+            "proceeds": s.proceeds.money().amount,
+            "cost_basis": s.cost_basis.money().amount,
+            "gain": s.gain.money().amount,
+            "wash_disallowed": s.wash_disallowed.money().amount,
+            "loss_deferred": s.loss_deferred.money().amount,
+        })
+    };
+    // `head`'s keys first, then the three parts.
+    let by_term = |mut head: Value, t: &ByTerm| {
+        let parts = json!({
+            "short_term": sales(&t.short_term),
+            "long_term": sales(&t.long_term),
+            "section_1256": t.section_1256.as_ref().map(|s| {
+                let mut v = sales(&s.sales);
+                v["short_term_gain"] = json!(s.short_term_gain.money().amount);
+                v["long_term_gain"] = json!(s.long_term_gain.money().amount);
+                v
+            }),
+        });
+        if let (Some(head), Value::Object(parts)) = (head.as_object_mut(), parts) {
+            head.extend(parts);
+        }
+        head
+    };
+    crate::estimate::realized::breakdown(r)
+        .iter()
+        .map(|b| {
+            let mut v = by_term(
+                json!({ "book": b.book, "label": r.label(&b.book) }),
+                &b.totals,
+            );
+            v["symbols"] = json!(b
+                .symbols
+                .iter()
+                .map(|s| by_term(json!({ "symbol": s.symbol }), &s.sales))
+                .collect::<Vec<_>>());
+            v
+        })
+        .collect()
 }
 
 /// `realized.splits`: each split the books' rows carried, as the engine

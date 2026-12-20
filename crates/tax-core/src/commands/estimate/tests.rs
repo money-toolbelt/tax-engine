@@ -72,3 +72,89 @@ fn a_figure_is_owned_unless_a_pull_stamps_it() {
         assert_eq!(figure_owned(&raw, F), owned, "{raw}");
     }
 }
+
+/// The added `realized` fields as JSON, value by value, on an invented
+/// book with a sale replaced inside 30 days (ABC), a short sale (XYZ) and
+/// a § 1256 index option (SPXW), so a swapped or misnamed column fails.
+/// By hand:
+/// - ABC: 800 − 1,000 is a 200 loss, disallowed and carried into the
+///   June 10 shares (basis 850 + 200); they sell for 1,100, a 50 gain.
+/// - XYZ: sold short for 1,200 and covered for 950, a 250 short gain.
+/// - SPXW: bought for 400, sold for 900, a 500 gain, 40% short (200) and
+///   60% long (300).
+#[test]
+fn the_added_realized_fields_carry_each_column() {
+    let scenario = json!({
+        "schema": "estimate-scenario/v1", "filing_status": "single", "wages": "90000"
+    });
+    let root = MemoryRoot::new(vec![
+        (
+            "estimates/2026-scenario.json".to_string(),
+            scenario.to_string(),
+        ),
+        (
+            "trades/2026/schw.json".to_string(),
+            include_str!("../../../tests/fixtures/realized/schw-breakdown.json").to_string(),
+        ),
+    ]);
+    let out = estimate(&Store::new(Backend::new(root)), 2026, "2026-10-31").unwrap();
+    let realized = &out["realized"];
+    let sales = |proceeds: &str, cost: &str, gain: &str, wash: &str, deferred: &str| {
+        json!({ "proceeds": proceeds, "cost_basis": cost, "gain": gain,
+                "wash_disallowed": wash, "loss_deferred": deferred })
+    };
+    let none = sales("0.00", "0.00", "0.00", "0.00", "0.00");
+    let mut index = sales("900.00", "400.00", "500.00", "0.00", "0.00");
+    index["short_term_gain"] = json!("200.00");
+    index["long_term_gain"] = json!("300.00");
+
+    let books = realized["breakdown"].as_array().unwrap();
+    assert_eq!(books.len(), 1, "{}", realized["breakdown"]);
+    let book = &books[0];
+    assert_eq!(book["book"], "schw");
+    assert_eq!(
+        book["short_term"],
+        sales("3100.00", "3000.00", "300.00", "200.00", "200.00")
+    );
+    assert_eq!(book["long_term"], none);
+    assert_eq!(book["section_1256"], index);
+    let symbols = book["symbols"].as_array().unwrap();
+    assert_eq!(symbols.len(), 3, "{}", book["symbols"]);
+    let abc = &symbols[0];
+    assert_eq!(abc["symbol"], "ABC");
+    assert_eq!(
+        abc["short_term"],
+        sales("1900.00", "2050.00", "50.00", "200.00", "200.00")
+    );
+    assert_eq!(abc["section_1256"], Value::Null);
+    let spx = &symbols[1];
+    assert!(spx["symbol"].as_str().unwrap().starts_with("SPXW"), "{spx}");
+    assert_eq!(spx["short_term"], none);
+    assert_eq!(spx["section_1256"], index);
+    let xyz = &symbols[2];
+    assert_eq!(xyz["symbol"], "XYZ");
+    assert_eq!(
+        xyz["short_term"],
+        sales("1200.00", "950.00", "250.00", "0.00", "0.00")
+    );
+
+    let months = realized["by_month"].as_array().unwrap();
+    assert_eq!(months.len(), 12);
+    let month = |m: usize| {
+        let v = &months[m - 1];
+        (
+            v["short_term"].as_str().unwrap(),
+            v["long_term"].as_str().unwrap(),
+            v["wash_disallowed"].as_str().unwrap(),
+        )
+    };
+    assert_eq!(month(4), ("250.00", "0.00", "0.00"));
+    assert_eq!(month(5), ("200.00", "300.00", "0.00"));
+    assert_eq!(month(6), ("0.00", "0.00", "200.00"));
+    assert_eq!(month(8), ("50.00", "0.00", "0.00"));
+    for m in [1, 2, 3, 7, 9, 10, 11, 12] {
+        assert_eq!(month(m), ("0.00", "0.00", "0.00"), "month {m}");
+    }
+    assert_eq!(realized["short_term"]["amount"], "500.00");
+    assert_eq!(realized["long_term"]["amount"], "300.00");
+}
