@@ -168,11 +168,13 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
                     old: old.clone(),
                     new: new.clone(),
                     ratio: *ratio,
+                    shares: true,
                 }];
                 moves.extend(record.options.iter().map(|o| Move {
                     old: o.from.clone(),
                     new: o.to.clone(),
                     ratio: o.ratio,
+                    shares: false,
                 }));
                 split_in.push(Reached {
                     book: index,
@@ -263,6 +265,8 @@ struct Move {
     old: String,
     new: String,
     ratio: Ratio,
+    /// The shares, not a contract on them.
+    shares: bool,
 }
 
 /// A split applied to a book's rows dated before `date`: its shares and
@@ -305,15 +309,21 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
         })
         .collect();
     let link_of = |t: &Trade| t.transfer.as_ref().and_then(|l| l.link);
-    // In rounds, in the order the splits were applied, so a second split of
-    // the instrument finds the sender's rows under the first one's symbol.
-    // Each round gathers, per sender and split, the moves of every book it
-    // sent to before restating any, so two receivers of one sender's legs
-    // are restated in one pass.
+    // One split day at a time, the earliest first, so a later split of the
+    // instrument finds the sender's rows under the earlier one's symbol.
+    // Each day gathers, per sender, the moves of every book it sent to
+    // before restating any, so two receivers of one sender's legs are
+    // restated in one pass. A sender's own senders are followed on the
+    // same day before any later one.
+    let day = |r: &Reached| crate::core::time::iso_days(&r.date).unwrap_or(i64::MAX);
     let mut work = reached;
-    while !work.is_empty() {
+    while let Some(first) = work.iter().min_by_key(|r| day(r)).map(|r| r.date.clone()) {
+        let (today, later): (Vec<Reached>, Vec<Reached>) = std::mem::take(&mut work)
+            .into_iter()
+            .partition(|r| near(&r.date, &first));
+        work = later;
         let mut gathered: Vec<Reached> = Vec::new();
-        for r in std::mem::take(&mut work) {
+        for r in today {
             let links: Vec<usize> = SPANS
                 .iter()
                 .flat_map(|&span| rows(&books[r.book], span))
@@ -383,21 +393,15 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
             for (i, m) in g.moves.iter().enumerate() {
                 rename(&mut books[s], &parked(i), &m.new);
             }
-            // The shares' holdings (the first move is a split's shares);
-            // every key, contracts and unparsed ones, out then in.
-            if let Some(shares) = g.moves.first() {
-                scale_holdings(
-                    &mut books[s],
-                    &shares.old,
-                    &shares.new,
-                    &g.date,
-                    shares.ratio,
-                );
+            // The shares' holdings, then every contract's together, each
+            // key out before any goes in.
+            for m in g.moves.iter().filter(|m| m.shares) {
+                scale_holdings(&mut books[s], &m.old, &m.new, &g.date, m.ratio);
             }
             let contracts: Vec<OptionAdjustment> = g
                 .moves
                 .iter()
-                .skip(1)
+                .filter(|m| !m.shares)
                 .map(|m| OptionAdjustment {
                     from: m.old.clone(),
                     to: m.new.clone(),
