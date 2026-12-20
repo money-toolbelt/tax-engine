@@ -4,7 +4,10 @@
 //! The data root crosses as one JSON object of data-root-relative path to
 //! file contents (`{"estimates/2026-scenario.json": "{…}", …}`): the files
 //! the portal fetched from Drive. A value may be the file's text or the
-//! parsed JSON itself.
+//! parsed JSON itself. The map must be complete: a missing key or `null`
+//! reads as a file that does not exist, so a file the portal could not
+//! fetch fails the call rather than being left out (the README's tax-wasm
+//! section lists what the readers read).
 
 use tax_core::drive::{Backend, MemoryRoot};
 use tax_core::store::Store;

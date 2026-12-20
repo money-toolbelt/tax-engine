@@ -340,7 +340,8 @@ pub(super) fn estimate_warning(
     if let Err(e) = &reading.designations {
         return vec![unchecked(e.clone())];
     }
-    let read = || -> Result<(Derivation, Vec<positions::LeftOut>), CliError> {
+    type Left = Vec<positions::LeftOut>;
+    let read = || -> Result<(Derivation, Left, Left), CliError> {
         let dated = positions::dated(store, None)?;
         let captures = year_end_snapshots(store, &dated, &[], year)?;
         let entities = store.load_entities()?;
@@ -352,15 +353,22 @@ pub(super) fn estimate_warning(
             entities: &entities,
             today,
         });
-        Ok((d, captures.unreadable))
+        Ok((d, captures.unreadable, captures.passed_over))
     };
     match read() {
-        Ok((d, unreadable)) => {
+        Ok((d, unreadable, passed_over)) => {
             let mut out: Vec<Value> = unknown_type_warning(&d, &stake).into_iter().collect();
-            if !unreadable.is_empty() {
-                let files: Vec<String> = unreadable
+            // A capture nearer December 31 than the one read, passed over
+            // because it does not read: an account only it holds goes
+            // unchecked.
+            let left = unreadable.iter().map(|l| (l, "")).chain(
+                passed_over
                     .iter()
-                    .map(|l| {
+                    .map(|l| (l, ", nearer December 31 than the one read,")),
+            );
+            if !unreadable.is_empty() || !passed_over.is_empty() {
+                let files: Vec<String> = left
+                    .map(|(l, nearer)| {
                         // A lost file is the capture the year's value reads,
                         // so the next pull's "newest" does not replace it.
                         let remedy = match &l.why {
@@ -374,7 +382,7 @@ pub(super) fn estimate_warning(
                             good => good.remedy(),
                         };
                         format!(
-                            "`{}`'s capture of {} (`{}`) is left out: {} — {remedy}",
+                            "`{}`'s capture of {} (`{}`){nearer} is left out: {} — {remedy}",
                             l.provider,
                             l.as_of,
                             positions::rel(&l.as_of, &l.provider),

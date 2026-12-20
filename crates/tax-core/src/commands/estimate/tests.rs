@@ -158,3 +158,70 @@ fn the_added_realized_fields_carry_each_column() {
     assert_eq!(realized["short_term"]["amount"], "500.00");
     assert_eq!(realized["long_term"]["amount"], "300.00");
 }
+
+/// The split names a rental ledger the reader left out in its caveats, as
+/// the estimate names it in its warnings.
+#[test]
+fn the_split_names_a_left_out_capture() {
+    let scenario = json!({
+        "schema": "estimate-scenario/v1", "filing_status": "mfj", "wages": "90000",
+        "schedule_e": [{ "property": "unit b", "rents": "1200" }],
+        "filing_split": { "spouse_a": { "wages": "60000" }, "spouse_b": { "wages": "30000" } }
+    });
+    let root = MemoryRoot::new(vec![
+        (
+            "estimates/2026-scenario.json".to_string(),
+            scenario.to_string(),
+        ),
+        (
+            "rental/2026/sample.json".to_string(),
+            json!({ "schema": "tax-rental/v2", "provider": "sample" }).to_string(),
+        ),
+    ]);
+    let store = Store::new(Backend::new(root));
+    store.note("a note from before the split".to_string());
+    let out = split(&store, 2026, "2026-06-30").unwrap();
+    let left: Vec<&str> = out["caveats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["code"] == "capture_left_out")
+        .map(|c| c["message"].as_str().unwrap())
+        .collect();
+    assert_eq!(left.len(), 1, "{out}");
+    assert!(
+        left[0].starts_with("rental/2026/sample.json"),
+        "{}",
+        left[0]
+    );
+}
+
+/// With tax-exempt interest, no private-activity figure and no trades, an
+/// income capture that does not read is named: the private-activity check
+/// could not read it, and the AMT is not read as having no preference there.
+#[test]
+fn an_unread_income_capture_leaves_the_private_activity_unchecked() {
+    let scenario = json!({
+        "schema": "estimate-scenario/v1", "filing_status": "single", "wages": "90000",
+        "tax_exempt_interest": "500"
+    });
+    let root = MemoryRoot::new(vec![
+        (
+            "estimates/2026-scenario.json".to_string(),
+            scenario.to_string(),
+        ),
+        ("income/2026/rhd.json".to_string(), "{ torn".to_string()),
+    ]);
+    let out = estimate(&Store::new(Backend::new(root)), 2026, "2026-06-30").unwrap();
+    let w: Vec<&Value> = out["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == "amt_private_activity_not_checked")
+        .collect();
+    assert_eq!(w.len(), 1, "{}", out["warnings"]);
+    assert!(w[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("income/2026/rhd.json"));
+}

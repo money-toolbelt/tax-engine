@@ -59,6 +59,24 @@ an ISO date. Errors come back as a `JsError` whose message reads as the
 predecessor's did, except that an invalid date names the `as_of` parameter
 instead of the `--as-of` flag.
 
+The map must hold every file the computation reads: a missing key, or
+`null`, reads as a file that does not exist. A caller that could not fetch
+a file must fail the call rather than leave it out, or the estimate reads
+that provider as never captured. The readers also read the years either
+side of the tax year (the trades history, the return-of-capital window),
+so fetch those years' captures too.
+
+Beyond the predecessor's output, `estimate` adds these codes to
+`warnings`, and `filing_status_split` the first two to `caveats`:
+
+- `capture_left_out`: a capture a reader left out (another login's, or
+  one under another schema version), which the predecessor printed to
+  stderr.
+- `rental_projection_not_ported`: stored rental ledgers this build does
+  not project.
+- `amt_private_activity_not_checked`: income captures the AMT's
+  private-activity check could not read.
+
 ### Fields added to `tax-estimate/v1`
 
 The estimate prints the predecessor's DTO, plus these optional fields.

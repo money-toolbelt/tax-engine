@@ -342,12 +342,37 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         IncomeCaptures::default()
     };
     if wants_private_activity {
-        if let Some((block, warning)) =
-            private_activity_unknown(&income.stored, &params, &scenario, &estimate, as_of)
-        {
-            payload["amt"]["private_activity_unknown"] = block;
+        let mut unread: Vec<String> = income.error.iter().cloned().collect();
+        unread.extend(
+            income
+                .torn
+                .iter()
+                .map(|t| format!("`{}` does not read", crate::income::rel(year, &t.provider))),
+        );
+        match private_activity_unknown(&income.stored, &params, &scenario, &estimate, as_of) {
+            Ok(Some((block, warning))) => {
+                payload["amt"]["private_activity_unknown"] = block;
+                if let Some(arr) = payload["warnings"].as_array_mut() {
+                    arr.push(warning);
+                }
+            }
+            Ok(None) => {}
+            Err(problems) => unread.extend(problems),
+        }
+        // The browser has only `warnings[]`: a capture the check could not
+        // read is named there, never read as no private-activity interest.
+        if !unread.is_empty() {
             if let Some(arr) = payload["warnings"].as_array_mut() {
-                arr.push(warning);
+                arr.push(json!({
+                    "code": "amt_private_activity_not_checked",
+                    "message": format!(
+                        "the year's tax-exempt interest could not all be checked for a \
+                         private-activity share (an AMT preference, § 57(a)(5)): {}. Record the \
+                         1099-DIV box 13 figure by hand (`tax note figure {PRIVATE_ACTIVITY_FIELD}`) \
+                         if there is one",
+                        unread.join("; ")
+                    ),
+                }));
             }
         }
     }
@@ -406,14 +431,16 @@ pub fn split(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError> {
     let as_of = super::as_of_arg(Some(as_of))?;
     let as_of = as_of.as_str();
     let params = Params::load(year)?;
+    // Notes from before this computation are not its own.
+    store.take_notes();
     let (projected, _base) = super::rental_projection::load(store, year, as_of, true)?;
     let analysis = SplitAnalysis::of(&params, &projected.scenario, as_of)?;
     let mut payload = dto_split(&analysis, year, as_of);
-    if let (Some(w), Some(caveats)) = (
-        not_ported_warning(&projected.report),
-        payload["caveats"].as_array_mut(),
-    ) {
-        caveats.push(w);
+    if let Some(caveats) = payload["caveats"].as_array_mut() {
+        caveats.extend(not_ported_warning(&projected.report));
+        // A capture a reader left out is named here, as the estimate names
+        // it in `warnings`: the browser has no stderr.
+        left_out_warnings(store, caveats);
     }
     payload["rental_projection"] = projected.report;
     Ok(with_schema(SPLIT_SCHEMA, payload))
@@ -456,8 +483,8 @@ fn figure_owned(raw: &Value, field: &str) -> bool {
 /// private-activity share the fund catalog does not hold, or by no symbol
 /// (§ 57(a)(5); `estimate::private_activity`), each named, with the AMT
 /// recomputed counting all of it as preference — the most it could be.
-/// `None` when there is none or when the captures do not read (the pull
-/// names those). The caller asks only for a return with tax-exempt interest
+/// `Ok(None)` when there is none; `Err` with the problems when the captures
+/// do not add up, which the caller names. The caller asks only for a return with tax-exempt interest
 /// whose `private_activity_bond_interest` no owner's figure holds (the filed
 /// 1099-DIV's box 13 beats the catalog).
 fn private_activity_unknown(
@@ -466,17 +493,17 @@ fn private_activity_unknown(
     scenario: &Scenario,
     estimate: &Estimate,
     as_of: &str,
-) -> Option<(Value, Value)> {
+) -> Result<Option<(Value, Value)>, Vec<String>> {
     const FIELD: &str = PRIVATE_ACTIVITY_FIELD;
     let snapshots: Vec<&Value> = stored.iter().collect();
     if snapshots.is_empty() {
-        return None;
+        return Ok(None);
     }
-    let (summed, _) = crate::income::analyze(&snapshots).ok()?;
+    let (summed, _) = crate::income::analyze(&snapshots)?;
     let private_activity = crate::income::private_activity_of(&summed);
     let unknown = private_activity.unknown();
     if !unknown.is_positive() {
-        return None;
+        return Ok(None);
     }
     let mut figures = scenario.effective_figures().into_owned();
     figures.private_activity_bond_interest += unknown;
@@ -511,7 +538,7 @@ fn private_activity_unknown(
         "amt_if_all_preference": bound.amt.amt.money(),
     });
     let warning = json!({ "code": "amt_private_activity_unknown", "message": message });
-    Some((block, warning))
+    Ok(Some((block, warning)))
 }
 
 /// The year's income captures, read once for the checks that need them:
