@@ -1483,3 +1483,42 @@ fn a_newer_unreadable_capture_passed_over_is_named() {
     });
     assert!(d_.unread.iter().all(|(p, _)| p != "rhd"), "{:?}", d_.unread);
 }
+
+/// sfi's accounts are its bank net worth; its Invest positions are no
+/// account feed. A position stamped `is_retirement` is a retirement account
+/// nothing here can type or value, so both figures are refused; Invest
+/// positions in a taxable account change nothing.
+#[test]
+fn an_sfi_retirement_position_refuses_both_figures() {
+    let snap = |retirement: bool| {
+        let mut positions: Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/brokerage/sfi-positions.json"
+        ))
+        .unwrap();
+        if retirement {
+            positions["items"][0]["is_retirement"] = json!(true);
+            positions["items"][0]["registration"] = json!("SAMPLE_IRA");
+        }
+        json!({
+            "schema": positions::POSITION_SCHEMA, "provider": "sfi", "as_of": "2026-10-20",
+            "kind": "asset", "sources": {
+                "net-worth/v1": { "schema": "net-worth/v1", "accounts": [
+                    { "account_number": "SAMPLE3333", "name": "Checking", "type": "checking",
+                      "total": { "amount": "1500.00", "currency": "USD" } } ] },
+                "position-list/v1": positions
+            },
+        })
+    };
+    let d_ = run(&[snap(false)], false, &[], &[]);
+    assert!(d_.blockers.is_empty(), "{:?}", d_.blockers);
+    let d_ = run(&[snap(true)], false, &[], &[]);
+    assert_eq!(d_.blockers.len(), 1, "{:?}", d_.blockers);
+    assert!(
+        d_.blockers[0].contains("1 of its positions are stamped as held in a retirement account"),
+        "{:?}",
+        d_.blockers
+    );
+    for owner in IraOwner::BOTH {
+        assert!(refused(d_.owner_value(owner)).contains("retirement account"));
+    }
+}
