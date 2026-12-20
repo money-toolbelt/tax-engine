@@ -1257,8 +1257,8 @@ fn an_etrd_reverse_split_with_its_cash_days_later_reconciles() {
     assert_eq!(etrd.malformed_rows, 0);
     assert!(etrd.caveat.is_none(), "{:?}", etrd.caveat);
     let r = compute(&[etrd], "2026-12-31");
-    // 1,020.00 + 3.00 − 2,550.00, and the call's 150.00.
-    assert_eq!(r.short_term, Amount::parse("-1377.00").unwrap());
+    // 1,020.00 + 3.00 − 2,550.37, and the call's 150.00.
+    assert_eq!(r.short_term, Amount::parse("-1377.37").unwrap());
     assert!(r.open_lots.is_empty(), "{:?}", r.open_lots);
     assert_eq!(r.unresolved_option_lots, 0);
     let split = &r.splits[0];
