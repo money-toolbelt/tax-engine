@@ -66,6 +66,8 @@ fn a_replay_needs_every_contributor_whole_and_current() {
         let mut pt = provider_trades(&capture("schw", 2026, as_of)).unwrap();
         pt.missing_feeds.clear();
         pt.absent_feed = None;
+        // The shared list's malformed row is another test's subject.
+        pt.malformed_rows = 0;
         pt
     };
     let current = scenario(json!({ "schw": "2026-06-30" }));
@@ -85,6 +87,53 @@ fn a_replay_needs_every_contributor_whole_and_current() {
     let mut torn = book("2026-08-24");
     torn.unreadable_sources = 1;
     assert!(check_replay(&[torn], &current).is_err());
+}
+
+/// A book whose feeds carry a warning, or whose rows were left out, may be
+/// short: it reprices nothing, and the refusal names the provider.
+#[test]
+fn a_replay_refuses_a_book_that_may_be_short() {
+    let book = || {
+        let mut pt = provider_trades(&capture("schw", 2026, "2026-08-24")).unwrap();
+        pt.missing_feeds.clear();
+        pt.absent_feed = None;
+        // The shared list's malformed row is another test's subject.
+        pt.malformed_rows = 0;
+        pt
+    };
+    let current = scenario(json!({ "schw": "2026-06-30" }));
+    assert!(check_replay(&[book()], &current).is_ok());
+    let mut warned = book();
+    warned.feed_warnings.push(crate::feed_warning::FeedWarning {
+        code: "short-read".into(),
+        message: "the walk stopped early".into(),
+    });
+    let mut malformed = book();
+    malformed.malformed_rows = 1;
+    let mut stateless = book();
+    stateless.unknown_state_rows = 2;
+    let mut nameless = book();
+    nameless.unidentified.rows = 1;
+    for short in [warned, malformed, stateless, nameless] {
+        let why = check_replay(&[short], &current).unwrap_err();
+        assert!(why.to_string().contains("schw"), "{why}");
+    }
+}
+
+/// Sales the replay found no lot for (an earlier year's capture missing)
+/// refuse the repricing of a trade-stamped gain; with no such stamp there
+/// is nothing to refuse.
+#[test]
+fn a_replay_with_unmatched_sales_reprices_nothing() {
+    let mut r = crate::estimate::realized::compute(&[], "2026-08-24");
+    let current = scenario(json!({ "schw": "2026-06-30" }));
+    assert!(check_replayed(&r, &current).is_ok());
+    r.unmatched_closes = 2;
+    let why = check_replayed(&r, &current).unwrap_err();
+    assert!(why.to_string().contains("2 sale(s)"), "{why}");
+    let mut unstamped = current.clone();
+    unstamped.pulled = None;
+    assert!(check_replayed(&r, &unstamped).is_ok());
 }
 
 /// A provider whose registry names a feed its capture lacks names the

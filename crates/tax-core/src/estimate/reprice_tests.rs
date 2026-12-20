@@ -61,3 +61,36 @@ fn an_unchanged_or_unstamped_figure_prices_nothing() {
     let base = analyses(&params, &s, "2026-06-30", 2026, &[], None).estimate;
     assert!(reprice_stamped_gains(&params, &s, &base, &realized("930.00")).is_none());
 }
+
+/// A trade-stamped figure reconciled since, with a `sources` entry that
+/// still describes it, is the owner's: it is kept. An entry that no longer
+/// describes the live figure leaves the stamp in charge.
+#[test]
+fn a_reconciled_figure_is_kept_despite_its_trades_stamp() {
+    let params = params::Params::load(2026).unwrap();
+    let with_entry = |value: &str| {
+        let mut s = scenario(json!({ "short_term_gains": stamp("trades") }));
+        s.sources = Some(
+            [(
+                "short_term_gains".to_string(),
+                serde_json::from_value(json!({
+                    "value": value,
+                    "source": { "kind": "document", "ref": "broker statement" },
+                    "rationale": "reconciled",
+                    "recorded_on": "2026-07-01"
+                }))
+                .unwrap(),
+            )]
+            .into_iter()
+            .collect(),
+        );
+        s
+    };
+    let r = realized("330.00");
+    let kept = with_entry("930.00");
+    let base = analyses(&params, &kept, "2026-06-30", 2026, &[], None).estimate;
+    assert!(reprice_stamped_gains(&params, &kept, &base, &r).is_none());
+    let stale = with_entry("870.00");
+    let base = analyses(&params, &stale, "2026-06-30", 2026, &[], None).estimate;
+    assert!(reprice_stamped_gains(&params, &stale, &base, &r).is_some());
+}

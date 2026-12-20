@@ -1147,7 +1147,9 @@ pub fn read_captures(
 
 /// A missing file never reaches the torn-file check. Check the provider
 /// dates in the previous stamps before quoting or applying a new balance.
-/// A closed provider can still have contributed to those amounts.
+/// A closed provider can still have contributed to those amounts. A book
+/// whose feeds carry a warning, or whose rows were left out (malformed,
+/// with no state or no symbol), may be short, so it is refused too.
 pub fn check_replay(
     books: &[ProviderTrades],
     scenario: &crate::estimate::scenario::Scenario,
@@ -1167,6 +1169,19 @@ pub fn check_replay(
         {
             return Err(CliError::Other(format!(
                 "unreadable trade source or lot history for {}",
+                book.provider
+            )));
+        }
+        if !book.feed_warnings.is_empty() {
+            return Err(CliError::Other(format!(
+                "the stored trades for {} carry a feed warning, so they may be incomplete. Pull a complete capture before replaying",
+                book.provider
+            )));
+        }
+        let left_out = book.malformed_rows + book.unknown_state_rows + book.unidentified.rows;
+        if left_out > 0 {
+            return Err(CliError::Other(format!(
+                "{left_out} row(s) of the stored trades for {} were left out (malformed, or with no state or symbol). Pull a complete capture before replaying",
                 book.provider
             )));
         }
@@ -1200,6 +1215,28 @@ pub fn check_replay(
                 )));
             }
         }
+    }
+    Ok(())
+}
+
+/// After the replay: sales it found no lot for mean basis it could not see,
+/// most often an earlier year's capture that is missing rather than torn
+/// (a household's first captured year reads the same way, so the gap
+/// itself is not refused). Its figure would then understate the gain, so
+/// a scenario with a trade-stamped gain is not repriced from it.
+pub fn check_replayed(
+    realized: &crate::estimate::realized::RealizedYtd,
+    scenario: &crate::estimate::scenario::Scenario,
+) -> Result<(), CliError> {
+    let stamped = scenario.pulled.as_ref().is_some_and(|m| {
+        m.values()
+            .any(|s| s.provider == crate::estimate::scenario::TRADES_FILL_SOURCE)
+    });
+    if stamped && realized.unmatched_closes > 0 {
+        return Err(CliError::Other(format!(
+            "{} sale(s) in the stored trades found no lot to close, so an earlier year's capture may be missing. Restore it before replaying",
+            realized.unmatched_closes
+        )));
     }
     Ok(())
 }

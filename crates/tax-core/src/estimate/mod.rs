@@ -233,15 +233,23 @@ pub fn reprice_stamped_gains(
     if figures.is_empty() && scenario.filing_split.is_some() {
         return None;
     }
-    let owned = |field| {
+    // Machine-owned: stamped by the trades fill, and not reconciled since.
+    // A `sources` entry that still describes the live figure wins over the
+    // stamp, as in `provenance::trail`.
+    let owned = |field: &str, live: amount::Amount| {
         stamps
             .get(field)
             .is_some_and(|s| s.provider == scenario::TRADES_FILL_SOURCE)
+            && !scenario
+                .sources
+                .as_ref()
+                .and_then(|m| m.get(field))
+                .is_some_and(|e| crate::provenance::describes_live(e, Some(live)))
     };
-    if owned("short_term_gains") {
+    if owned("short_term_gains", scenario.figures.short_term_gains) {
         figures.short_term_gains = realized.short_term;
     }
-    if owned("long_term_gains") {
+    if owned("long_term_gains", scenario.figures.long_term_gains) {
         figures.long_term_gains = realized.long_term;
     }
     (figures != scenario.figures)

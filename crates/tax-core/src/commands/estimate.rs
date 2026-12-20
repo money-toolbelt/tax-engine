@@ -141,7 +141,7 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
             })
             .collect::<Vec<_>>(),
     });
-    let replay = crate::trades::check_replay(&captured_trades, &scenario);
+    let mut replay = crate::trades::check_replay(&captured_trades, &scenario);
     // Realized gains from captured trades, from the bundle: present only when
     // a trades capture exists for the year. Figures only — the analysis's own
     // warnings join the top-level `warnings[]` below, the same split the MA
@@ -222,6 +222,9 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         // which is at serde_json's recursion limit).
         payload["realized"]["education_rows"] = json!(r.education_rows);
         payload["realized"]["splits"] = json!(splits_json(r));
+        if replay.is_ok() {
+            replay = crate::trades::check_replayed(r, &scenario);
+        }
         if let Some(repriced) = replay
             .as_ref()
             .ok()
