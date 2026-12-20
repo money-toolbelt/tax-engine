@@ -168,11 +168,13 @@ pub(super) fn restate(books: &mut [ProviderTrades]) -> Vec<SplitRecord> {
                     old: old.clone(),
                     new: new.clone(),
                     ratio: *ratio,
+                    shares: true,
                 }];
                 moves.extend(record.options.iter().map(|o| Move {
                     old: o.from.clone(),
                     new: o.to.clone(),
                     ratio: o.ratio,
+                    shares: false,
                 }));
                 split_in.push(Reached {
                     book: index,
@@ -263,6 +265,8 @@ struct Move {
     old: String,
     new: String,
     ratio: Ratio,
+    /// The shares, not a contract on them.
+    shares: bool,
 }
 
 /// A split applied to a book's rows dated before `date`: its shares and
@@ -305,76 +309,108 @@ fn through_transfers(books: &mut [ProviderTrades], reached: Vec<Reached>) {
         })
         .collect();
     let link_of = |t: &Trade| t.transfer.as_ref().and_then(|l| l.link);
-    // In the order the splits were applied, so a second split of the
-    // instrument finds the sender's rows under the first one's symbol.
+    // One split day at a time, the earliest first, so a later split of the
+    // instrument finds the sender's rows under the earlier one's symbol.
+    // Each day gathers, per sender, the moves of every book it sent to
+    // before restating any, so two receivers of one sender's legs are
+    // restated in one pass. A sender's own senders are followed on the
+    // same day before any later one.
+    let day = |r: &Reached| crate::core::time::iso_days(&r.date).unwrap_or(i64::MAX);
     let mut work = reached;
-    while !work.is_empty() {
-        let r = work.remove(0);
-        let links: Vec<usize> = SPANS
-            .iter()
-            .flat_map(|&span| rows(&books[r.book], span))
-            .filter(|t| {
-                t.quantity > 0
-                    && t.restated.is_some()
-                    && t.date.as_str() <= r.date.as_str()
-                    && r.moves.iter().any(|m| t.symbol == m.new)
-            })
-            .filter_map(link_of)
-            .collect();
-        let mut senders: Vec<usize> = Vec::new();
-        for link in links {
-            let sender = books.iter().enumerate().position(|(i, b)| {
-                i != r.book
-                    && SPANS.iter().flat_map(|&span| rows(b, span)).any(|t| {
-                        t.quantity < 0
-                            && link_of(t) == Some(link)
-                            && r.moves
-                                .iter()
-                                .any(|m| t.symbol == m.old || t.symbol == m.new)
+    while let Some(first) = work.iter().min_by_key(|r| day(r)).map(|r| r.date.clone()) {
+        let (today, later): (Vec<Reached>, Vec<Reached>) = std::mem::take(&mut work)
+            .into_iter()
+            .partition(|r| near(&r.date, &first));
+        work = later;
+        let mut gathered: Vec<Reached> = Vec::new();
+        for r in today {
+            let links: Vec<usize> = SPANS
+                .iter()
+                .flat_map(|&span| rows(&books[r.book], span))
+                .filter(|t| {
+                    t.quantity > 0
+                        && t.restated.is_some()
+                        && t.date.as_str() <= r.date.as_str()
+                        && r.moves.iter().any(|m| t.symbol == m.new)
+                })
+                .filter_map(link_of)
+                .collect();
+            for link in links {
+                let sender = books.iter().enumerate().position(|(i, b)| {
+                    i != r.book
+                        && SPANS.iter().flat_map(|&span| rows(b, span)).any(|t| {
+                            t.quantity < 0
+                                && link_of(t) == Some(link)
+                                && r.moves
+                                    .iter()
+                                    .any(|m| t.symbol == m.old || t.symbol == m.new)
+                        })
+                });
+                let Some(s) = sender else {
+                    continue;
+                };
+                let moves: Vec<Move> = r
+                    .moves
+                    .iter()
+                    .filter(|m| {
+                        !done
+                            .iter()
+                            .any(|(b, old, date)| *b == s && *old == m.old && near(date, &r.date))
                     })
-            });
-            if let Some(s) = sender.filter(|s| !senders.contains(s)) {
-                senders.push(s);
+                    .cloned()
+                    .collect();
+                let at = gathered
+                    .iter()
+                    .position(|g| g.book == s && near(&g.date, &r.date));
+                let entry = match at {
+                    Some(i) => &mut gathered[i],
+                    None => {
+                        gathered.push(Reached {
+                            book: s,
+                            date: r.date.clone(),
+                            moves: Vec::new(),
+                        });
+                        gathered.last_mut().expect("pushed")
+                    }
+                };
+                for m in moves {
+                    if !entry.moves.iter().any(|e| e.old == m.old) {
+                        entry.moves.push(m);
+                    }
+                }
             }
         }
-        for s in senders {
-            let moves: Vec<Move> = r
-                .moves
-                .iter()
-                .filter(|m| {
-                    !done
-                        .iter()
-                        .any(|(b, old, date)| *b == s && *old == m.old && near(date, &r.date))
-                })
-                .cloned()
-                .collect();
-            if moves.is_empty() {
+        for g in gathered {
+            if g.moves.is_empty() {
                 continue;
             }
+            let s = g.book;
             // Parked first, then renamed, so each row is restated once.
             let parked = |i: usize| format!("\u{1}transfer split {i}");
-            for (i, m) in moves.iter().enumerate() {
-                restate_rows(&mut books[s], &m.old, &parked(i), &r.date, false, m.ratio);
+            for (i, m) in g.moves.iter().enumerate() {
+                restate_rows(&mut books[s], &m.old, &parked(i), &g.date, false, m.ratio);
             }
-            for (i, m) in moves.iter().enumerate() {
+            for (i, m) in g.moves.iter().enumerate() {
                 rename(&mut books[s], &parked(i), &m.new);
-                scale_holdings(&mut books[s], &m.old, &m.new, &r.date, m.ratio);
             }
-            let contracts: Vec<OptionAdjustment> = moves
+            // The shares' holdings, then every contract's together, each
+            // key out before any goes in.
+            for m in g.moves.iter().filter(|m| m.shares) {
+                scale_holdings(&mut books[s], &m.old, &m.new, &g.date, m.ratio);
+            }
+            let contracts: Vec<OptionAdjustment> = g
+                .moves
                 .iter()
+                .filter(|m| !m.shares)
                 .map(|m| OptionAdjustment {
                     from: m.old.clone(),
                     to: m.new.clone(),
                     ratio: m.ratio,
                 })
                 .collect();
-            scale_held_options(&mut books[s], &r.date, &contracts);
-            done.extend(moves.iter().map(|m| (s, m.old.clone(), r.date.clone())));
-            work.push(Reached {
-                book: s,
-                date: r.date.clone(),
-                moves,
-            });
+            scale_held_options(&mut books[s], &g.date, &contracts);
+            done.extend(g.moves.iter().map(|m| (s, m.old.clone(), g.date.clone())));
+            work.push(g);
         }
     }
 }
@@ -982,14 +1018,13 @@ fn scale_held_options(book: &mut ProviderTrades, date: &str, plans: &[OptionAdju
     for (to, q) in moved {
         *options.entry(to).or_default() += q;
     }
-    if held.unknown.is_empty() {
-        return;
-    }
-    for p in plans {
-        if held.unknown.remove(&p.from) {
-            held.unknown.insert(p.to.clone());
-        }
-    }
+    // The same for a quantity that did not parse: every key out, then in.
+    let unknown: Vec<String> = plans
+        .iter()
+        .filter(|p| held.unknown.remove(&p.from))
+        .map(|p| p.to.clone())
+        .collect();
+    held.unknown.extend(unknown);
 }
 
 /// A positions capture taken before the split counts the old shares:

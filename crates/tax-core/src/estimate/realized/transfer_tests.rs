@@ -812,3 +812,149 @@ fn a_spread_received_before_a_split_keeps_two_contracts_at_its_sender() {
         assert_eq!(r.open_lots.len(), 1, "only the shares: {:?}", r.open_lots);
     }
 }
+
+/// One sender's puts at strikes 40 and 20 sent to two books, both of which
+/// carry the same 2-for-1 split: the sender's rows are re-keyed in one
+/// pass, so the 40 is not moved on to the 10 with the 20.
+#[test]
+fn a_spread_sent_to_two_books_that_both_split_is_re_keyed_once() {
+    let put = |strike: &str| format!("XYZ 2026-12-18 put {strike}");
+    let opt = |date: &str, symbol: &str, qty: &str, cash: &str, effect: Effect| {
+        super::tests::option_trade(date, symbol, qty, cash, effect, "2026-12-18")
+    };
+    let sender = book(
+        "aaa",
+        vec![],
+        vec![
+            opt("2026-02-02", &put("40.00"), "1", "-500.00", Effect::Opening),
+            opt("2026-02-02", &put("20.00"), "1", "-100.00", Effect::Opening),
+            transfer("2026-03-02", &put("40.00"), "-1"),
+            transfer("2026-03-09", &put("20.00"), "-1"),
+        ],
+        holding("2026-05-01", &[]),
+    );
+    let receiver = |provider: &str, arrived: &str, old: &str, new: &str, cash: &str| {
+        book(
+            provider,
+            vec![],
+            vec![
+                trade("2026-03-01", "XYZ", "100", "-5000.00", Effect::Opening),
+                transfer(arrived, &put(old), "1"),
+                split_leg("2026-06-01", "XYZ", "-100", Some((2, 1))),
+                split_leg("2026-06-01", "XYZ", "200", None),
+                opt("2026-07-01", &put(new), "-2", cash, Effect::Closing),
+            ],
+            none(),
+        )
+    };
+    let r = compute(
+        &[
+            sender,
+            receiver("bbb", "2026-03-05", "40.00", "20.00", "800.00"),
+            receiver("ccc", "2026-03-12", "20.00", "10.00", "160.00"),
+        ],
+        EOY,
+    );
+    assert_eq!(r.unmatched_closes, 0);
+    // 800.00 − 500.00 and 160.00 − 100.00.
+    assert_eq!(r.short_term, amt("360.00"));
+    assert_eq!(r.open_lots.len(), 2, "only the shares: {:?}", r.open_lots);
+}
+
+/// One split leg in action `action`, for a split that renames the shares.
+fn renaming_leg(
+    date: &str,
+    symbol: &str,
+    qty: &str,
+    action: &str,
+    ratio: Option<(i64, i64)>,
+) -> Trade {
+    let mut t = split_leg(date, symbol, qty, ratio);
+    if let Some(leg) = t.split.as_mut() {
+        leg.action = Some(action.into());
+    }
+    t
+}
+
+/// Shares received before two splits at the receiving broker, the first
+/// renaming XYZ to XYZN 3-for-1 and the second 2-for-1: the sender's kept
+/// shares go through both, one day after the other, so its 10 old shares
+/// are 60 new ones.
+#[test]
+fn a_sender_follows_a_rename_and_then_a_split_in_turn() {
+    let sender = book(
+        "aaa",
+        vec![trade("2025-02-03", "XYZ", "20", "-2000.00", Effect::Infer)],
+        vec![transfer("2026-03-02", "XYZ", "-10")],
+        holding("2026-01-02", &[("XYZ", "20")]),
+    );
+    let receiver = book(
+        "bbb",
+        vec![],
+        vec![
+            transfer("2026-03-05", "XYZ", "10"),
+            renaming_leg("2026-04-01", "XYZ", "-10", "rename", Some((3, 1))),
+            renaming_leg("2026-04-01", "XYZN", "30", "rename", None),
+            split_leg("2026-05-01", "XYZN", "-30", Some((2, 1))),
+            split_leg("2026-05-01", "XYZN", "60", None),
+            trade("2026-06-01", "XYZN", "-60", "1500.00", Effect::Infer),
+        ],
+        none(),
+    );
+    let r = compute(&[sender, receiver], EOY);
+    assert_eq!(r.unmatched_closes, 0);
+    assert!(r.phantom_lots.is_empty(), "{:?}", r.phantom_lots);
+    assert_eq!(r.long_term, amt("500.00"));
+    assert_eq!(r.open_lots.len(), 1, "{:?}", r.open_lots);
+    assert_eq!(r.open_lots[0].symbol, "XYZN");
+    assert_eq!(r.open_lots[0].quantity, 60_000_000);
+}
+
+/// A sender that split its own shares, a day before the receiver, after
+/// transferring out a put it had held since the year before: only the put
+/// is left to restate there, and its positions capture from the year start
+/// is re-keyed to the two new puts, so the carried lot is no phantom.
+#[test]
+fn a_contract_left_to_restate_alone_is_re_keyed_in_the_senders_holdings() {
+    let old_put = "XYZ 2026-12-18 put 40.00";
+    let new_put = "XYZ 2026-12-18 put 20.00";
+    let opt = |date: &str, symbol: &str, qty: &str, cash: &str, effect: Effect| {
+        super::tests::option_trade(date, symbol, qty, cash, effect, "2026-12-18")
+    };
+    let mut held = holding("2026-01-02", &[("XYZ", "100")]);
+    if let Holdings::Snapshot(h) = &mut held {
+        h.options = Ok([(old_put.to_string(), parse_qty("1").unwrap())]
+            .into_iter()
+            .collect());
+    }
+    let sender = book(
+        "aaa",
+        vec![
+            trade("2025-02-03", "XYZ", "100", "-5000.00", Effect::Opening),
+            opt("2025-11-03", old_put, "1", "-500.00", Effect::Opening),
+        ],
+        vec![
+            transfer("2026-03-02", old_put, "-1"),
+            split_leg("2026-06-01", "XYZ", "-100", Some((2, 1))),
+            split_leg("2026-06-01", "XYZ", "200", None),
+        ],
+        held,
+    );
+    let receiver = book(
+        "bbb",
+        vec![],
+        vec![
+            trade("2026-03-01", "XYZ", "100", "-5000.00", Effect::Opening),
+            transfer("2026-03-05", old_put, "1"),
+            split_leg("2026-06-02", "XYZ", "-100", Some((2, 1))),
+            split_leg("2026-06-02", "XYZ", "200", None),
+            opt("2026-07-01", new_put, "-2", "800.00", Effect::Closing),
+        ],
+        none(),
+    );
+    let r = compute(&[sender, receiver], EOY);
+    assert!(r.phantom_lots.is_empty(), "{:?}", r.phantom_lots);
+    assert_eq!(r.unmatched_closes, 0);
+    assert_eq!(r.short_term, amt("300.00"));
+    assert_eq!(r.open_lots.len(), 2, "only the shares: {:?}", r.open_lots);
+}
