@@ -438,7 +438,8 @@ fn figure_owned(raw: &Value, field: &str) -> bool {
     }
     let stamped = |key: &str| raw.get("pulled").and_then(|p| p.get(key)).is_some();
     let top = raw.get(field).is_some() && !stamped(field);
-    let spouse = ["taxpayer", "spouse"].into_iter().any(|side| {
+    // The scenario's spouse blocks (`FilingSplit`).
+    let spouse = ["spouse_a", "spouse_b"].into_iter().any(|side| {
         raw.pointer(&format!("/filing_split/{side}/{field}"))
             .is_some()
             && !stamped(&format!("filing_split.{side}.{field}"))

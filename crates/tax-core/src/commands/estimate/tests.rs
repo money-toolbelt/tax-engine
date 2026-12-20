@@ -39,3 +39,36 @@ fn a_left_out_capture_is_a_warning() {
         "positions/2026-06-01/vgd.json is of another login"
     );
 }
+
+/// An owner's figure is a recorded source, or a value at the top level or
+/// in either spouse block that no pull stamp claims.
+#[test]
+fn a_figure_is_owned_unless_a_pull_stamps_it() {
+    const F: &str = "private_activity_bond_interest";
+    let cases = [
+        (json!({}), false),
+        (json!({ F: "10.00" }), true),
+        (json!({ F: "10.00", "pulled": { F: {} } }), false),
+        (json!({ "sources": { F: {} } }), true),
+        (
+            json!({ "filing_split": { "spouse_a": { F: "10.00" } } }),
+            true,
+        ),
+        (
+            json!({ "filing_split": { "spouse_b": { F: "10.00" } } }),
+            true,
+        ),
+        (
+            json!({ "filing_split": { "spouse_b": { F: "10.00" } },
+                    "pulled": { "filing_split.spouse_b.private_activity_bond_interest": {} } }),
+            false,
+        ),
+        (
+            json!({ "filing_split": { "taxpayer": { F: "10.00" } } }),
+            false,
+        ),
+    ];
+    for (raw, owned) in cases {
+        assert_eq!(figure_owned(&raw, F), owned, "{raw}");
+    }
+}
