@@ -14,6 +14,8 @@
 //! the provider's rows names them: the holdings join, the loss-harvest
 //! screen, the wash-sale look-back, the realized figure and the income
 //! fill. A provider that emits none is read exactly as before.
+//! [`stored`] lists every stored capture that still carries one, for
+//! `tax doctor`.
 
 use serde_json::Value;
 
