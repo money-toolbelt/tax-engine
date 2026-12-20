@@ -653,13 +653,13 @@ fn under_200k_of_medicare_wages_withholds_nothing() {
 
 #[test]
 fn crossing_200k_mid_year_withholds_exactly_0_9_percent_of_the_excess() {
-    // 230,000 gross, 401(k) 23,000 (stays in Medicare wages), FSA 5,000:
-    // 225,000 Medicare wages → 3,262.50 regular + 0.9% × 25,000 = 225.
-    let dto = medicare_stub("2026-11-15", "230000.00", "23000.00", "5000.00", "3487.50");
+    // Gross past the threshold; the 401(k) stays in Medicare wages and the
+    // FSA does not. Withheld: 1.45% of those wages plus 0.9% of the excess.
+    let dto = medicare_stub("2026-11-15", "231000.00", "23000.00", "5000.00", "3511.00");
     let r = medicare_read(&dto).unwrap();
-    assert_eq!(r.medicare_wages, Amount::parse("225000").unwrap());
-    assert_eq!(r.expected, Amount::parse("225").unwrap());
-    assert_eq!(medicare_fill(&dto).as_deref(), Some("225.00"));
+    assert_eq!(r.medicare_wages, Amount::parse("226000").unwrap());
+    assert_eq!(r.expected, Amount::parse("234").unwrap());
+    assert_eq!(medicare_fill(&dto).as_deref(), Some("234.00"));
 }
 
 #[test]
