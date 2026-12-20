@@ -120,3 +120,56 @@ fn an_unparsed_holding_follows_a_symbol_change() {
     };
     assert!(held.unknown.contains("NEW") && !held.unknown.contains("OLD"));
 }
+
+/// Two contracts whose quantities did not parse, where one's new key is
+/// the other's old one: both stay unverified under their new keys, the
+/// way the parsed ones are moved.
+#[test]
+fn unparsed_contracts_are_re_keyed_together() {
+    let put = |strike: &str| format!("XYZ 2026-12-18 put {strike}");
+    let mut book = ProviderTrades {
+        provider: "aaa".into(),
+        history: Some(LotHistory {
+            year: 2026,
+            earlier: vec![],
+            gap: HistoryGap {
+                year: 2024,
+                unreadable: false,
+            },
+            later: vec![],
+            next_year: NextYear::Missing,
+            holdings: Holdings::Snapshot(HeldBook {
+                as_of: "2026-01-02".into(),
+                equities: Default::default(),
+                options: Ok(Default::default()),
+                unknown: [put("40.00"), put("20.00")].into_iter().collect(),
+                accounts: Default::default(),
+                tagged: false,
+                default_accounts: Default::default(),
+            }),
+            feed_gaps: Vec::new(),
+            earlier_wash_only: Vec::new(),
+            later_wash_only: Vec::new(),
+        }),
+        ..ProviderTrades::default()
+    };
+    let two = Ratio::of(2, 1).unwrap();
+    let plans = [
+        OptionAdjustment {
+            from: put("40.00"),
+            to: put("20.00"),
+            ratio: two,
+        },
+        OptionAdjustment {
+            from: put("20.00"),
+            to: put("10.00"),
+            ratio: two,
+        },
+    ];
+    scale_held_options(&mut book, "2026-06-01", &plans);
+    let Some(Holdings::Snapshot(held)) = book.history.map(|h| h.holdings) else {
+        panic!("a snapshot");
+    };
+    let unknown: Vec<String> = held.unknown.into_iter().collect();
+    assert_eq!(unknown, vec![put("10.00"), put("20.00")]);
+}

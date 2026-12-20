@@ -812,3 +812,51 @@ fn a_spread_received_before_a_split_keeps_two_contracts_at_its_sender() {
         assert_eq!(r.open_lots.len(), 1, "only the shares: {:?}", r.open_lots);
     }
 }
+
+/// One sender's puts at strikes 40 and 20 sent to two books, both of which
+/// carry the same 2-for-1 split: the sender's rows are re-keyed in one
+/// pass, so the 40 is not moved on to the 10 with the 20.
+#[test]
+fn a_spread_sent_to_two_books_that_both_split_is_re_keyed_once() {
+    let put = |strike: &str| format!("XYZ 2026-12-18 put {strike}");
+    let opt = |date: &str, symbol: &str, qty: &str, cash: &str, effect: Effect| {
+        super::tests::option_trade(date, symbol, qty, cash, effect, "2026-12-18")
+    };
+    let sender = book(
+        "aaa",
+        vec![],
+        vec![
+            opt("2026-02-02", &put("40.00"), "1", "-500.00", Effect::Opening),
+            opt("2026-02-02", &put("20.00"), "1", "-100.00", Effect::Opening),
+            transfer("2026-03-02", &put("40.00"), "-1"),
+            transfer("2026-03-09", &put("20.00"), "-1"),
+        ],
+        holding("2026-05-01", &[]),
+    );
+    let receiver = |provider: &str, arrived: &str, old: &str, new: &str, cash: &str| {
+        book(
+            provider,
+            vec![],
+            vec![
+                trade("2026-03-01", "XYZ", "100", "-5000.00", Effect::Opening),
+                transfer(arrived, &put(old), "1"),
+                split_leg("2026-06-01", "XYZ", "-100", Some((2, 1))),
+                split_leg("2026-06-01", "XYZ", "200", None),
+                opt("2026-07-01", &put(new), "-2", cash, Effect::Closing),
+            ],
+            none(),
+        )
+    };
+    let r = compute(
+        &[
+            sender,
+            receiver("bbb", "2026-03-05", "40.00", "20.00", "800.00"),
+            receiver("ccc", "2026-03-12", "20.00", "10.00", "160.00"),
+        ],
+        EOY,
+    );
+    assert_eq!(r.unmatched_closes, 0);
+    // 800.00 − 500.00 and 160.00 − 100.00.
+    assert_eq!(r.short_term, amt("360.00"));
+    assert_eq!(r.open_lots.len(), 2, "only the shares: {:?}", r.open_lots);
+}
