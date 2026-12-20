@@ -822,3 +822,48 @@ fn a_torn_capture_file_reads_back_loud_not_missing() {
     assert!(raw.is_empty());
     assert_eq!(torn, ["schw".into()]);
 }
+
+/// A lot-history year whose capture carries a feed warning is named on the
+/// book, earlier or next, and refuses the repricing of saved gains: the
+/// lots it gave may be short.
+#[test]
+fn a_short_history_year_refuses_the_replay() {
+    let scenario: crate::estimate::scenario::Scenario = serde_json::from_value(json!({
+        "schema": "estimate-scenario/v1",
+        "tax_year": 2026,
+        "filing_status": "single",
+        "short_term_gains": "930.00",
+        "pulled": { "short_term_gains": {
+            "provider": "trades", "as_of": "2026-06-30",
+            "captures": { "schw": "2026-06-30" } } },
+    }))
+    .unwrap();
+    let warned = |year: u16, date: &str, qty: &str, net: &str, effect: &str| {
+        let mut snap = one_trade(year, date, "XYZ", qty, net, effect);
+        snap["sources"]["brokerage-transaction-list/v1"]["warnings"] =
+            json!([{ "code": "short-read", "message": "the walk stopped early" }]);
+        snap
+    };
+    for short in [2025, 2027] {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store_at(tmp.path());
+        let captures = [
+            (2025, "2025-03-02", "10", "-1000.00", "OPENING"),
+            (2026, "2026-06-01", "-10", "1500.00", "CLOSING"),
+            (2027, "2027-01-04", "5", "-600.00", "OPENING"),
+        ];
+        for (year, date, qty, net, effect) in captures {
+            let snap = if year == short {
+                warned(year, date, qty, net, effect)
+            } else {
+                one_trade(year, date, "XYZ", qty, net, effect)
+            };
+            write(&store, &rel(year, "schw"), &snap).unwrap();
+        }
+        let all = read_with_history(&store, 2026).unwrap();
+        assert_eq!(all[0].short_history, vec![short]);
+        assert!(all[0].feed_warnings.is_empty(), "the year itself is whole");
+        let why = check_replay(&all, &scenario).unwrap_err();
+        assert!(why.to_string().contains(&short.to_string()), "{why}");
+    }
+}

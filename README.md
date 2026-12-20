@@ -134,8 +134,8 @@ shares or options arrive by a linked transfer and then split at the
 receiving broker, tax-core restates the sending book's lots in the new
 shares too; the predecessor does not, so their realized figures and open
 lots can differ. No household here has such a transfer. Saved gains are
-repriced from stored trades only when no book carries a feed warning or
-left rows out, the replay closes every sale against a lot, and no
+repriced from stored trades only when no book or lot-history year
+carries a feed warning or left rows out, the replay closes every sale against a lot, and no
 `sources` entry still describes the stamped figure; the predecessor
 checks none of these, so it can quote a recalculation where tax-core
 warns `trade_replay_unavailable` or keeps the figure. No household here

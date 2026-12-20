@@ -222,6 +222,9 @@ fn burn_trailed(scenario: &scenario::Scenario) -> bool {
 
 /// Price just the machine-owned figures that changed. Keep manually reconciled
 /// and unlinked amounts. A split-only household needs per-owner routing first.
+/// Call it only once [`crate::trades::check_replay`] (before the replay)
+/// and [`crate::trades::check_replayed`] (after it) both pass: a replay
+/// from short or partial captures would price the wrong gain.
 pub fn reprice_stamped_gains(
     params: &params::Params,
     scenario: &scenario::Scenario,

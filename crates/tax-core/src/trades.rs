@@ -823,6 +823,18 @@ pub fn attach_history(
 
 /// [`attach_history`] over the other years' captures already read, keyed by
 /// year (a year absent from `years` has no capture).
+/// A capture whose feeds carry a warning, or whose rows were left out, may
+/// be short.
+fn read_short(pt: &ProviderTrades) -> bool {
+    !pt.feed_warnings.is_empty() || left_out(pt) > 0
+}
+
+/// Rows of a capture left out of its book: malformed, with no state, or
+/// with no symbol.
+fn left_out(pt: &ProviderTrades) -> usize {
+    pt.malformed_rows + pt.unknown_state_rows + pt.unidentified.rows
+}
+
 fn attach_history_from(
     store: &Store,
     year: u16,
@@ -861,6 +873,9 @@ fn attach_history_from(
             match found.map(|at| prior.swap_remove(at)) {
                 Some(p) if p.unreadable_sources == 0 => {
                     current[i].absent_feed = current[i].absent_feed.or(p.absent_feed);
+                    if read_short(&p) {
+                        current[i].short_history.push(y);
+                    }
                     defaults[i].extend(p.default_accounts);
                     merge_facts(&mut facts[i], &p.account_facts);
                     if !p.missing_feeds.is_empty() {
@@ -918,6 +933,9 @@ fn attach_history_from(
                     let n = next.swap_remove(at);
                     if n.unreadable_sources == 0 {
                         pt.absent_feed = pt.absent_feed.or(n.absent_feed);
+                        if read_short(&n) {
+                            pt.short_history.push(year.saturating_add(1));
+                        }
                         pt.default_accounts.extend(n.default_accounts);
                         merge_facts(&mut pt.account_facts, &n.account_facts);
                         (n.trades, n.wash_only, NextYear::Read)
@@ -1149,7 +1167,12 @@ pub fn read_captures(
 /// dates in the previous stamps before quoting or applying a new balance.
 /// A closed provider can still have contributed to those amounts. A book
 /// whose feeds carry a warning, or whose rows were left out (malformed,
-/// with no state or no symbol), may be short, so it is refused too.
+/// with no state or no symbol), may be short, so it is refused too, and so
+/// is one whose lot history read such a capture
+/// ([`ProviderTrades::short_history`]).
+///
+/// [`check_replayed`] runs after the replay. Both must pass before
+/// [`crate::estimate::reprice_stamped_gains`] prices from it.
 pub fn check_replay(
     books: &[ProviderTrades],
     scenario: &crate::estimate::scenario::Scenario,
@@ -1178,10 +1201,16 @@ pub fn check_replay(
                 book.provider
             )));
         }
-        let left_out = book.malformed_rows + book.unknown_state_rows + book.unidentified.rows;
-        if left_out > 0 {
+        let dropped = left_out(book);
+        if dropped > 0 {
             return Err(CliError::Other(format!(
-                "{left_out} row(s) of the stored trades for {} were left out (malformed, or with no state or symbol). Pull a complete capture before replaying",
+                "{dropped} row(s) of the stored trades for {} were left out (malformed, or with no state or symbol). Pull a complete capture before replaying",
+                book.provider
+            )));
+        }
+        if let Some(y) = book.short_history.first() {
+            return Err(CliError::Other(format!(
+                "the {y} capture behind the lot history for {} carries a feed warning or left rows out, so its lots may be incomplete. Pull a complete capture for {y} before replaying",
                 book.provider
             )));
         }
