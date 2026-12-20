@@ -1,0 +1,1585 @@
+{
+  "schema": "tax-estimate/v1",
+  "tax_year": 2026,
+  "as_of": "2026-12-01",
+  "filing_status": "single",
+  "filing_status_label": "single",
+  "scenario_path": "estimates/2026-scenario.json",
+  "income": {
+    "wages": {
+      "amount": "90000.00",
+      "currency": "USD"
+    },
+    "taxable_dependent_care_benefits": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "total_wages": {
+      "amount": "90000.00",
+      "currency": "USD"
+    },
+    "interest": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "tax_exempt_interest": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "ordinary_dividends": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "qualified_dividends": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "schedule_e_net": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "rental": [],
+    "capital": {
+      "short_term_gains": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "long_term_gains": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "capital_gain_distributions": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "carryforward_applied": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "short_term_carryforward_applied": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "long_term_carryforward_applied": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "short_term_net": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "long_term_net": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "net_total": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "ordinary_component": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "preferential_component": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "loss_cap": {
+        "amount": "3000.00",
+        "currency": "USD"
+      },
+      "deductible_loss": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "carryforward_to_next_year": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "short_term_carryforward_to_next_year": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "long_term_carryforward_to_next_year": {
+        "amount": "0.00",
+        "currency": "USD"
+      }
+    },
+    "passive": {
+      "rental_net": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "prior_suspended": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "special_allowance": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "allowance_magi": {
+        "amount": "90000.00",
+        "currency": "USD"
+      },
+      "allowed": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "suspended_carryforward": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "non_passive": false,
+      "disposed": false,
+      "released": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "sale": null
+    },
+    "section_1231_loss": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "section_1231": {
+      "sale_gain": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "sale_loss": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "other": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "net": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "lookback_total": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "lookback": [],
+      "recaptured": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "long_term": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "ordinary": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "unrecaptured_1250": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "losses_to_next_year": {}
+    },
+    "ira_distributions": null,
+    "ira_taxable": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "gross": {
+      "amount": "90000.00",
+      "currency": "USD"
+    },
+    "agi": {
+      "amount": "90000.00",
+      "currency": "USD"
+    }
+  },
+  "adjustments": {
+    "hsa": {
+      "coverage": "none",
+      "limit": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "catch_up_holders": 0,
+      "payroll": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "direct": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "deductible": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "excess": {
+        "amount": "0.00",
+        "currency": "USD"
+      }
+    },
+    "ira": null,
+    "student_loan_interest": {
+      "paid": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "capped": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "magi": {
+        "amount": "90000.00",
+        "currency": "USD"
+      },
+      "phaseout_start": {
+        "amount": "85000.00",
+        "currency": "USD"
+      },
+      "phaseout_end": {
+        "amount": "100000.00",
+        "currency": "USD"
+      },
+      "deductible": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "barred_mfs": false
+    },
+    "total": {
+      "amount": "0.00",
+      "currency": "USD"
+    }
+  },
+  "deduction": {
+    "standard": {
+      "amount": "16100.00",
+      "currency": "USD"
+    },
+    "itemized": {
+      "medical_paid": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "medical_floor": {
+        "amount": "6750.00",
+        "currency": "USD"
+      },
+      "medical_deductible": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "salt_paid": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "salt_cap": {
+        "amount": "40400.00",
+        "currency": "USD"
+      },
+      "salt_deductible": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "mortgage_interest": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "charitable_paid": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "charitable_floor": {
+        "amount": "450.00",
+        "currency": "USD"
+      },
+      "charitable_deductible": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "total": {
+        "amount": "0.00",
+        "currency": "USD"
+      }
+    },
+    "chosen": "standard",
+    "amount": {
+      "amount": "16100.00",
+      "currency": "USD"
+    },
+    "bunching": {
+      "headroom": {
+        "amount": "16100.00",
+        "currency": "USD"
+      },
+      "bunchable_charitable": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "bunched_itemized": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "suggested": false,
+      "two_year_saving": {
+        "amount": "0.00",
+        "currency": "USD"
+      }
+    }
+  },
+  "taxable_income": {
+    "total": {
+      "amount": "73900.00",
+      "currency": "USD"
+    },
+    "ordinary": {
+      "amount": "73900.00",
+      "currency": "USD"
+    },
+    "preferential": {
+      "amount": "0.00",
+      "currency": "USD"
+    }
+  },
+  "tax": {
+    "ordinary": {
+      "amount": "10970.00",
+      "currency": "USD"
+    },
+    "ordinary_bands": [
+      {
+        "rate": "10%",
+        "rate_decimal": "0.1",
+        "from": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "up_to": {
+          "amount": "12400.00",
+          "currency": "USD"
+        },
+        "income": {
+          "amount": "12400.00",
+          "currency": "USD"
+        },
+        "tax": {
+          "amount": "1240.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "rate": "12%",
+        "rate_decimal": "0.12",
+        "from": {
+          "amount": "12400.00",
+          "currency": "USD"
+        },
+        "up_to": {
+          "amount": "50400.00",
+          "currency": "USD"
+        },
+        "income": {
+          "amount": "38000.00",
+          "currency": "USD"
+        },
+        "tax": {
+          "amount": "4560.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "rate": "22%",
+        "rate_decimal": "0.22",
+        "from": {
+          "amount": "50400.00",
+          "currency": "USD"
+        },
+        "up_to": {
+          "amount": "105700.00",
+          "currency": "USD"
+        },
+        "income": {
+          "amount": "23500.00",
+          "currency": "USD"
+        },
+        "tax": {
+          "amount": "5170.00",
+          "currency": "USD"
+        }
+      }
+    ],
+    "marginal_ordinary_rate": "22%",
+    "marginal_ordinary_rate_decimal": "0.22",
+    "unrecaptured_1250": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "unrecaptured_1250_at_ordinary": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "unrecaptured_1250_at_25": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "unrecaptured_1250_tax": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "preferential": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "preferential_bands": [],
+    "stacked": {
+      "amount": "10970.00",
+      "currency": "USD"
+    },
+    "all_ordinary": {
+      "amount": "10970.00",
+      "currency": "USD"
+    },
+    "worksheet_cap_applied": false,
+    "before_credits": {
+      "amount": "10970.00",
+      "currency": "USD"
+    }
+  },
+  "amt": {
+    "amti": {
+      "amount": "90000.00",
+      "currency": "USD"
+    },
+    "addback": {
+      "amount": "16100.00",
+      "currency": "USD"
+    },
+    "exemption": {
+      "amount": "90100.00",
+      "currency": "USD"
+    },
+    "base": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "tentative": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "amount": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "private_activity_bond_interest": {
+      "amount": "0.00",
+      "currency": "USD"
+    }
+  },
+  "credits": {
+    "child_tax_credit": {
+      "children": 0,
+      "claimed": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "phaseout_reduction": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "after_phaseout": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "tax_limit": {
+        "amount": "10970.00",
+        "currency": "USD"
+      },
+      "allowed": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "limited_by_tax": false,
+      "additional": {
+        "unused": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "refundable_cap": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "capped": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "earned_income": {
+          "amount": "90000.00",
+          "currency": "USD"
+        },
+        "earned_income_over_threshold": {
+          "amount": "87500.00",
+          "currency": "USD"
+        },
+        "earned_income_limit": {
+          "amount": "13125.00",
+          "currency": "USD"
+        },
+        "social_security": null,
+        "refundable_limit": {
+          "amount": "13125.00",
+          "currency": "USD"
+        },
+        "amount": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "limited_by": "none"
+      }
+    },
+    "dependent_care": null,
+    "education": null,
+    "other_nonrefundable": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "refundable_aotc": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "foreign_tax": {
+      "paid": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "limit": {
+        "amount": "300.00",
+        "currency": "USD"
+      },
+      "path": "none",
+      "credit": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "not_credited": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "note": null
+    }
+  },
+  "total_tax": {
+    "amount": "10970.00",
+    "currency": "USD"
+  },
+  "surtaxes": {
+    "additional_medicare": {
+      "rate": "0.9%",
+      "rate_decimal": "0.009",
+      "threshold": {
+        "amount": "200000.00",
+        "currency": "USD"
+      },
+      "wages_over_threshold": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "liability": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "withheld": {
+        "amount": "0.00",
+        "currency": "USD"
+      }
+    },
+    "niit": {
+      "rate": "3.8%",
+      "rate_decimal": "0.038",
+      "threshold": {
+        "amount": "200000.00",
+        "currency": "USD"
+      },
+      "net_investment_income": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "magi_over_threshold": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "base": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "liability": {
+        "amount": "0.00",
+        "currency": "USD"
+      }
+    }
+  },
+  "total_liability": {
+    "amount": "10970.00",
+    "currency": "USD"
+  },
+  "effective_rate": {
+    "on_agi": "12.1889%",
+    "on_agi_decimal": "0.121889",
+    "on_taxable": "14.8444%",
+    "on_taxable_decimal": "0.148444"
+  },
+  "payments": {
+    "federal_withholding_ytd": {
+      "amount": "11000.00",
+      "currency": "USD"
+    },
+    "planned_additional_withholding": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "withholding_total": {
+      "amount": "11000.00",
+      "currency": "USD"
+    },
+    "additional_medicare_withheld": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "withholding_credit": {
+      "amount": "11000.00",
+      "currency": "USD"
+    },
+    "estimated_payments_total": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "total": {
+      "amount": "11000.00",
+      "currency": "USD"
+    },
+    "refundable_credits": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "total_with_refundable_credits": {
+      "amount": "11000.00",
+      "currency": "USD"
+    },
+    "withholding_plan": null,
+    "backup_withholding": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "retirement_withholding": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "withholding_plan_source": null
+  },
+  "balance": {
+    "kind": "refund",
+    "amount": {
+      "amount": "30.00",
+      "currency": "USD"
+    },
+    "signed": {
+      "amount": "-30.00",
+      "currency": "USD"
+    }
+  },
+  "safe_harbor": {
+    "targets": [
+      {
+        "id": "current_year",
+        "label": "90% of current-year tax",
+        "amount": {
+          "amount": "9873.00",
+          "currency": "USD"
+        },
+        "available": true
+      },
+      {
+        "id": "prior_year",
+        "label": "prior-year safe harbor (needs prior_year.total_tax and .agi)",
+        "amount": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "available": false
+      }
+    ],
+    "binding": {
+      "id": "current_year",
+      "label": "90% of current-year tax"
+    },
+    "required": {
+      "amount": "9873.00",
+      "currency": "USD"
+    },
+    "projected_payments": {
+      "amount": "11000.00",
+      "currency": "USD"
+    },
+    "shortfall": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "de_minimis_threshold": {
+      "amount": "1000.00",
+      "currency": "USD"
+    },
+    "de_minimis_applies": true,
+    "status": "covered",
+    "prior_year_multiplier": null,
+    "schedule": [
+      {
+        "due": "2026-04-15",
+        "cumulative_required": {
+          "amount": "2468.25",
+          "currency": "USD"
+        },
+        "cumulative_credited": {
+          "amount": "2750.00",
+          "currency": "USD"
+        },
+        "status": "waived",
+        "pay": {
+          "amount": "0.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "due": "2026-06-15",
+        "cumulative_required": {
+          "amount": "4936.50",
+          "currency": "USD"
+        },
+        "cumulative_credited": {
+          "amount": "5500.00",
+          "currency": "USD"
+        },
+        "status": "waived",
+        "pay": {
+          "amount": "0.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "due": "2026-09-15",
+        "cumulative_required": {
+          "amount": "7404.75",
+          "currency": "USD"
+        },
+        "cumulative_credited": {
+          "amount": "8250.00",
+          "currency": "USD"
+        },
+        "status": "waived",
+        "pay": {
+          "amount": "0.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "due": "2027-01-15",
+        "cumulative_required": {
+          "amount": "9873.00",
+          "currency": "USD"
+        },
+        "cumulative_credited": {
+          "amount": "11000.00",
+          "currency": "USD"
+        },
+        "status": "waived",
+        "pay": {
+          "amount": "0.00",
+          "currency": "USD"
+        }
+      }
+    ],
+    "schedule_total": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "explain": {
+      "rule": {
+        "id": "current_year_90",
+        "text": "the binding rule is 90% of this year's projected tax: 90% × $10970.00 = $9873.00; with no prior_year block in the scenario the (usually cheaper) prior-year target cannot be computed. Paying in at least that much avoids a § 6654 underpayment penalty",
+        "multiplier": "0.9",
+        "prior_year_tax": null,
+        "prior_year_agi": null
+      },
+      "floor": {
+        "amount": "9873.00",
+        "currency": "USD"
+      },
+      "projected_withholding": {
+        "ytd": {
+          "amount": "11000.00",
+          "currency": "USD"
+        },
+        "remaining_regular": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "remaining_extra": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "planned_lump": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "additional_medicare": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "total": {
+          "amount": "11000.00",
+          "currency": "USD"
+        },
+        "backup": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "retirement": {
+          "amount": "0.00",
+          "currency": "USD"
+        }
+      },
+      "shortfall_after_withholding": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "per_check_equivalent": null,
+      "withholding_timing_note": "withholding is deemed paid evenly across the year (§ 6654(g)) no matter when it is actually withheld, so raising withholding any time before Dec 31 retroactively covers the earlier quarters. The schedule's 1040-ES amounts are ONE way to close a gap; a withholding increase by year-end is the other — only estimated payments are bound to the quarterly due dates (they count when paid)"
+    },
+    "annualized": {
+      "columns": [
+        {
+          "period_end": "2026-03-31",
+          "months": 3,
+          "factor": "4",
+          "applicable_pct": "0.225",
+          "annualized_agi": {
+            "amount": "90000.00",
+            "currency": "USD"
+          },
+          "annualized_taxable_income": {
+            "amount": "73900.00",
+            "currency": "USD"
+          },
+          "annualized_tax": {
+            "amount": "10970.00",
+            "currency": "USD"
+          },
+          "cumulative_target": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "prior_required": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "annualized_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "regular_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "carried_reduction": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "regular_with_recapture": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "required": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "projected": false
+        },
+        {
+          "period_end": "2026-05-31",
+          "months": 5,
+          "factor": "2.4",
+          "applicable_pct": "0.45",
+          "annualized_agi": {
+            "amount": "90000.00",
+            "currency": "USD"
+          },
+          "annualized_taxable_income": {
+            "amount": "73900.00",
+            "currency": "USD"
+          },
+          "annualized_tax": {
+            "amount": "10970.00",
+            "currency": "USD"
+          },
+          "cumulative_target": {
+            "amount": "4936.50",
+            "currency": "USD"
+          },
+          "prior_required": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "annualized_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "regular_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "carried_reduction": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "regular_with_recapture": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "required": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "projected": false
+        },
+        {
+          "period_end": "2026-08-31",
+          "months": 8,
+          "factor": "1.5",
+          "applicable_pct": "0.675",
+          "annualized_agi": {
+            "amount": "90000.00",
+            "currency": "USD"
+          },
+          "annualized_taxable_income": {
+            "amount": "73900.00",
+            "currency": "USD"
+          },
+          "annualized_tax": {
+            "amount": "10970.00",
+            "currency": "USD"
+          },
+          "cumulative_target": {
+            "amount": "7404.75",
+            "currency": "USD"
+          },
+          "prior_required": {
+            "amount": "4936.50",
+            "currency": "USD"
+          },
+          "annualized_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "regular_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "carried_reduction": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "regular_with_recapture": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "required": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "projected": false
+        },
+        {
+          "period_end": "2026-12-31",
+          "months": 12,
+          "factor": "1",
+          "applicable_pct": "0.9",
+          "annualized_agi": {
+            "amount": "90000.00",
+            "currency": "USD"
+          },
+          "annualized_taxable_income": {
+            "amount": "73900.00",
+            "currency": "USD"
+          },
+          "annualized_tax": {
+            "amount": "10970.00",
+            "currency": "USD"
+          },
+          "cumulative_target": {
+            "amount": "9873.00",
+            "currency": "USD"
+          },
+          "prior_required": {
+            "amount": "7404.75",
+            "currency": "USD"
+          },
+          "annualized_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "regular_installment": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "carried_reduction": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "regular_with_recapture": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "required": {
+            "amount": "2468.25",
+            "currency": "USD"
+          },
+          "projected": true
+        }
+      ],
+      "figures": [
+        {
+          "field": "wages",
+          "basis": "prorated",
+          "source": null,
+          "through": null,
+          "undated": {
+            "amount": "90000.00",
+            "currency": "USD"
+          }
+        }
+      ],
+      "penalty": {
+        "regular": {
+          "total": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "rows": [
+            {
+              "due": "2026-04-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            },
+            {
+              "due": "2026-06-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            },
+            {
+              "due": "2026-09-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            },
+            {
+              "due": "2027-01-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            }
+          ]
+        },
+        "annualized": {
+          "total": {
+            "amount": "0.00",
+            "currency": "USD"
+          },
+          "rows": [
+            {
+              "due": "2026-04-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            },
+            {
+              "due": "2026-06-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            },
+            {
+              "due": "2026-09-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            },
+            {
+              "due": "2027-01-15",
+              "required": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "credited": {
+                "amount": "2468.25",
+                "currency": "USD"
+              },
+              "underpayment": {
+                "amount": "0.00",
+                "currency": "USD"
+              },
+              "penalty": {
+                "amount": "0.00",
+                "currency": "USD"
+              }
+            }
+          ]
+        },
+        "savings": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "lowers_penalty": false,
+        "through": "2027-04-15",
+        "waived": true
+      },
+      "explain": "the § 6654(e)(1) de-minimis exception waives the penalty under both methods"
+    }
+  },
+  "ira_8606": null,
+  "rental_projection": {
+    "status": "no_worksheet",
+    "through": null,
+    "end": null,
+    "captured": {},
+    "properties": [],
+    "ma": null,
+    "notes": [],
+    "disable": "--no-rental-projection"
+  },
+  "provenance": {
+    "wages": {
+      "kind": "none"
+    },
+    "federal_withholding_ytd": {
+      "kind": "none"
+    }
+  },
+  "next_dollar": {
+    "probe": {
+      "amount": "1000.00",
+      "currency": "USD"
+    },
+    "method": "each probed rate is the additional federal tax on an extra $1,000 of that income character, divided by the $1,000 — computed through the full engine (NIIT, credit phaseouts, AMT, and capital-loss netting included), so a threshold crossed inside the probe is averaged across it; the tax-exempt row is zero by construction (§ 103), not probed",
+    "rates": [
+      {
+        "character": "taxable_interest",
+        "label": "taxable interest & non-qualified distributions (money-market, taxable-bond funds)",
+        "note": null,
+        "rate": "22%",
+        "rate_decimal": "0.22",
+        "tax_on_probe": {
+          "amount": "220.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "character": "short_term_gain",
+        "label": "short-term capital gain",
+        "note": "nets against this year's short-term results and carryovers before it is taxed",
+        "rate": "22%",
+        "rate_decimal": "0.22",
+        "tax_on_probe": {
+          "amount": "220.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "character": "long_term_gain",
+        "label": "long-term capital gain",
+        "note": null,
+        "rate": "15%",
+        "rate_decimal": "0.15",
+        "tax_on_probe": {
+          "amount": "150.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "character": "qualified_dividend",
+        "label": "qualified dividends",
+        "note": null,
+        "rate": "15%",
+        "rate_decimal": "0.15",
+        "tax_on_probe": {
+          "amount": "150.00",
+          "currency": "USD"
+        }
+      },
+      {
+        "character": "tax_exempt",
+        "label": "federally tax-exempt interest (municipal-bond funds)",
+        "note": "outside gross income (§ 103) and the NIIT base. A fund's private activity bond share is an AMT preference (§ 57(a)(5)), so where the AMT applies that share is taxed at the AMT rate; a state's tax on it is not in this federal rate",
+        "rate": "0%",
+        "rate_decimal": "0",
+        "tax_on_probe": {
+          "amount": "0.00",
+          "currency": "USD"
+        }
+      }
+    ]
+  },
+  "retirement": {
+    "total_remaining": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "total_tax_saving": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "accounts": []
+  },
+  "realized": {
+    "short_term": {
+      "amount": "-564.96",
+      "currency": "USD"
+    },
+    "long_term": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "trades": 11,
+    "matched_pairs": 7,
+    "unmatched_closes": 0,
+    "excluded_cash_flow": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "open_cost_basis": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "unresolved_options": {
+      "amount": "0.00",
+      "currency": "USD"
+    },
+    "unresolved_option_lots": 0,
+    "wash_sales": {
+      "disallowed_total": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "deferred_into_open_basis": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "deferred_into_next_year": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "disallowed_by_retirement": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "pairs_affected": 0,
+      "identity": "exact",
+      "chained_disallowed": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "carried_in": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "carried_into_open_basis": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "broad": {
+        "disallowed_total": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "deferred_into_open_basis": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "deferred_into_next_year": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "disallowed_by_retirement": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "pairs_affected": 0
+      }
+    },
+    "section_1256": {
+      "instruments": [],
+      "trade_rows": 0,
+      "non_trade_rows": 0,
+      "closed_slices": 0,
+      "net": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "long_term": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "short_term": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "carried_slices": 0,
+      "carried_net": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "open_lots": 0,
+      "open_basis": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "mark_to_market_modeled": false
+    },
+    "skipped_invalid": 0,
+    "sign_violations": 0,
+    "providers": [
+      "fid",
+      "fid:1111"
+    ],
+    "books": [
+      {
+        "book": "fid",
+        "label": "fid"
+      },
+      {
+        "book": "fid:1111",
+        "label": "fid · individual"
+      }
+    ],
+    "open_lots": 0,
+    "phantom_lots": {
+      "count": 0,
+      "asking": 0,
+      "symbols": 0,
+      "quantity": "0",
+      "long_basis": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "short_basis": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "classes": [],
+      "by_symbol": [],
+      "lots": []
+    },
+    "transfers": [],
+    "transfer_fees": [],
+    "sheltered_rows": {},
+    "unstamped_rows": {},
+    "history": [
+      {
+        "provider": "fid",
+        "book": "fid",
+        "label": "fid",
+        "from_year": null,
+        "missing_year": 2025,
+        "missing_unreadable": false,
+        "prior_lots_closed": 0,
+        "unmatched_closes": 0,
+        "next_year_openings": 0,
+        "next_year": "missing",
+        "holdings_as_of": null,
+        "phantom_symbols": 0,
+        "phantom_quantity": "0",
+        "phantom_basis": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "feed_gaps": [],
+        "unverified_symbols": null,
+        "unverified_reasons": null
+      },
+      {
+        "provider": "fid",
+        "book": "fid:1111",
+        "label": "fid · individual",
+        "from_year": null,
+        "missing_year": 2025,
+        "missing_unreadable": false,
+        "prior_lots_closed": 0,
+        "unmatched_closes": 0,
+        "next_year_openings": 0,
+        "next_year": "missing",
+        "holdings_as_of": null,
+        "phantom_symbols": 0,
+        "phantom_quantity": "0",
+        "phantom_basis": {
+          "amount": "0.00",
+          "currency": "USD"
+        },
+        "feed_gaps": [],
+        "unverified_symbols": null,
+        "unverified_reasons": null
+      }
+    ],
+    "education_rows": {},
+    "splits": [
+      {
+        "book": "fid · individual",
+        "label": "fid · individual",
+        "date": "2026-09-14",
+        "symbol": "EXLEV",
+        "from_symbol": null,
+        "ratio": {
+          "new": 1,
+          "old": 20
+        },
+        "ratio_derived": false,
+        "held_before": "2050",
+        "removed": "2050",
+        "fraction_sold": "0.5",
+        "cash_in_lieu": {
+          "amount": "5.50",
+          "currency": "USD"
+        },
+        "problems": []
+      }
+    ]
+  },
+  "has_filing_split": false,
+  "facts": {
+    "open": 0,
+    "implications": [],
+    "errors": []
+  },
+  "warnings": [
+    {
+      "code": "no_prior_year",
+      "message": "scenario has no `prior_year` block, so only the 90%-of-current-year safe harbor is available — add prior_year.total_tax and prior_year.agi (Form 1040 lines 24 and 11) to use the usually-cheaper 100%/110% prior-year target"
+    },
+    {
+      "code": "state",
+      "message": "state income tax is not part of this federal estimate — a part-year Massachusetts household can add the scenario's `ma` block for the MA layer (computed and rendered separately); other states are not modeled"
+    },
+    {
+      "code": "v0_scope",
+      "message": "not modeled in v0: Schedule 1-A deductions (tips, overtime, car-loan interest, the senior deduction), self-employment tax and its above-the-line adjustments, partial-year HSA eligibility (the HSA limit assumes a full year of HDHP coverage), the 65+/blind additional standard deduction, the non-itemizer charitable deduction, and Form 6251 preference items other than private activity bond interest (ISO exercise, depreciation adjustments) — AMT is otherwise computed in simplified form"
+    },
+    {
+      "code": "annualized_prorated",
+      "message": "Schedule AI spread these income figures evenly across the year because no dated data covers them: wages — income actually received late in the year would lower the annualized installments further (Form 2210 Schedule AI line 1; § 6654(d)(2)). Deductions, adjustments and credits are spread evenly too"
+    },
+    {
+      "code": "realized_wash_sales",
+      "message": "§ 1091 wash sales ARE detected (exact identity): $0.00 of losses disallowed across 0 sale(s), of which $0.00 deferred into still-open replacement shares RAISED the short-term figure (a replacement closed within the year nets out inside the same figure) and $0.00 was a chained cascade (a loss deferred from an earlier wash that washed again). Each sold lot is tested on its own, replacement shares are matched in purchase order and used once, and a deferral rides the specific replacement shares still held after the sale (the earliest first). Matched ACROSS every captured brokerage and account, which each broker's own 1099-B will miss. Identity is the same instrument — an equity replaces its ticker, an option only the exact contract — plus a call bought on stock sold at a loss (100 shares a contract, Pub 550), DELIBERATELY NARROWER than the IRS could assert. Under the broader reading (any strike or expiry of the same root and type; a call sold at a loss replaced by the stock) $0.00 would be disallowed across 0 sale(s), $0.00 of it deferred into open shares. Where substantially identical ends is unsettled; the broader totals are not a ceiling, because a different replacement match changes which later sales chain. The spouse's unlinked accounts ALSO count toward § 1091 but cannot be scanned — the hand-entered unlinked_short_term_gains folds in UN-adjusted — and a wash across the year boundary is seen only where the adjacent year's capture exists. Reconcile against the brokers' 1099-Bs"
+    },
+    {
+      "code": "realized_scope",
+      "message": "realized gains are computed only from the captured trades of: fid, fid · individual — other brokerages are not included; a matched pair is long-term when held more than a year (§ 1222), counting a wash replacement's tacked holding period (§ 1223(3)); lots opened in earlier years come from those years' captures, and a replacement bought in the first 30 days of the next year from its capture where one was read (fid lots from this year (no 2025 capture), no next-year capture; fid · individual lots from this year (no 2025 capture), no next-year capture); within a day trades follow the execution time where the feed has one, else capture order, with a close placed after the same-day opening it closes; a provider that declares no open/close effect has it inferred from the running position; no § 1256 contract (broad-based index option such as SPX/XSP/NDX/RUT/VIX, futures contract, or futures option) appears in these captures"
+    },
+    {
+      "code": "realized_scenario_divergence",
+      "message": "the scenario's short_term_gains ($0.00) differs from the figure computed from captured trades ($-564.96) — the estimate above uses the scenario's; update it by hand, or clear it to 0 and re-run `tax pull` to refresh the derived fill"
+    }
+  ]
+}

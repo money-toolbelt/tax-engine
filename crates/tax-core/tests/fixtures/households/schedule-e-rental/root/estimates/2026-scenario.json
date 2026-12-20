@@ -1,0 +1,26 @@
+{
+  "schema": "estimate-scenario/v1",
+  "tax_year": 2026,
+  "filing_status": "mfj",
+  "note": "invented household: one rental property with a building placed in service in 2020",
+  "wages": "150325",
+  "federal_withholding_ytd": "14000",
+  "planned_additional_withholding": "5000",
+  "schedule_e": [
+    {
+      "property": "Sample Property A",
+      "rents": "24000",
+      "mortgage_interest": "9000",
+      "property_tax": "3000",
+      "insurance": "1200",
+      "management": "2000",
+      "repairs": "800",
+      "other": "150",
+      "assets": [
+        { "label": "building", "basis": "300000", "land": "60000", "placed_in_service": "2020-06" }
+      ]
+    }
+  ],
+  "passive_loss_carryforward": "1000",
+  "prior_year": { "total_tax": "17000", "agi": "160000" }
+}

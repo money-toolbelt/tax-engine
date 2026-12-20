@@ -1,0 +1,6 @@
+{
+  "schema": "estimate-scenario/v1",
+  "filing_status": "single",
+  "wages": "90000",
+  "federal_withholding_ytd": "11000"
+}

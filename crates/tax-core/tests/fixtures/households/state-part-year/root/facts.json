@@ -1,0 +1,14 @@
+{
+  "schema": "tax-facts/v1",
+  "facts": [
+    {
+      "id": "move-2026-09-01",
+      "kind": "move",
+      "date": "2026-09-01",
+      "from": "CT",
+      "to": "MA",
+      "source": { "kind": "owner", "ref": "invented fixture" },
+      "recorded_on": "2026-09-02"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "tax-trades/v1",
+  "provider": "schw",
+  "year": 2026,
+  "as_of": "2026-10-31",
+  "sources": {
+    "brokerage-transaction-list/v1": {
+      "schema": "brokerage-transaction-list/v1",
+      "items": [
+        { "id": "205", "date": "2026-06-15", "type": "TRADE", "symbol": "XYZ", "quantity": "-10",
+          "net_amount": { "amount": "1500.00", "currency": "USD" }, "position_effect": "CLOSING", "status": "VALID" },
+        { "id": "204", "date": "2026-03-20", "type": "TRADE", "symbol": "XYZ", "quantity": "10",
+          "net_amount": { "amount": "-900.00", "currency": "USD" }, "position_effect": "OPENING", "status": "VALID" },
+        { "id": "203", "date": "2026-03-10", "type": "TRADE", "symbol": "ABC", "quantity": "-20",
+          "net_amount": { "amount": "3500.00", "currency": "USD" }, "position_effect": "CLOSING", "status": "VALID" },
+        { "id": "202", "date": "2026-03-02", "type": "TRADE", "symbol": "XYZ", "quantity": "-10",
+          "net_amount": { "amount": "800.00", "currency": "USD" }, "position_effect": "CLOSING", "status": "VALID" },
+        { "id": "201", "date": "2026-02-02", "type": "TRADE", "symbol": "XYZ", "quantity": "10",
+          "net_amount": { "amount": "-1000.00", "currency": "USD" }, "position_effect": "OPENING", "status": "VALID" }
+      ]
+    }
+  }
+}
