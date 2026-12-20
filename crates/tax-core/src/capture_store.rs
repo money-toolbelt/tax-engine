@@ -222,23 +222,39 @@ pub fn one_login(
     store: &Store,
     read: Vec<(String, Option<Value>)>,
 ) -> Result<Vec<Option<Value>>, CliError> {
+    Ok(one_login_why(store, read)?
+        .into_iter()
+        .map(Result::ok)
+        .collect())
+}
+
+/// [`one_login`], keeping why each snapshot was left out: `Err(Some(why))`
+/// for one of another login (the sentence the note carries, with what to
+/// do), `Err(None)` where no snapshot was read.
+pub fn one_login_why(
+    store: &Store,
+    read: Vec<(String, Option<Value>)>,
+) -> Result<Vec<Result<Value, Option<String>>>, CliError> {
     if !read
         .iter()
         .any(|(_, s)| s.as_ref().and_then(profile_of).is_some())
     {
-        return Ok(read.into_iter().map(|(_, s)| s).collect());
+        return Ok(read.into_iter().map(|(_, s)| s.ok_or(None)).collect());
     }
     let entities = store.load_entities()?;
-    let mut out: Vec<Option<Value>> = Vec::new();
+    let mut out: Vec<Result<Value, Option<String>>> = Vec::new();
     let mut rels: Vec<String> = Vec::new();
     for (rel, snap) in read {
-        out.push(snap.filter(|s| match other_login(&entities, s, &rel) {
-            Some(why) => {
-                store.note(why);
-                false
-            }
-            None => true,
-        }));
+        out.push(match snap {
+            None => Err(None),
+            Some(s) => match other_login(&entities, &s, &rel) {
+                Some(why) => {
+                    store.note(why.clone());
+                    Err(Some(why))
+                }
+                None => Ok(s),
+            },
+        });
         rels.push(rel);
     }
     let login = |s: &Value| -> Option<(String, String)> {
@@ -247,7 +263,7 @@ pub fn one_login(
         Some((cli.to_string(), now.to_string()))
     };
     let mut newest: BTreeMap<String, (String, String)> = BTreeMap::new();
-    for s in out.iter().flatten() {
+    for s in out.iter().filter_map(|s| s.as_ref().ok()) {
         if let Some((cli, now)) = login(s) {
             let at = as_of(s).unwrap_or_default().to_string();
             let held = newest
@@ -261,15 +277,21 @@ pub fn one_login(
     for (slot, rel) in out.iter_mut().zip(&rels) {
         let other = slot
             .as_ref()
+            .ok()
             .and_then(&login)
             .filter(|(cli, now)| &newest[cli].1 != now);
         if let Some((cli, now)) = other {
-            store.note(format!(
+            let why = format!(
                 "{rel} is of the login `{now}` of `{cli}`, and a newer snapshot of `{cli}` is \
-                 of `{}`; it is left out so one login's holdings never stand in for the other's",
+                 of `{}`; it is left out so one login's holdings never stand in for the other's. \
+                 Keep the file: it counts again only if the entity registry makes `{now}` \
+                 the login `{cli}` reads (`tax entities update`), which stops the newer \
+                 login's holdings from counting; a figure that needs them as of that date can \
+                 be stated by hand",
                 newest[&cli].1
-            ));
-            *slot = None;
+            );
+            store.note(why.clone());
+            *slot = Err(Some(why));
         }
     }
     Ok(out)

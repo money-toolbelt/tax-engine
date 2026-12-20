@@ -1563,11 +1563,27 @@ pub struct YearEndReading {
     pub captures: BTreeMap<String, String>,
 }
 
+/// How many days after December 31 a capture still reads as the year-end
+/// balance. A later one holds the market's movement and the year's
+/// contributions, conversions and rollovers since.
+pub const YEAR_END_WINDOW_DAYS: i64 = 7;
+
+/// Whether `date` is from December 31 of `year` through
+/// [`YEAR_END_WINDOW_DAYS`] after it (`false` for a date that is not ISO).
+pub fn in_year_end_window(date: &str, year: u16) -> bool {
+    let after = crate::core::time::iso_days(date)
+        .zip(crate::core::time::iso_days(&format!("{year}-12-31")))
+        .map(|(d, end)| d - end);
+    matches!(after, Some(0..=YEAR_END_WINDOW_DAYS))
+}
+
 impl YearEndReading {
-    /// Taken on or after December 31 of `year`: the year-end reading, not a
+    /// Every capture read is dated from December 31 of `year` through
+    /// [`YEAR_END_WINDOW_DAYS`] after it: the year-end reading, not a
     /// projection.
     pub fn at_year_end(&self, year: u16) -> bool {
-        self.as_of.as_str() >= format!("{year}-12-31").as_str()
+        in_year_end_window(&self.as_of, year)
+            && self.captures.values().all(|d| in_year_end_window(d, year))
     }
 
     /// Each provider read and its capture date (`rhd 2027-01-04, wfr

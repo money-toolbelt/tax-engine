@@ -17,6 +17,9 @@
 
 use serde_json::Value;
 
+mod capture;
+pub use capture::*;
+
 /// One warning, as the CLI wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeedWarning {

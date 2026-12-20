@@ -45,6 +45,17 @@ pub enum InterestTreatment {
 }
 
 impl InterestTreatment {
+    /// The treatment [`Self::as_str`] names.
+    pub fn parse(s: &str) -> Option<Self> {
+        [
+            InterestTreatment::StudentLoan,
+            InterestTreatment::RentalMortgage,
+            InterestTreatment::NonDeductible,
+        ]
+        .into_iter()
+        .find(|t| t.as_str() == s)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             InterestTreatment::StudentLoan => "student_loan",
@@ -60,8 +71,14 @@ impl InterestTreatment {
 pub struct DebtPosition {
     pub provider: String,
     pub treatment: InterestTreatment,
+    /// Why [`Self::treatment`] is the non-deductible default for a debt the
+    /// household may hold as a rental's mortgage, and the entity key that
+    /// changes it (`positions::debts`); `None` otherwise.
+    pub treatment_note: Option<String>,
     /// APR parsed from the provider's percent string; `None` when it was absent or
-    /// unparseable — such a debt cannot be ranked and is reported as skipped.
+    /// unparseable, or when the debt's newest capture was left out (`left_out`
+    /// then says why and what to do) — such a debt cannot be ranked and is
+    /// reported as skipped.
     pub apr: Option<Rate>,
     /// True when the APR is a PARTIAL blend (a multi-loan book where some
     /// positive-balance loans carried no rate) — the ranking still runs on
@@ -69,6 +86,10 @@ pub struct DebtPosition {
     pub apr_partial: bool,
     pub principal_balance: Option<Amount>,
     pub payoff_amount: Option<Amount>,
+    /// Why the debt's newest capture was left out and what to do about it
+    /// (`positions::LeftOut`): its rate and balances are then unknown, not
+    /// absent from the provider. `None` for a debt whose capture reads.
+    pub left_out: Option<String>,
 }
 
 /// A ranked debt: its after-tax paydown return and whether that beats the
@@ -233,28 +254,34 @@ mod tests {
         let benchmark = Rate::parse("0.05").unwrap();
         let debts = vec![
             DebtPosition {
+                treatment_note: None,
                 provider: "lender_b".into(),
                 treatment: InterestTreatment::StudentLoan,
                 apr: Some(Rate::from_percent_str("5.5%").unwrap()),
                 apr_partial: false,
                 principal_balance: None,
                 payoff_amount: None,
+                left_out: None,
             },
             DebtPosition {
+                treatment_note: None,
                 provider: "lender_a".into(),
                 treatment: InterestTreatment::RentalMortgage,
                 apr: Some(Rate::from_percent_str("6.5%").unwrap()),
                 apr_partial: false,
                 principal_balance: None,
                 payoff_amount: None,
+                left_out: None,
             },
             DebtPosition {
+                treatment_note: None,
                 provider: "mystery".into(),
                 treatment: InterestTreatment::NonDeductible,
                 apr: None, // unparseable rate → dropped from the ranking
                 apr_partial: false,
                 principal_balance: None,
                 payoff_amount: None,
+                left_out: None,
             },
         ];
         let ranked = rank(&debts, &e, marginal, benchmark);

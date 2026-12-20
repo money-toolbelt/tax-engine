@@ -75,12 +75,22 @@ pub enum Uncovered {
     /// because the installed CLI lacks the command (`feed` names the slice,
     /// e.g. `options`).
     FeedNotCaptured { provider: String, feed: String },
+    /// The provider's newest capture was left out of the read (it does not
+    /// parse, is under another snapshot version, or is another login's),
+    /// why, and what to do about it.
+    CaptureLeftOut {
+        provider: String,
+        why: String,
+        remedy: String,
+    },
 }
 
 impl Uncovered {
     pub fn provider(&self) -> &str {
         match self {
-            Uncovered::NoPerSymbolFeed(p) | Uncovered::FeedNotCaptured { provider: p, .. } => p,
+            Uncovered::NoPerSymbolFeed(p)
+            | Uncovered::FeedNotCaptured { provider: p, .. }
+            | Uncovered::CaptureLeftOut { provider: p, .. } => p,
         }
     }
 }
@@ -95,7 +105,7 @@ pub(in crate::estimate) fn not_captured_note(
         .iter()
         .filter_map(|u| match u {
             Uncovered::FeedNotCaptured { provider, feed } => Some(format!("{provider} {feed}")),
-            Uncovered::NoPerSymbolFeed(_) => None,
+            Uncovered::NoPerSymbolFeed(_) | Uncovered::CaptureLeftOut { .. } => None,
         })
         .collect();
     (!named.is_empty()).then(|| {
@@ -426,7 +436,7 @@ pub fn analyze(
         .iter()
         .filter_map(|u| match u {
             Uncovered::NoPerSymbolFeed(p) => Some(p.as_str()),
-            Uncovered::FeedNotCaptured { .. } => None,
+            Uncovered::FeedNotCaptured { .. } | Uncovered::CaptureLeftOut { .. } => None,
         })
         .collect();
     if !totals_only.is_empty() {
@@ -440,6 +450,19 @@ pub fn analyze(
         uncovered,
         "those positions are not in this table",
     ));
+    for u in uncovered {
+        if let Uncovered::CaptureLeftOut {
+            provider,
+            why,
+            remedy,
+        } = u
+        {
+            notes.push(format!(
+                "{provider}'s newest capture is left out ({why}) — its positions are not in \
+                 this table; {remedy}"
+            ));
+        }
+    }
     if !sheltered.is_empty() {
         let count: usize = sheltered.values().sum();
         let named: Vec<&str> = sheltered.keys().copied().collect();

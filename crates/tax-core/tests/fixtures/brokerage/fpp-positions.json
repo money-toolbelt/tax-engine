@@ -1,0 +1,35 @@
+{
+  "schema": "position-list/v1",
+  "as_of": "2026-09-18",
+  "items": [
+    {
+      "symbol": "PGROW",
+      "asset_type": "MUTUAL_FUND",
+      "quantity": "880",
+      "average_price": "25",
+      "market_value": {
+        "amount": "23760.00",
+        "currency": "USD"
+      },
+      "open_pl": {
+        "amount": "1767.00",
+        "currency": "USD"
+      },
+      "description": "Passive Growth Portfolio",
+      "cost_basis": {
+        "amount": "22000.00",
+        "currency": "USD"
+      },
+      "last_price": "27",
+      "price_date": "2026-09-17",
+      "allocation_pct": "100",
+      "target_allocation_pct": "100",
+      "account_id": "0000",
+      "account_number": "…0000",
+      "account_name": "Sample 529 Plan-…0000",
+      "account_kind": "529",
+      "registration": "EDUCATION_529",
+      "is_retirement": false
+    }
+  ]
+}

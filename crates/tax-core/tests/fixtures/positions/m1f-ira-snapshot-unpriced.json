@@ -1,0 +1,129 @@
+{
+  "schema": "tax-position/v1",
+  "provider": "m1f",
+  "as_of": "2026-10-30",
+  "kind": "asset",
+  "sources": {
+    "net-worth/v1": {
+      "schema": "net-worth/v1",
+      "total": { "amount": "17000.01", "currency": "USD" },
+      "assets": { "amount": "17000.01", "currency": "USD" },
+      "asset_ratio": 1.0,
+      "accounts": [
+        {
+          "account_id": "acct-1111",
+          "name": "Rollover (sample)",
+          "type": "ira_traditional",
+          "registration": "TRADITIONAL_IRA",
+          "is_retirement": true,
+          "product": "Invest",
+          "total": { "amount": "8000.00", "currency": "USD" }
+        },
+        {
+          "account_id": "acct-4444",
+          "name": "Sample Old Rollover",
+          "type": "ira_traditional",
+          "registration": "TRADITIONAL_IRA",
+          "is_retirement": true,
+          "product": "Invest"
+        },
+        {
+          "account_id": "acct-3333",
+          "name": "Taxable (sample)",
+          "type": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false,
+          "product": "Invest",
+          "total": { "amount": "8000.00", "currency": "USD" }
+        },
+        {
+          "account_id": "acct-5555",
+          "name": "Sample Joint",
+          "type": "joint",
+          "registration": "JOINT",
+          "is_retirement": false,
+          "product": "Invest"
+        },
+        {
+          "type": "Invest",
+          "product": "Invest",
+          "total": { "amount": "0.01", "currency": "USD" }
+        },
+        {
+          "type": "Earn",
+          "product": "Earn",
+          "total": { "amount": "1000.00", "currency": "USD" }
+        }
+      ]
+    },
+    "position-list/v1": {
+      "schema": "position-list/v1",
+      "items": [
+        {
+          "symbol": "SAMPLEA",
+          "quantity": "10",
+          "market_value": { "amount": "7900.00", "currency": "USD" },
+          "cost_basis": { "amount": "7000.00", "currency": "USD" },
+          "account_id": "acct-1111",
+          "account_name": "Rollover (sample)",
+          "account_type": "ira_traditional",
+          "registration": "TRADITIONAL_IRA",
+          "is_retirement": true
+        },
+        {
+          "symbol": "SAMPLEC",
+          "quantity": "20",
+          "market_value": { "amount": "8000.00", "currency": "USD" },
+          "cost_basis": { "amount": "6000.00", "currency": "USD" },
+          "account_id": "acct-3333",
+          "account_name": "Taxable (sample)",
+          "account_type": "individual",
+          "registration": "INDIVIDUAL",
+          "is_retirement": false
+        }
+      ]
+    },
+    "account-list/v1": {
+      "schema": "account-list/v1",
+      "items": [
+        {
+          "id": "acct-1111",
+          "name": "Rollover (sample)",
+          "account_type": "ira_traditional",
+          "registration": "TRADITIONAL_IRA",
+          "total_value": { "amount": "8000.00", "currency": "USD" },
+          "cash": { "amount": "100.00", "currency": "USD" },
+          "status": "OPENED",
+          "is_retirement": true
+        },
+        {
+          "id": "acct-4444",
+          "name": "Sample Old Rollover",
+          "account_type": "ira_traditional",
+          "registration": "TRADITIONAL_IRA",
+          "cash": { "amount": "0.00", "currency": "USD" },
+          "status": "OPENED",
+          "is_retirement": true
+        },
+        {
+          "id": "acct-3333",
+          "name": "Taxable (sample)",
+          "account_type": "individual",
+          "registration": "INDIVIDUAL",
+          "total_value": { "amount": "8000.00", "currency": "USD" },
+          "status": "OPENED",
+          "is_retirement": false
+        },
+        {
+          "id": "acct-5555",
+          "name": "Sample Joint",
+          "account_type": "joint",
+          "registration": "JOINT",
+          "cash": { "amount": "0.00", "currency": "USD" },
+          "status": "OPENED",
+          "is_retirement": false
+        }
+      ]
+    }
+  }
+}
