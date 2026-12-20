@@ -670,11 +670,19 @@ fn lift_files(files: Vec<CaptureFile>) -> Vec<ProviderTrades> {
     let mut out = Vec::new();
     for file in files {
         match file {
-            CaptureFile::Snapshot(snap) => {
-                if let Some(pt) = provider_trades(&snap) {
-                    out.push(pt);
+            // A tagged capture always lifts: one that `provider_trades`
+            // cannot read (no `sources` object) is named as unreadable.
+            CaptureFile::Snapshot(snap) => out.push(provider_trades(&snap).unwrap_or_else(|| {
+                ProviderTrades {
+                    provider: snap
+                        .get("provider")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                    unreadable_sources: 1,
+                    ..ProviderTrades::default()
                 }
-            }
+            })),
             CaptureFile::Torn { provider } | CaptureFile::OtherLogin { provider, .. } => {
                 out.push(ProviderTrades {
                     provider,
@@ -1318,7 +1326,17 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                     Lifted::Legs { trades, .. } => {
                         pt.wash_only.extend(trades.into_iter().map(kept))
                     }
-                    _ => {}
+                    // A row that does not read may be a purchase that washes
+                    // a taxable loss (Rev. Rul. 2008-5): counted with the
+                    // taxable rows that do not read, so the warnings name it.
+                    Lifted::Malformed => pt.malformed_rows += 1,
+                    Lifted::UnknownState => pt.unknown_state_rows += 1,
+                    Lifted::Unidentified(cash) => {
+                        pt.unidentified.rows += 1;
+                        pt.unidentified.cash += cash;
+                    }
+                    // No purchase in these.
+                    Lifted::NonTrade | Lifted::Unexecuted | Lifted::TransferFee { .. } => {}
                 }
                 continue;
             }

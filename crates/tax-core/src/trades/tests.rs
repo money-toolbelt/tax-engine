@@ -959,6 +959,10 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
                     "quantity": "10", "state": "filled",
                     "executed_notional": money(notional), "fees": money("0.00") })
     };
+    // An IRA order with no state: it may be a purchase that washes a loss,
+    // so it is counted, never dropped.
+    let mut odd = order("r0", "2026-07-03", "OTHER", "buy", "100.00");
+    odd.as_object_mut().unwrap().remove("state");
     let rhd = assemble(
         "rhd",
         2026,
@@ -972,7 +976,8 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
                     tagged(order("r2", "2026-07-02", "OTHER", "sell", "900.00"),
                            "SAMPLE03", "ira_roth", false),
                     tagged(order("r1", "2026-07-01", "OTHER", "buy", "800.00"),
-                           "SAMPLE03", "ira_roth", false)
+                           "SAMPLE03", "ira_roth", false),
+                    tagged(odd, "SAMPLE03", "ira_roth", false)
                 ]}),
             ),
             (
@@ -994,7 +999,8 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
     assert_eq!(alp.transfer_fees.len(), 1);
     assert_eq!(alp.transfer_fees[0].amount, Amount::parse("25.00").unwrap());
     let rhd = provider_trades(&rhd).expect("lifts");
-    assert_eq!(rhd.sheltered_rows.get("ira_roth"), Some(&2));
+    assert_eq!(rhd.sheltered_rows.get("ira_roth"), Some(&3));
+    assert_eq!(rhd.unknown_state_rows, 1);
     assert_eq!(rhd.trades.len(), 1);
     assert_eq!(rhd.trades[0].account.as_deref(), Some("SAMPLE02"));
     // The IRA's trades realize nothing here but stay for the wash-sale
@@ -1027,7 +1033,7 @@ fn an_acats_move_from_alp_to_a_second_rhd_account_keeps_its_basis() {
         .iter()
         .find(|w| w.code == "realized_wash_sales")
         .expect("the wash scope");
-    assert!(wash.message.contains("ira_roth: 2"), "{}", wash.message);
+    assert!(wash.message.contains("ira_roth: 3"), "{}", wash.message);
     assert!(!codes.contains(&"realized_cash_check"), "{:?}", r.warnings);
     assert!(book.agrees(), "{}", book.reconciliation());
     assert_eq!(book.rows.len(), 1);

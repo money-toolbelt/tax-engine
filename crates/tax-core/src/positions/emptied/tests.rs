@@ -77,6 +77,11 @@ fn emptied_runs_walk_the_store_newest_first_and_note_later_trades() {
         &[],
     );
     crate::trades::write(&store, &crate::trades::rel(2026, "rhd"), &capture).unwrap();
+    // sfi's trades capture is torn: its run cannot rule a trade out.
+    store
+        .backend()
+        .write_file(&crate::trades::rel(2026, "sfi"), "{ torn")
+        .unwrap();
 
     let runs = emptied_runs(&store, &dated(&store, None).unwrap(), "2026-10-01").unwrap();
     assert_eq!(runs.keys().collect::<Vec<_>>(), ["rhd", "sfi", "wfr"]);
@@ -86,7 +91,9 @@ fn emptied_runs_walk_the_store_newest_first_and_note_later_trades() {
         ("2026-08-01", 2, 45)
     );
     assert_eq!(sfi.trade_after, None);
+    assert!(sfi.trades_unread);
     assert_eq!(runs["rhd"].trade_after.as_deref(), Some("2026-08-20"));
+    assert!(!runs["rhd"].trades_unread);
     assert_eq!(
         (runs["wfr"].since.as_str(), runs["wfr"].readings),
         ("2026-09-15", 1)

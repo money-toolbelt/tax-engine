@@ -1562,6 +1562,7 @@ fn the_verdict_gates_on_status_then_trades_then_span() {
         latest: "2026-09-15".into(),
         readings: 2,
         trade_after: trade.map(String::from),
+        trades_unread: false,
     };
     let es = [
         entity("a-bank", "bank", "sfi", "active"),
@@ -1591,6 +1592,10 @@ fn the_verdict_gates_on_status_then_trades_then_span() {
         verdict(&run("rhd", "2026-08-01", Some("2026-08-20")), &es),
         WindDown::TradeAfter("2026-08-20".into())
     );
+    // A trades capture that did not read rules nothing out.
+    let mut unread = run("sfi", "2026-08-01", None);
+    unread.trades_unread = true;
+    assert_eq!(verdict(&unread, &es), WindDown::TradesUnread);
     assert_eq!(
         verdict(&run("schw", "2026-01-01", None), &es),
         WindDown::Inactive(EntityStatus::WindingDown)

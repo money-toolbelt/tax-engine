@@ -81,9 +81,15 @@ pub(super) fn attach_trades_after(
             let Some(run) = runs.get_mut(&pt.provider) else {
                 continue;
             };
+            // A capture that did not read cannot rule a trade out.
+            if pt.unreadable_sources > 0 {
+                run.trades_unread = true;
+            }
+            // A retirement or unstamped account's trades are in `wash_only`.
             let latest_after = pt
                 .trades
                 .iter()
+                .chain(pt.wash_only.iter().map(|w| &w.trade))
                 .map(|t| t.date.as_str())
                 .filter(|d| *d > run.since.as_str())
                 .max();
