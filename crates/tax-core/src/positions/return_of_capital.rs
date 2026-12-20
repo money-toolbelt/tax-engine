@@ -122,3 +122,6 @@ pub(super) fn side<'a>(
         Pick::Outside(date) => Side::Outside(date),
     }
 }
+
+#[cfg(test)]
+mod tests;

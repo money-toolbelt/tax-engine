@@ -126,8 +126,9 @@ pub fn payments(rows: &[IncomeRow]) -> (Vec<Payment>, Vec<(String, Amount)>) {
 /// may be compared across ([`window`]).
 #[derive(Debug, Clone, Default)]
 pub struct Neighbours {
-    /// The providers whose prior-year income captures were read: only for
-    /// them is "no prior-year payment" known rather than unseen.
+    /// The providers whose prior-year income captures were read and taken
+    /// after that year's December 31: only for them is "no prior-year
+    /// payment" known rather than unseen.
     pub prior_providers: BTreeSet<String>,
     /// The prior year's payments ([`payments`]).
     pub prior: Vec<Payment>,

@@ -430,7 +430,10 @@ pub fn return_of_capital_read(
 /// be read: a provider whose prior-year capture does not read is treated
 /// as one that may have paid a return of capital then, and one whose
 /// next-year capture does not read is bounded by the 1099-B season alone.
-/// Reads the two years' captures.
+/// A prior-year capture taken on or before that year's December 31 could
+/// not see the year's last payments, so its provider is treated the same
+/// way: its rows still count, but "no prior-year return of capital" is not
+/// known from it. Reads the two years' captures.
 pub fn return_of_capital_neighbours(
     store: &Store,
     year: u16,
@@ -440,20 +443,33 @@ pub fn return_of_capital_neighbours(
 ) {
     let read = |y: u16, consequence: String| {
         let captures = read_captures(store, y).map_err(|e| e.to_string());
+        // The providers whose capture of `y` was taken after its last day.
+        let year_end = format!("{y}-12-31");
+        let whole_year: std::collections::BTreeSet<String> = captures
+            .iter()
+            .flat_map(|(stored, _)| stored)
+            .filter(|snap| {
+                capture_store::as_of(snap).is_some_and(|d| d.get(..10) > Some(year_end.as_str()))
+            })
+            .filter_map(|snap| snap.get("provider").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect();
         let captures = captures
             .as_ref()
             .map(|(stored, torn)| (stored.as_slice(), torn.as_slice()))
             .map_err(String::as_str);
-        return_of_capital_read(y, captures, true, &consequence)
+        let (providers, rows, unread) = return_of_capital_read(y, captures, true, &consequence);
+        (providers, whole_year, rows, unread)
     };
-    let (prior_providers, prior, mut unread) = read(
+    let (mut prior_providers, whole_year, prior, mut unread) = read(
         year - 1,
         format!(
             "a {year} return of capital there is compared only with a positions capture after \
              {year}-02-15"
         ),
     );
-    let (_, next, next_unread) = read(
+    prior_providers.retain(|p| whole_year.contains(p));
+    let (_, _, next, next_unread) = read(
         year + 1,
         format!(
             "a {} return of capital there before {}-02-15 is not seen by the check",
