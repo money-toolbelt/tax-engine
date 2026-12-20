@@ -1237,7 +1237,8 @@ fn a_capture_from_before_the_deliveries_read_says_so() {
     assert!(
         old.caveat
             .as_deref()
-            .is_some_and(|c| c.contains("older shape")),
+            .is_some_and(|c| c.contains("older shape")
+                && c.contains("tax pull --year 2026 --only trades --provider fid --force")),
         "{:?}",
         old.caveat
     );

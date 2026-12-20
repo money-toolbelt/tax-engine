@@ -88,3 +88,42 @@ fn a_warning_taints_the_months_it_names_else_the_whole_read() {
         json!({ "code": "history-gap", "message": gap.message })
     );
 }
+
+/// A provider's latest positions capture of another login is left out and
+/// noted, as every other positions read does, not listed for `tax doctor`.
+#[test]
+fn another_logins_positions_capture_is_left_out_and_noted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = crate::store::Store::new(crate::drive::Backend::Mount(tmp.path().to_path_buf()));
+    let entity = json!({ "id": "e0", "name": "Sample", "kind": "brokerage",
+                         "source_cli": "vgd", "source_profile": "home" });
+    store
+        .save_entities(vec![serde_json::from_value(entity).unwrap()])
+        .unwrap();
+    let mut capture = crate::positions::assemble(
+        "vgd",
+        "2026-09-01",
+        crate::positions::PositionKind::Asset,
+        &[(
+            "position-list/v1",
+            json!({ "items": [], "warnings": [{ "code": "short-read" }] }),
+        )],
+    );
+    capture["profile"] = json!("gone");
+    crate::positions::write(
+        &store,
+        &crate::positions::rel("2026-09-01", "vgd"),
+        &capture,
+    )
+    .unwrap();
+    let out = stored(&store).unwrap();
+    assert_eq!(out.positions, 0);
+    assert!(out.warned.is_empty() && out.unreadable.is_empty());
+    let notes = store.take_notes();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("positions/2026-09-01/vgd.json"),
+        "{}",
+        notes[0]
+    );
+}

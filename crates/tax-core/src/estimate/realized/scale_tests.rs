@@ -606,10 +606,9 @@ fn the_heavy_book_is_the_size_and_shape_it_stands_for() {
 }
 
 /// The engine's result, pinned: `(seed, divisor, reading, digest)`. The
-/// digests were recorded from the engine before the § 1091 pass was
-/// indexed, so the faster pass returns exactly what the slower one did. A
-/// change that means to move the engine's output records the new digests
-/// the failure prints, and says why in its PR. They were last recorded when
+/// digests pin the engine's result, so a change made for speed provably
+/// moves no figure. A change that means to move the engine's output
+/// records the new digests the failure prints, and says why in its PR. They were last recorded when
 /// tax-engine gave the invented book an even ramp of yearly row counts
 /// ([`YEAR_ROWS`]), which every book here is scaled from.
 const GOLDEN: [(u64, usize, WashIdentity, &str); 6] = [

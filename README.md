@@ -146,7 +146,10 @@ rather than skip it, so a collector a version ahead never leaves a provider
 out unnamed. The rental ledger and positions readers leave such a file out
 and record why in the store's notes (`Store::take_notes`), which a
 computation takes before and after its reads; a `Store` serves one
-computation at a time. The written specification of these formats is
+computation at a time. The stored-warnings listing
+(`feed_warning::stored`) names such a positions file in
+`Stored::unreadable` instead, and the emptied-account signal treats it as
+a reading it cannot judge, without a note. The written specification of these formats is
 still the predecessor's (`docs/data-contract.md` and `docs/estimation.md`
 there) and moves here in a later change. The other-version rule and the
 notes are new here and are not in that specification. How the portal

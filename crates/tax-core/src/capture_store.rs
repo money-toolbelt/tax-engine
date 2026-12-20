@@ -672,7 +672,7 @@ impl YearListing {
 }
 
 /// [`read_year`] split into `(readable envelopes, torn provider names)` —
-/// the shape the fills' `fill_sources` overlay consumes.
+/// the shape a collector's fills consume.
 pub fn read_year_split(
     store: &Store,
     dir: &str,
