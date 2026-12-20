@@ -24,7 +24,7 @@ use crate::provenance;
 /// ones; `null` when the block is unused, so it reads as absent rather than
 /// a wall of zeros), and the property's net — which is rents − (lines +
 /// owner_paid), the engine's own arithmetic, restated here so a surface can
-/// show "repairs 820.20 + 600.00 owner-paid" without re-deriving the sum.
+/// show "repairs 100.00 + 25.00 owner-paid" without re-deriving the sum.
 /// `depreciation` is the schedule computed from the worksheet's recorded
 /// assets (`null` when it records none).
 pub(super) fn rental_value(
