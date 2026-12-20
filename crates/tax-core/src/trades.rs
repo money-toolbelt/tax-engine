@@ -266,6 +266,53 @@ const EVERY_ROW_COMMANDS: &[TradeCommand] = &[TradeCommand {
     caveat: None,
 }];
 
+/// SoFi Invest's trade feed (sofi-cli v0.4.0, `sfi invest transactions
+/// list`): the brokerage profile's rows and deliveries, under the `invest`
+/// group because `sfi transactions` is SoFi's bank feed. Every row names its
+/// account ([`crate::stamps::SFI`]). SoFi's feed has no opening/closing flag;
+/// sfi reads the account's whole history on every call and decides each
+/// option trade's effect by replaying it, so one read serves any window.
+/// Splits are `split` legs sharing a `corporate_action_id`, with no
+/// `split_ratio` (SoFi states none); an expiry or assignment is a
+/// `RECEIVE_AND_DELIVER` row and the assigned shares a `TRADE` carrying
+/// `option_event`. An open option a corporate action re-keyed to an adjusted
+/// root has no row: sfi warns `adjusted-contract` with both symbols.
+const SFI_INVEST_COMMANDS: &[TradeCommand] = &[TradeCommand {
+    command: |since, until| {
+        vec![
+            "invest".into(),
+            "transactions".into(),
+            "list".into(),
+            "--since".into(),
+            since.into(),
+            "--until".into(),
+            until.into(),
+            "--type".into(),
+            "TRADE".into(),
+            "--type".into(),
+            "RECEIVE_AND_DELIVER".into(),
+            "--json".into(),
+        ]
+    },
+    schema: crate::brokerage::TRANSACTIONS_SCHEMA,
+    day_keys: &["date"],
+    per_response_fields: &["total"],
+    revision: 0,
+    leg_estimate_note: None,
+    lift: lift_brokerage_row,
+    caveat: None,
+}];
+
+/// SoFi Invest (sfi): the brokerage profile's rows under `sfi invest`. Not a
+/// [`crate::brokerage::Brokerage`]: sfi's position source is SoFi's bank
+/// net worth with the Invest holdings beside it, not the profile's pair.
+pub const SFI_INVEST: TradeSource = TradeSource {
+    source_cli: "sfi",
+    commands: SFI_INVEST_COMMANDS,
+    account: Some(crate::stamps::SFI),
+    account_list: Some(&["invest", "accounts", "list", "--json"]),
+};
+
 /// The trade source of a broker on the family brokerage profile: every
 /// field but the account reading and which rows it keeps is the profile's.
 pub const fn brokerage_source(b: &crate::brokerage::Brokerage) -> TradeSource {
@@ -310,6 +357,8 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
     // The Florida 529 plan (fpp): every row, for its cash flows; none is a
     // trade of the household's.
     brokerage_source(&crate::brokerage::FPP),
+    // SoFi Invest (sfi): the profile's rows and deliveries under `invest`.
+    SFI_INVEST,
     // Robinhood — the provider splits equities from options (for
     // an options-heavy account the options feed is most of the realized
     // P/L), robinhood-cli docs/api.md §3.4/§3.4.1. Captured once a

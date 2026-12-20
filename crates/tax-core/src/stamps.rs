@@ -61,6 +61,19 @@ pub fn etrd(row: &Value) -> AccountTax {
     stamped(row, ETRD_HOUSEHOLD_REGISTRATIONS)
 }
 
+/// SoFi Invest's registrations (sofi-cli `sfi invest`, SoFi's `type.type`)
+/// whose income is a return taxpayer's own: an individual or a joint
+/// account. Any other is named, never assumed.
+const SFI_HOUSEHOLD_REGISTRATIONS: &[&str] = &["INDIVIDUAL", "JOINT"];
+
+/// sfi stamps every `sfi invest` position and transaction row with its
+/// account's `account_id`, `account_number`, `account_type` (`CASH` or
+/// `MARGIN`), `registration` and `is_retirement`, as etrd does. A row with
+/// neither of the last two is `Unstamped`.
+pub fn sfi(row: &Value) -> AccountTax {
+    stamped(row, SFI_HOUSEHOLD_REGISTRATIONS)
+}
+
 /// fidelity-cli's registrations (m1-cli's spelling) whose income is the
 /// household's own. An HSA, an employer plan and every IRA carry
 /// `is_retirement: true`; a 529, custodial or trust account is named.
@@ -202,6 +215,13 @@ pub fn fpp_owner(row: &Value) -> WashOwner {
     retirement_owner(row, "registration", &[], |_| None)
 }
 
+/// Whose acquisition an sfi retirement row's purchases are. The engine maps
+/// none of SoFi's retirement registrations, so such a row is unplaced and
+/// named, never guessed.
+pub fn sfi_owner(row: &Value) -> WashOwner {
+    retirement_owner(row, "registration", &[], |_| None)
+}
+
 /// Whose acquisition a fid retirement row's purchases are. Its inherited
 /// IRA is `INHERITED_IRA`.
 pub fn fid_owner(row: &Value) -> WashOwner {
@@ -323,6 +343,14 @@ pub const ETRD: AccountStamp = AccountStamp {
     tag: Some(brokerage_account),
     tax: etrd,
     owner: etrd_owner,
+};
+
+/// sfi tags each `sfi invest` row with its account and stamps it with the
+/// account's registration, as etrd does.
+pub const SFI: AccountStamp = AccountStamp {
+    tag: Some(brokerage_account),
+    tax: sfi,
+    owner: sfi_owner,
 };
 
 /// fid tags and stamps every row the same way.

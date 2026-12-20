@@ -1795,3 +1795,79 @@ fn a_foreign_providers_generic_schema_is_not_misread() {
     assert!(pt.trades.is_empty());
     assert_eq!(pt.malformed_rows, 0, "not misread as malformed rhd rows");
 }
+
+/// SoFi Invest's year as sfi posts it: options opened, closed and expired,
+/// a share round trip, a put assigned with its share leg, and a reverse
+/// split whose ratio SoFi does not state. Realized equals the trading cash,
+/// every lot closes, and the split's ratio is derived.
+#[test]
+fn an_sfi_year_with_an_assignment_and_a_reverse_split_reconciles() {
+    use crate::estimate::realized::compute;
+    let snap = assemble(
+        "sfi",
+        2026,
+        "2026-12-01",
+        &[(
+            "brokerage-transaction-list/v1",
+            serde_json::from_str(include_str!(
+                "../../tests/fixtures/brokerage/sfi-trades.json"
+            ))
+            .unwrap(),
+        )],
+        &[],
+    );
+    let sfi = provider_trades(&snap).expect("lifts");
+    assert_eq!(sfi.malformed_rows, 0);
+    assert!(sfi.caveat.is_none(), "{:?}", sfi.caveat);
+    let r = compute(&[sfi], "2026-12-31");
+    // The year's trading cash, fees included.
+    assert_eq!(r.short_term, Amount::parse("1240.88").unwrap());
+    assert!(r.open_lots.is_empty(), "{:?}", r.open_lots);
+    assert_eq!(r.unresolved_option_lots, 0);
+    let split = &r.splits[0];
+    assert_eq!(split.date, "2026-06-01");
+    assert!(split.derived);
+    assert_eq!(split.ratio, crate::estimate::realized::Ratio::of(1, 5));
+    assert!(split.problems.is_empty(), "{:?}", split.problems);
+    let codes: Vec<&str> = r.warnings.iter().map(|w| w.code.as_str()).collect();
+    for quiet in [
+        "realized_cash_check",
+        "realized_unresolved_options",
+        "realized_splits",
+        "realized_unmatched_closes",
+    ] {
+        assert!(!codes.contains(&quiet), "{quiet}: {:?}", r.warnings);
+    }
+}
+
+/// sfi's trades are SoFi Invest's, read under `sfi invest`: the profile's
+/// rows and deliveries, every row naming its account, and the account list
+/// the stored months are checked against.
+#[test]
+fn sfi_reads_invest_trades_and_deliveries() {
+    let sfi = source_for("sfi").expect("registered");
+    assert_eq!(sfi.commands.len(), 1);
+    assert_eq!(sfi.commands[0].schema, "brokerage-transaction-list/v1");
+    assert_eq!(
+        (sfi.commands[0].command)("2026-01-01", "2026-12-31"),
+        vec![
+            "invest",
+            "transactions",
+            "list",
+            "--since",
+            "2026-01-01",
+            "--until",
+            "2026-12-31",
+            "--type",
+            "TRADE",
+            "--type",
+            "RECEIVE_AND_DELIVER",
+            "--json"
+        ]
+    );
+    assert!(sfi.account.is_some_and(|a| a.tag.is_some()));
+    assert_eq!(
+        sfi.account_list,
+        Some(&["invest", "accounts", "list", "--json"][..])
+    );
+}

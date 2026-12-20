@@ -912,7 +912,8 @@ struct FeedRows {
     /// What makes every person's figure incomplete, each pushed into the
     /// derivation's `blockers`: a positions feed passed over while one of
     /// its rows is stamped a traditional IRA — an IRA held that no feed of
-    /// the capture can value — or because it is page-capped.
+    /// the capture can value — or because it is page-capped; or, under a
+    /// rule that reads no positions, a row stamped `is_retirement`.
     blockers: Vec<String>,
 }
 
@@ -1000,8 +1001,31 @@ fn rows(snap: &Value, rule: IraRule) -> FeedRows {
                 None => accounts_view(AccountFeed::ProductLines),
             }
         }
-        IraRule::Untyped | IraRule::ByType(_) => accounts_view(AccountFeed::Accounts),
+        IraRule::Untyped | IraRule::ByType(_) => {
+            let mut out = accounts_view(AccountFeed::Accounts);
+            // The positions are no account feed under this rule, so a
+            // retirement account among them is held and seen by nothing
+            // here: it cannot be typed, valued or designated.
+            let retirement = positions_show_retirement(snap);
+            if retirement > 0 {
+                out.blockers.push(format!(
+                    "{retirement} of its positions are stamped as held in a retirement \
+                     account (`is_retirement`), which this provider's accounts do not list, \
+                     so a traditional IRA among them can be neither typed nor valued"
+                ));
+            }
+            out
+        }
     }
+}
+
+/// How many `position-list/v1` rows are stamped `is_retirement: true`.
+fn positions_show_retirement(snap: &Value) -> usize {
+    items(snap, "position-list/v1", "items")
+        .into_iter()
+        .flatten()
+        .filter(|r| r.get("is_retirement").and_then(Value::as_bool) == Some(true))
+        .count()
 }
 
 /// The rule's class for a row's type (`None`: untyped, or unknown).

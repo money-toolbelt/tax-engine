@@ -1,6 +1,8 @@
 use super::*;
 use crate::drive::Backend;
 
+mod sfi;
+
 fn store_at(dir: &std::path::Path) -> Store {
     Store::new(Backend::Mount(dir.to_path_buf()))
 }
