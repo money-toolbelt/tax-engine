@@ -46,8 +46,10 @@
 //! make every person's figure incomplete — the IRA could be either's —
 //! so each is named and both figures are refused ([`Derivation::blockers`],
 //! [`OwnerValueError::Refused`]). An unreadable capture of a provider that
-//! could hold no counted IRA, and a capture that lists no account at all,
-//! are only named ([`Derivation::unread`]). An IRA of the person with no
+//! could hold no counted IRA, a capture that lists no account at all, and
+//! an unreadable capture nearer December 31 that was passed over for a
+//! readable one ([`Inputs::passed_over`], for any provider) are only named
+//! ([`Derivation::unread`]). An IRA of the person with no
 //! readable balance refuses that person's figure, unless its capture's net
 //! worth proves it empty ([`positions::UnpricedBound`]): m1f lists an
 //! account M1 cannot price with no balance, and its unmatched Invest
@@ -380,8 +382,8 @@ pub fn pick(candidates: &[Candidate], year: u16) -> Option<(&str, Reading)> {
 
 /// The unreadable candidates [`pick`] passed over for `chosen` (a directory
 /// date it returned) whose dates are nearer December 31 than the chosen
-/// one's figures: a newer capture under another version, say, that the
-/// reader cannot read yet.
+/// one's figures, before or after it: a capture under another version,
+/// say, that the reader cannot read yet.
 pub fn passed_over<'a>(candidates: &'a [Candidate], year: u16, chosen: &str) -> Vec<&'a Candidate> {
     let distance = |c: &Candidate| days_after_year_end(&c.data, year).map_or(i64::MAX, i64::abs);
     let Some(picked) = candidates.iter().find(|c| c.dir == chosen) else {
@@ -534,7 +536,9 @@ pub struct Derivation {
     pub excluded: Vec<(String, String)>,
     /// (provider, why) for what a capture leaves unread without making a
     /// figure incomplete: a capture whose feeds list no account at all; an
-    /// unreadable capture of a provider that could hold no counted IRA; a
+    /// unreadable capture of a provider that could hold no counted IRA; an
+    /// unreadable capture nearer December 31 that was passed over for a
+    /// readable one ([`Inputs::passed_over`], for any provider); a
     /// positions feed passed over because a row names no account, when no
     /// row is stamped a traditional IRA (with one, it is a blocker); and an
     /// account whose positions disagree on its type, read as of unknown
@@ -1042,10 +1046,10 @@ pub struct Inputs<'a> {
     /// type an IRA or a designation names it, else only named; a
     /// designation naming it points at the capture and its remedy.
     pub unreadable: &'a [positions::LeftOut],
-    /// The unreadable captures [`pick`] passed over for an older readable
-    /// one that are nearer December 31 than it ([`passed_over`]), each with
-    /// why: named in `unread`, since had they read the value would read
-    /// them.
+    /// The unreadable captures [`pick`] passed over for a readable one
+    /// farther from December 31 ([`passed_over`]), each with why: named in
+    /// `unread` (a closed provider's are not), since had they read the value
+    /// would read them.
     pub passed_over: &'a [positions::LeftOut],
 }
 
@@ -1075,14 +1079,25 @@ pub fn derive(inputs: &Inputs) -> Derivation {
         why,
     } in passed_over
     {
+        // A closed provider's older reading is excluded, not read.
+        if cli_status(entities, provider) == Some(EntityStatus::Closed) {
+            continue;
+        }
+        // A lost dated capture is not replaced by the next pull's newest.
+        let remedy = match why {
+            positions::LeftOutWhy::Unparsed | positions::LeftOutWhy::NotASnapshot => {
+                "restore the file from a copy if one exists".to_string()
+            }
+            good => good.remedy(),
+        };
         unread.push((
             provider.clone(),
             format!(
-                "its capture of {as_of} (`{}`), nearer December 31, is left out: {} — {}; \
-                 the value reads an older capture until it does",
+                "its capture of {as_of} (`{}`), nearer December 31, is left out: {} — \
+                 {remedy}; the value reads another capture, farther from December 31, until \
+                 this one reads",
                 positions::rel(as_of, provider),
                 why.reason(),
-                why.remedy()
             ),
         ));
     }

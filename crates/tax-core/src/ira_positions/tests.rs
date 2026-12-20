@@ -1430,4 +1430,37 @@ fn a_newer_unreadable_capture_passed_over_is_named() {
         .expect("named");
     assert!(named.contains("its capture of 2026-11-01"), "{named}");
     assert!(named.contains("update this reader"), "{named}");
+    assert!(
+        named.contains("reads another capture, farther from December 31"),
+        "{named}"
+    );
+    assert!(!named.contains("older"), "{named}");
+
+    // The chosen capture can be the newer one: a torn December 31 capture
+    // passed over for a readable year-end one a few days later.
+    let mut c = live(&["2027-01-04"]);
+    c.push(Candidate::unread("2026-12-31"));
+    assert_eq!(pick(&c, 2026), Some(("2027-01-04", Reading::YearEnd)));
+    let over: Vec<&str> = passed_over(&c, 2026, "2027-01-04")
+        .iter()
+        .map(|c| c.dir.as_str())
+        .collect();
+    assert_eq!(over, ["2026-12-31"]);
+    let d_ = derive(&Inputs {
+        year: 2026,
+        snapshots: &[rhd("2026-10-20")],
+        entities: &[],
+        today: TODAY,
+        married: false,
+        designations: &[],
+        unreadable: &[],
+        passed_over: &[positions::LeftOut {
+            provider: "rhd".into(),
+            as_of: "2026-12-31".into(),
+            why: positions::LeftOutWhy::Unparsed,
+        }],
+    });
+    let named = &d_.unread.iter().find(|(p, _)| p == "rhd").expect("named").1;
+    assert!(named.contains("restore the file from a copy"), "{named}");
+    assert!(!named.contains("next pull"), "{named}");
 }
