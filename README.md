@@ -247,6 +247,7 @@ Each assumption or gap is named in `warnings`:
 | `section_179_carryover` | § 179 over the business-income limit carries forward |
 | `bonus_election_inconsistent` | items of one class and year differ on the election out of bonus |
 | `de_minimis_policy_missing` | the safe harbor is elected but the procedure was not in place by the start of the year |
+| `de_minimis_date_unreadable` | a row's date cannot be read, so the de minimis safe harbor is not applied to its item |
 | `listed_property_limits_not_modeled` | listed property's § 280F caps and recapture are not modeled |
 
 Not computed yet: § 199A for rentals, REIT dividends and partnerships, a
