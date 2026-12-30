@@ -1099,6 +1099,23 @@ pub enum HsaCoverage {
     Family,
 }
 
+/// Spouse B's business id on the joint return: as recorded unless spouse A
+/// uses it, else the first of `{id}-spouse_b`, `{id}-spouse_b2`, … that
+/// neither spouse uses.
+fn joint_business_id(id: &str, a: &[Business], b: &[Business]) -> String {
+    let taken = |c: &str| a.iter().chain(b).any(|x| x.id.as_deref() == Some(c));
+    if !a.iter().any(|x| x.id.as_deref() == Some(id)) {
+        return id.to_string();
+    }
+    (1..)
+        .map(|n| match n {
+            1 => format!("{id}-spouse_b"),
+            n => format!("{id}-spouse_b{n}"),
+        })
+        .find(|c| !taken(c))
+        .expect("an unused suffix exists")
+}
+
 /// The income and deduction figures for one filer — the **single owner** of the
 /// figure vocabulary. A top-level [`Scenario`] embeds one via `#[serde(flatten)]`;
 /// each `filing_split` spouse is one directly. Adding a figure means editing this
@@ -2705,11 +2722,9 @@ impl FilingSplit {
                 .chain(b.businesses.iter().cloned().map(|mut biz| {
                     biz.owner = biz.owner.swapped();
                     // Ids are unique per spouse block; one spouse B shares
-                    // with A is suffixed so the joint return's stay unique.
+                    // with A takes the first free `-spouse_b` suffix.
                     if let Some(id) = &mut biz.id {
-                        if a.businesses.iter().any(|x| x.id.as_ref() == Some(id)) {
-                            id.push_str("-spouse_b");
-                        }
+                        *id = joint_business_id(id, &a.businesses, &b.businesses);
                     }
                     biz
                 }))

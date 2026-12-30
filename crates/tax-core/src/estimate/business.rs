@@ -30,8 +30,8 @@ use super::amount::{Amount, Rate};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Business {
-    /// A stable id for the business (`studio`): lowercase letters, digits,
-    /// `-` and `_`, unique in its list. The estimate's `business[].id` is
+    /// A stable id for the business (`studio`): a lowercase letter, then
+    /// lowercase letters, digits, `-` and `_`; unique in its list. The estimate's `business[].id` is
     /// this, so a surface can key what it stores on it; absent, the
     /// business's position in the list is the id, and it changes when the
     /// list does.
@@ -473,13 +473,16 @@ pub fn validate_all(businesses: &[Business], label: &str) -> Result<(), CliError
     for (i, b) in businesses.iter().enumerate() {
         b.validate(&format!("businesses[{i}]")).map_err(usage)?;
         if let Some(id) = &b.id {
-            let ok = !id.is_empty()
+            // A letter first: an all-digit id would read as another
+            // business's position, the id of one without its own.
+            let ok = id.starts_with(|c: char| c.is_ascii_lowercase())
                 && id
                     .chars()
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
             if !ok {
                 return Err(usage(format!(
-                    "businesses[{i}].id `{id}` must be lowercase letters, digits, `-` or `_`"
+                    "businesses[{i}].id `{id}` must start with a lowercase letter and hold \
+                     only lowercase letters, digits, `-` or `_`"
                 )));
             }
             if ids.contains(&id.as_str()) {
@@ -510,5 +513,7 @@ mod tests {
         let caps = validate_all(&[named("Studio")], "s").unwrap_err();
         assert!(caps.to_string().contains("lowercase"), "{caps}");
         assert!(validate_all(&[named("")], "s").is_err());
+        // All digits would clash with a positional id.
+        assert!(validate_all(&[Business::default(), named("0")], "s").is_err());
     }
 }

@@ -166,11 +166,12 @@ Output:
 - `income.schedule_c_net`: every business's line 31. It is Schedule 1
   line 3, and it is in 1040 line 8 and AGI.
 - `business[]`: one entry per business. `id` is the scenario's `id`
-  for the business when it has one (lowercase letters, digits, `-` and
-  `_`, unique in its list). Otherwise it is the business's position in
+  for the business when it has one (a lowercase letter, then lowercase
+  letters, digits, `-` and `_`; unique in its list). Otherwise it is the business's position in
   `businesses[]`, which changes when the list is reordered. On a joint
   return built from a `filing_split`, spouse B's businesses follow spouse
-  A's. An id that both spouses use gets `-spouse_b` added to B's. Each
+  A's. An id that both spouses use gets the first free suffix of
+  `-spouse_b`, `-spouse_b2` and so on added to B's. Each
   entry has `id`, `name`,
   `entity`, `owner`, `begin_date`, `status` (`begun` or `not_begun`), the
   receipts, `gross_income`, `lines` (Part II), `expenses`, `net_profit`,

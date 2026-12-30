@@ -3353,6 +3353,28 @@ fn a_business_not_yet_begun_holds_its_start_up_costs() {
     assert!(codes(&e).contains(&"business_not_begun"), "{:?}", codes(&e));
 }
 
+/// Spouse B's business id that spouse A also uses takes the first free
+/// suffix on the joint return, so every id stays unique.
+#[test]
+fn a_shared_business_id_stays_unique_on_the_joint_return() {
+    let s = scenario(
+        r#"{"schema":"estimate-scenario/v1","filing_status":"mfj",
+            "filing_split":{
+              "spouse_a":{"businesses":[{"id":"studio"},{"id":"studio-spouse_b"}]},
+              "spouse_b":{"businesses":[{"id":"studio"},{"id":"shop"}]}}}"#,
+    );
+    let joint = s.filing_split.as_ref().unwrap().combined();
+    let ids: Vec<&str> = joint
+        .businesses
+        .iter()
+        .map(|b| b.id.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        ["studio", "studio-spouse_b", "studio-spouse_b2", "shop"]
+    );
+}
+
 /// On a joint `filing_split`, spouse B's own business is the joint return's
 /// spouse's.
 #[test]
