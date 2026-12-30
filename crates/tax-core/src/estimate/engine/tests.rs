@@ -3277,3 +3277,161 @@ fn foreign_tax_is_credited_first_and_backup_withholding_is_paid() {
     assert_eq!(backup.balance, without.balance - dollars(1_000));
     assert_eq!(backup.total_liability, without.total_liability);
 }
+
+/// A business's Schedule C line 31 is 1040 line 8 income: AGI moves by
+/// exactly the net profit, and the start-up deduction reaches line 27a.
+///
+/// ```text
+/// receipts                         30,000
+/// supplies (2026-03-10)            -2,000
+/// start-up pool (2026-01-20)        6,000 → 5,000 now + 1,000 / 180 × 10 = 55.56
+/// net profit = 30,000 − 2,000 − 5,055.56 = 22,944.44
+/// ```
+#[test]
+fn a_business_profit_is_line_8_income() {
+    let p = params();
+    let base = r#"{"schema":"estimate-scenario/v1","filing_status":"single","wages":"50000""#;
+    let without = compute(&p, &scenario(&format!("{base}}}")), "2026-12-31");
+    let with = compute(
+        &p,
+        &scenario(&format!(
+            r#"{base},"businesses":[{{"name":"Example","began":"2026-03-01",
+                "gross_receipts":"30000",
+                "costs":[
+                  {{"date":"2026-01-20","amount":"6000","category":"legal_professional"}},
+                  {{"date":"2026-03-10","amount":"2000","category":"supplies"}}
+                ]}}]}}"#
+        )),
+        "2026-12-31",
+    );
+    assert_eq!(with.schedule_c.net, money("22944.44"));
+    assert_eq!(with.agi - without.agi, money("22944.44"));
+    assert_eq!(with.gross_income - without.gross_income, money("22944.44"));
+    let s = with.schedule_c.businesses[0].startup.as_ref().unwrap();
+    assert_eq!(s.deduction, money("5055.56"));
+}
+
+/// A Schedule C loss is nonpassive: it offsets wages in full, and the
+/// engine names the assumptions behind that.
+#[test]
+fn a_business_loss_offsets_wages_and_is_named() {
+    let p = params();
+    let e = compute(
+        &p,
+        &scenario(
+            r#"{"schema":"estimate-scenario/v1","filing_status":"single","wages":"50000",
+                "businesses":[{"began":"2025-06-01","costs":[
+                  {"date":"2026-02-01","amount":"3000","category":"office"}]}]}"#,
+        ),
+        "2026-12-31",
+    );
+    assert_eq!(e.schedule_c.net, dollars(-3_000));
+    assert_eq!(e.agi, dollars(47_000));
+    assert!(
+        codes(&e).contains(&"business_loss_assumed_deductible"),
+        "{:?}",
+        codes(&e)
+    );
+    assert!(e.schedule_c.rule_ids().contains(&"schedule_c.loss"));
+}
+
+/// A business not yet begun deducts nothing; its pool waits and is named.
+#[test]
+fn a_business_not_yet_begun_holds_its_start_up_costs() {
+    let p = params();
+    let e = compute(
+        &p,
+        &scenario(
+            r#"{"schema":"estimate-scenario/v1","filing_status":"single","wages":"50000",
+                "businesses":[{"costs":[
+                  {"date":"2026-02-01","amount":"3000","category":"advertising"}]}]}"#,
+        ),
+        "2026-12-31",
+    );
+    assert_eq!(e.schedule_c.net, Amount::ZERO);
+    assert_eq!(e.agi, dollars(50_000));
+    assert!(codes(&e).contains(&"business_not_begun"), "{:?}", codes(&e));
+}
+
+/// Spouse B's business id that spouse A also uses takes the first free
+/// suffix on the joint return, so every id stays unique.
+#[test]
+fn a_shared_business_id_stays_unique_on_the_joint_return() {
+    let s = scenario(
+        r#"{"schema":"estimate-scenario/v1","filing_status":"mfj",
+            "filing_split":{
+              "spouse_a":{"businesses":[{"id":"studio"},{"id":"studio-spouse_b"}]},
+              "spouse_b":{"businesses":[{"id":"studio"},{"id":"shop"}]}}}"#,
+    );
+    let joint = s.filing_split.as_ref().unwrap().combined();
+    let ids: Vec<&str> = joint
+        .businesses
+        .iter()
+        .map(|b| b.id.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        ["studio", "studio-spouse_b", "studio-spouse_b2", "shop"]
+    );
+}
+
+/// On a joint `filing_split`, spouse B's own business is the joint return's
+/// spouse's.
+#[test]
+fn a_split_side_s_business_belongs_to_that_spouse_on_the_joint_return() {
+    let s = scenario(
+        r#"{"schema":"estimate-scenario/v1","filing_status":"mfj",
+            "filing_split":{
+              "spouse_a":{"wages":"40000"},
+              "spouse_b":{"businesses":[{"began":"2026-01-01","gross_receipts":"1000"}]}}}"#,
+    );
+    let joint = s.filing_split.as_ref().unwrap().combined();
+    assert_eq!(
+        joint.businesses[0].owner,
+        crate::estimate::business::BusinessOwner::Spouse
+    );
+    // The joint return counts the spouse's profit once, in line 8 and AGI.
+    let p = params();
+    let (mfj, _, b) = split_estimates(&p, s.filing_split.as_ref().unwrap(), "2026-12-31");
+    assert_eq!(mfj.schedule_c.net, dollars(1_000));
+    assert_eq!(mfj.agi, dollars(41_000));
+    assert_eq!(b.schedule_c.net, dollars(1_000));
+}
+
+/// The warnings a business can raise, each from the case that earns it.
+#[test]
+fn business_warnings_name_each_gap() {
+    let p = params();
+    let e = compute(
+        &p,
+        &scenario(
+            r#"{"schema":"estimate-scenario/v1","filing_status":"single",
+                "businesses":[{"owner":"spouse","began":"2026-01-01","gross_receipts":"20000",
+                  "costs":[
+                    {"date":"2026-03-01","amount":"6000","category":"organizational"},
+                    {"date":"2027-01-15","amount":"100","category":"office"},
+                    {"date":"2026-04-01","amount":"900","category":"equipment"}]}]}"#,
+        ),
+        "2026-12-31",
+    );
+    let c = codes(&e);
+    for code in [
+        "business_formation_costs_over_de_minimis",
+        "business_costs_after_year",
+        "business_spouse_owner_not_joint",
+        "business_self_employment_tax_not_modeled",
+        "business_equipment_not_in_service",
+    ] {
+        assert!(c.contains(&code), "{code} missing from {c:?}");
+    }
+    // A profit too small for SE tax (net earnings under $400) raises none.
+    let small = compute(
+        &p,
+        &scenario(
+            r#"{"schema":"estimate-scenario/v1","filing_status":"single",
+                "businesses":[{"began":"2026-01-01","gross_receipts":"433.13"}]}"#,
+        ),
+        "2026-12-31",
+    );
+    assert!(!codes(&small).contains(&"business_self_employment_tax_not_modeled"));
+}

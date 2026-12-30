@@ -46,6 +46,7 @@ use super::closing::Settlement;
 use super::credits::{DependentCare, Education};
 // The mid-month proration lives with the rest of the depreciation
 // computation (one source of truth); re-exported for the engine's callers.
+use super::business::{BusinessOwner, CostCategory};
 pub use super::depreciation::prorate_mid_month;
 use super::depreciation::{
     percent_label, DepreciationSchedule, SaleAccumulated, OVERRIDE_TOLERANCE,
@@ -56,6 +57,7 @@ use super::form_8606::{self, Form8606};
 use super::params::{BracketSlice, Cited, Params};
 use super::retirement::{self, HsaDeduction, IraDeduction, IraOwner};
 use super::scenario::{HouseholdFigures, RentalSale, Scenario, ScheduleEProperty};
+use super::schedule_c::{ScheduleC, Treatment};
 use super::schedule_e::PropertyKey;
 use super::FilingStatus;
 
@@ -407,9 +409,11 @@ fn nonpassive_income(
     section_1231_ordinary: Amount,
     taxable_care_benefits: Amount,
     ira_income: Amount,
+    business_net: Amount,
 ) -> Amount {
     figures.wages
         + taxable_care_benefits
+        + business_net
         + figures.interest
         + figures.ordinary_dividends
         + ira_income
@@ -899,6 +903,9 @@ pub struct Estimate {
     /// show each property's lines — and the owner-paid split — not just the
     /// one net figure.
     pub schedule_e: Vec<ScheduleEProperty>,
+    /// Each business's Schedule C; `schedule_c.net` is in gross income
+    /// (Schedule 1 line 3, 1040 line 8).
+    pub schedule_c: ScheduleC,
     pub capital: Capital,
     /// The § 469 passive-activity-loss treatment of `schedule_e_net`.
     pub passive: Passive,
@@ -1320,6 +1327,22 @@ pub fn compute_as(
     let (figures, section_1231) =
         super::form_4797::net(params.tax_year, figures, rental_sale.as_ref(), &mut warn);
     let figures = &figures;
+    // Schedule C: each business's profit or loss from its ledger — 1040
+    // line 8, nonpassive income (the owner is taken to materially
+    // participate, with the money at risk; `schedule_c_warnings` says so).
+    let schedule_c = super::schedule_c::compute(
+        &figures.businesses,
+        i64::from(params.tax_year),
+        &super::equipment::Context {
+            status,
+            wages: figures.wages,
+            section_179: &params.section_179.value,
+        },
+    );
+    schedule_c_warnings(&schedule_c, status, &mut warn);
+    if schedule_c.equipment.section_179.is_some() {
+        warn.note_pending("section_179", &params.section_179);
+    }
     let section_1231_ordinary = section_1231.ordinary;
     let section_1231_loss = (-section_1231_ordinary).clamp_low();
     // § 469(g) applies only to a fully-taxable sale to an unrelated party; a
@@ -1353,6 +1376,7 @@ pub fn compute_as(
             section_1231_ordinary,
             taxable_care_benefits,
             Amount::ZERO,
+            schedule_c.net,
             disposition_releases,
             hsa.deductible,
         );
@@ -1362,6 +1386,7 @@ pub fn compute_as(
             section_1231_ordinary,
             taxable_care_benefits,
             Amount::ZERO,
+            schedule_c.net,
         ) + passive_floor.agi_component()
             - hsa.deductible
     } else {
@@ -1391,6 +1416,7 @@ pub fn compute_as(
             section_1231_ordinary,
             taxable_care_benefits,
             ira_income,
+            schedule_c.net,
             disposition_releases,
             hsa.deductible,
         )
@@ -1402,6 +1428,7 @@ pub fn compute_as(
             section_1231_ordinary,
             taxable_care_benefits,
             ira_income,
+            schedule_c.net,
         ) + passive.agi_component()
     };
     let mut passive = passive_limit(ira_income_in_magi);
@@ -1689,6 +1716,7 @@ pub fn compute_as(
         qualified_dividends: figures.qualified_dividends,
         schedule_e_net: figures.schedule_e_net_effective(),
         schedule_e: figures.schedule_e.clone(),
+        schedule_c,
         capital,
         passive,
         section_1231_loss,
@@ -1717,6 +1745,105 @@ pub fn compute_as(
         depreciation,
         annualized: None,
         warnings: warn.0,
+    }
+}
+
+/// What the Schedule C computation assumed or left out, named per business.
+fn schedule_c_warnings(c: &ScheduleC, status: FilingStatus, warn: &mut Warnings) {
+    for (code, message) in &c.equipment.warnings {
+        warn.push_joined(code, message.clone());
+    }
+    for b in &c.businesses {
+        let who = if b.name.is_empty() {
+            format!("businesses[{}]", b.index)
+        } else {
+            format!("businesses[{}] ({})", b.index, b.name)
+        };
+        if b.net_profit.is_negative() {
+            warn.push_joined(
+                "business_loss_assumed_deductible",
+                format!(
+                    "{who}: its Schedule C loss of {} is deducted against other income, which \
+                     assumes the owner materially participates (§ 469(h)), has the money at \
+                     risk (§ 465) and runs it for profit (§ 183); a loss over the § 461(l) \
+                     excess business loss threshold would carry forward instead, which is \
+                     not modeled",
+                    (-b.net_profit).money()
+                ),
+            );
+        }
+        if !b.begun {
+            if let Some(s) = &b.startup {
+                warn.push_joined(
+                    "business_not_begun",
+                    format!(
+                        "{who}: {} of start-up costs wait for the business to begin (§ 195): \
+                         nothing is deducted for them this year. Record `began` once it \
+                         opens",
+                        s.pool.money()
+                    ),
+                );
+            }
+        }
+        if b.net_profit >= Amount::from_cents(43_314) {
+            // § 1402(b)(2): net earnings of $400 or more (line 31 × 92.35%)
+            // carry self-employment tax.
+            warn.push_joined(
+                "business_self_employment_tax_not_modeled",
+                format!(
+                    "{who}: its net profit of {} carries self-employment tax (Schedule SE, \
+                     about 15.3% of 92.35% of it) and a deduction of half of that, neither \
+                     of which is computed yet, so the total tax is understated",
+                    b.net_profit.money()
+                ),
+            );
+        }
+        let later = b
+            .costs
+            .iter()
+            .filter(|t| t.treatment == Treatment::LaterYear)
+            .count();
+        if later > 0 {
+            warn.push_joined(
+                "business_costs_after_year",
+                format!(
+                    "{who}: {later} cost(s) dated after this tax year are kept in the ledger \
+                     but not deducted"
+                ),
+            );
+        }
+        // Reg. § 1.263(a)-5(d)(3): formation costs of an operating business
+        // are de minimis (deductible) only while they total $5,000 or less.
+        let formation: Amount = b
+            .costs
+            .iter()
+            .filter(|t| {
+                t.treatment == Treatment::Expense && t.category == CostCategory::Organizational
+            })
+            .map(|t| t.deductible)
+            .sum();
+        if formation > Amount::from_cents(500_000) {
+            warn.push_joined(
+                "business_formation_costs_over_de_minimis",
+                format!(
+                    "{who}: {} of organizational costs paid after the business began is \
+                     deducted as other expenses, but formation costs over $5,000 in total \
+                     must be capitalized (Treas. Reg. § 1.263(a)-5(a)(6), (d)(3)), which \
+                     is not modeled",
+                    formation.money()
+                ),
+            );
+        }
+        if b.owner == BusinessOwner::Spouse && status != FilingStatus::Mfj {
+            warn.push_joined(
+                "business_spouse_owner_not_joint",
+                format!(
+                    "{who} is the spouse's business, but the return is not a joint one: a \
+                     spouse's Schedule C belongs on the spouse's own return. Its profit or \
+                     loss is counted here as entered"
+                ),
+            );
+        }
     }
 }
 
@@ -2399,6 +2526,7 @@ fn passive_loss(
     section_1231_ordinary: Amount,
     taxable_care_benefits: Amount,
     ira_income: Amount,
+    business_net: Amount,
     disposition_releases: bool,
     hsa_deduction: Amount,
 ) -> Passive {
@@ -2410,6 +2538,7 @@ fn passive_loss(
         section_1231_ordinary,
         taxable_care_benefits,
         ira_income,
+        business_net,
         disposition_releases,
         hsa_deduction,
     );
@@ -2438,6 +2567,7 @@ fn passive_aggregate(
     section_1231_ordinary: Amount,
     taxable_care_benefits: Amount,
     ira_income: Amount,
+    business_net: Amount,
     disposition_releases: bool,
     hsa_deduction: Amount,
 ) -> Passive {
@@ -2452,6 +2582,7 @@ fn passive_aggregate(
         section_1231_ordinary,
         taxable_care_benefits,
         ira_income,
+        business_net,
     ) + rental_net.clamp_low()
         - hsa_deduction;
 

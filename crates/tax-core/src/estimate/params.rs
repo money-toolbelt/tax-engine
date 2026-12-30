@@ -413,6 +413,8 @@ pub struct Params {
     /// Employee FICA: the social security and Medicare rates, and the
     /// indexed social security wage base under its own citation.
     pub fica: Cited<Fica>,
+    /// § 179: the expensing limit and its phase-out threshold for the year.
+    pub section_179: Cited<Section179>,
     /// § 2503(b): the gift tax annual exclusion — what `tax gifts` and the
     /// `tax next` gift rungs measure each donor-donee-year total against.
     pub gift_tax: Cited<GiftTax>,
@@ -472,6 +474,17 @@ pub struct PayrollWithholding {
     /// Form W-4, Step 2, Checkbox, Withholding Rate Schedules, transcribed.
     #[serde(default)]
     pub checkbox: Option<ByW4<Vec<WithholdingRow>>>,
+}
+
+/// § 179(b): the indexed expensing figures (a joint return is one taxpayer;
+/// the engine halves both for married filing separately, § 179(b)(4)).
+#[derive(Debug, Deserialize)]
+pub struct Section179 {
+    pub limit: Amount,
+    pub phaseout_threshold: Amount,
+    /// § 179(b)(5)(A): the cap on a heavy SUV's § 179 cost. Vehicles are
+    /// not modeled; carried so the table is complete.
+    pub suv_limit: Amount,
 }
 
 #[derive(Debug, Deserialize)]
@@ -689,6 +702,7 @@ impl Params {
                 "fica.social_security_wage_base",
                 self.fica.value.social_security_wage_base.is_pending(),
             ),
+            ("section_179", self.section_179.is_pending()),
             ("gift_tax", self.gift_tax.is_pending()),
         ]
         .into_iter()
@@ -1067,6 +1081,7 @@ mod tests {
             "ma.surtax_threshold",
             "payroll_withholding",
             "fica.social_security_wage_base",
+            "section_179",
         ] {
             assert_eq!(confidence(name), Confidence::Pending, "{name}");
         }
@@ -1100,8 +1115,8 @@ mod tests {
         ] {
             assert_eq!(confidence(name), Confidence::Confirmed, "{name}");
         }
-        assert_eq!(catalog.blocks.len(), 32);
-        assert_eq!(catalog.pending().len(), 5);
+        assert_eq!(catalog.blocks.len(), 33);
+        assert_eq!(catalog.pending().len(), 6);
     }
 
     /// A pending figure must say what will confirm it, in every year, and a

@@ -46,6 +46,40 @@ pub fn is_figure_path(path: &str) -> bool {
     !NON_FIGURE_PATHS
         .iter()
         .any(|p| path == *p || path.starts_with(&format!("{p}.")))
+        && business_figure(path)
+}
+
+/// The money leaves of a business (`estimate::business`): its income and
+/// each cost's amount. Everything else in a business is a fact — a date, a
+/// category, a business-use percent, a free-text name — some of which can
+/// read as a number (`"62.5"`, a description `"2026"`), so the business
+/// block lists its figures rather than its exclusions.
+const BUSINESS_FIGURES: [&str; 4] = [
+    "gross_receipts",
+    "returns_allowances",
+    "other_income",
+    "amount",
+];
+
+/// Is this path, under `businesses`, a container or one of its figures?
+/// Any path outside `businesses` passes.
+fn business_figure(path: &str) -> bool {
+    if path != "businesses" && !path.starts_with("businesses.") {
+        return true;
+    }
+    let parts: Vec<&str> = path.split('.').collect();
+    let last = parts[parts.len() - 1];
+    let index = |seg: &str| seg.chars().all(|c| c.is_ascii_digit());
+    let container = parts.len() == 1
+        || (parts.len() == 2 && index(last))
+        || (parts.len() == 3 && last == "costs")
+        || (parts.len() == 4 && parts[2] == "costs" && index(last));
+    let figure = match parts.len() {
+        3 => BUSINESS_FIGURES[..3].contains(&last),
+        5 => parts[2] == "costs" && last == "amount",
+        _ => false,
+    };
+    container || figure
 }
 
 /// One segment of a figure path.

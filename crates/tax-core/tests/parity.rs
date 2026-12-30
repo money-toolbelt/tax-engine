@@ -50,18 +50,27 @@ fn store_of(root: &Path) -> Store {
 }
 
 /// The fields tax-engine adds to `tax-estimate/v1` that the predecessor
-/// never printed (the README lists them), as `(block, key)`.
-const ADDED: [(&str, &str); 3] = [
+/// never printed (the README lists them), as `(block, key)`; an empty block
+/// is the top level.
+const ADDED: [(&str, &str); 6] = [
     ("realized", "by_month"),
     ("realized", "breakdown"),
     ("income", "wages_by_source"),
+    ("income", "schedule_c_net"),
+    ("", "business"),
+    ("", "form_4562"),
 ];
 
 /// `estimate` with the added fields taken out, for the comparison with the
 /// predecessor's output.
 fn without_additions(mut estimate: Value) -> Value {
     for (block, key) in ADDED {
-        if let Some(b) = estimate.get_mut(block).and_then(Value::as_object_mut) {
+        let b = if block.is_empty() {
+            estimate.as_object_mut()
+        } else {
+            estimate.get_mut(block).and_then(Value::as_object_mut)
+        };
+        if let Some(b) = b {
             b.shift_remove(key);
         }
     }

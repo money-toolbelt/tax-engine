@@ -1,0 +1,36 @@
+{
+  "schema": "estimate-scenario/v1",
+  "tax_year": 2026,
+  "filing_status": "single",
+  "note": "invented household: one W-2 job, a business begun in March and one not begun",
+  "wages": "50000",
+  "federal_withholding_ytd": "6000",
+  "businesses": [
+    {
+      "id": "studio",
+      "name": "Example Studio",
+      "entity": "single_member_llc",
+      "began": "2026-03-01",
+      "gross_receipts": "30000",
+      "de_minimis_years": [2026],
+      "accounting_policy_since": "2026-01-01",
+      "costs": [
+        { "date": "2026-01-20", "amount": "6000", "category": "legal_professional", "description": "formation and planning" },
+        { "date": "2026-03-10", "amount": "2000", "category": "supplies" },
+        { "date": "2026-05-02", "amount": "120", "category": "meals" },
+        { "date": "2026-04-01", "amount": "1200", "category": "utilities", "business_use": "50" },
+        { "date": "2026-04-01", "amount": "2000", "category": "equipment", "item": "workstation",
+          "placed_in_service": "2026-04-05", "section_179": true },
+        { "date": "2026-09-01", "amount": "2000", "category": "equipment", "item": "workstation",
+          "placed_in_service": "2026-04-05", "section_179": true },
+        { "date": "2026-06-01", "amount": "900", "category": "equipment", "placed_in_service": "2026-06-01" }
+      ]
+    },
+    {
+      "name": "Example Workshop",
+      "costs": [
+        { "date": "2026-08-01", "amount": "3000", "category": "advertising" }
+      ]
+    }
+  ]
+}
