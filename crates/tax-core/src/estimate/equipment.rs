@@ -284,9 +284,9 @@ pub struct Context<'a> {
 /// The assets of every business, in ledger order (an item where its first
 /// row is). Pure assembly: the de minimis decision is [`de_minimis`]'s.
 ///
-/// Reads a validated ledger (`Business::validate` refuses an unreadable
-/// date); a row whose date still does not parse is left out rather than
-/// dated to a year it was not paid in.
+/// `Business::validate` refuses an unreadable date. A row whose date still
+/// does not parse stays in its item, so [`de_minimis`] names it, but dates
+/// nothing: an item whose first row has no date is not in service.
 pub fn assets(businesses: &[Business]) -> Vec<Asset> {
     let mut out: Vec<Asset> = Vec::new();
     for (i, b) in businesses.iter().enumerate() {
@@ -295,26 +295,26 @@ pub fn assets(businesses: &[Business]) -> Vec<Asset> {
             if cost.category != CostCategory::Equipment {
                 continue;
             }
-            let Some(date) = parse_date(&cost.date) else {
-                debug_assert!(false, "unvalidated ledger date {:?}", cost.date);
-                continue;
-            };
+            let date = parse_date(&cost.date);
             if let Some(item) = &cost.item {
                 if let Some(a) = out.iter_mut().find(|a| a.business == i && a.item == *item) {
                     a.rows.push(j);
                     a.cost += cost.amount;
                     a.business_cost = a.business_share.apply(a.cost);
-                    if cost.acquired.is_none() && date < a.acquired {
-                        a.acquired = date;
+                    if let (None, Some(date)) = (&cost.acquired, date) {
+                        if date < a.acquired {
+                            a.acquired = date;
+                        }
                     }
                     continue;
                 }
             }
             let recorded = cost.placed_in_service.as_deref().and_then(parse_date);
-            let in_service = match (recorded, began) {
-                (Some(p), Some(b)) => Some(p.max(b)),
+            let in_service = match (recorded, began, date) {
+                (Some(p), Some(b), Some(_)) => Some(p.max(b)),
                 _ => None,
             };
+            let acquired = cost.acquired.as_deref().and_then(parse_date).or(date);
             let share = cost.business_share();
             out.push(Asset {
                 business: i,
@@ -328,11 +328,8 @@ pub fn assets(businesses: &[Business]) -> Vec<Asset> {
                 listed: cost.listed,
                 elect_179: cost.section_179,
                 bonus_elected_out: cost.bonus == Some(false),
-                acquired: cost
-                    .acquired
-                    .as_deref()
-                    .and_then(parse_date)
-                    .unwrap_or(date),
+                // Undated only when not in service, where it is never read.
+                acquired: acquired.or(recorded).unwrap_or((0, 1, 1)),
                 in_service,
                 de_minimis_year: None,
             });

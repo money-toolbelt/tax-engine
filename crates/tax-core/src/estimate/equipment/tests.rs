@@ -333,18 +333,35 @@ fn equipment_not_yet_in_service_deducts_nothing_and_is_named() {
 
 #[test]
 fn de_minimis_names_an_item_whose_row_date_does_not_read() {
-    let mut b = business(0, vec![equipment("2026-04-01", 500, Some("2026-04-02"))]);
+    // Two installments of one item; the second's date is unreadable
+    // (validation skipped). The item keeps both rows, and the safe harbor
+    // is refused by name rather than applied to the first row alone.
+    let mut first = equipment("2026-04-01", 500, Some("2026-04-02"));
+    first.item = Some("printer".into());
+    let mut second = first.clone();
+    second.date = "not a date".into();
+    let mut b = business(0, vec![first, second]);
     b.de_minimis_years = vec![2026];
     b.accounting_policy_since = Some("2025-12-01".into());
     let mut a = assets(std::slice::from_ref(&b));
-    // The ledger changes under the assembled asset (validation skipped).
-    b.costs[0].date = "not a date".into();
+    assert_eq!(a.len(), 1);
+    assert_eq!(a[0].rows, vec![0, 1]);
+    assert_eq!(a[0].cost, d(1_000));
     let mut notes = Vec::new();
     de_minimis(std::slice::from_ref(&b), &mut a, &mut notes);
     assert_eq!(a[0].de_minimis_year, None);
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].0, "de_minimis_date_unreadable");
-    assert!(notes[0].1.contains("costs[0]"), "{}", notes[0].1);
+    assert!(notes[0].1.contains("printer"), "{}", notes[0].1);
+}
+
+#[test]
+fn an_item_whose_first_row_has_no_date_is_not_in_service() {
+    let mut cost = equipment("2026-04-01", 5_000, Some("2026-04-02"));
+    cost.date = "not a date".into();
+    let a = assets(&[business(0, vec![cost])]);
+    assert_eq!(a.len(), 1);
+    assert_eq!(a[0].in_service, None);
 }
 
 fn elect_179(mut c: BusinessCost) -> BusinessCost {
