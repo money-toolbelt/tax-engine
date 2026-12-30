@@ -558,6 +558,33 @@ mod tests {
         assert!(is_figure_path("sourcesx"));
     }
 
+    /// A business's facts never read as figures, even when they parse as
+    /// money (a business-use percent, a numeric description); its income
+    /// and each cost's amount do.
+    #[test]
+    fn only_a_business_s_money_is_a_figure() {
+        let s = json!({
+            "businesses": [{
+                "name": "2026",
+                "began": "2026-03-01",
+                "gross_receipts": "1000",
+                "costs": [{
+                    "date": "2026-03-02", "amount": "40", "category": "office",
+                    "business_use": "62.5", "description": "123"
+                }]
+            }]
+        });
+        let paths: Vec<String> = figures(&s).into_iter().map(|f| f.path).collect();
+        assert_eq!(
+            paths,
+            ["businesses.0.gross_receipts", "businesses.0.costs.0.amount"]
+        );
+        assert!(!is_figure_path("businesses.0.costs.0.business_use"));
+        // The election years are facts, though each is a number.
+        assert!(!is_figure_path("businesses.0.de_minimis_years.0"));
+        assert!(is_figure_path("businesses.1.other_income"));
+    }
+
     fn sample() -> Value {
         json!({
             "schema": "estimate-scenario/v1",

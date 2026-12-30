@@ -33,9 +33,17 @@ pub fn params(year: u16) -> Result<String, JsError> {
         .ok_or_else(|| JsError::new(&format!("no parameters for tax year {year}")))
 }
 
+/// The rules catalog (`params/rules.json`): every rule's plain-English
+/// explanation and citations, for guidance shown before any figure exists.
+#[wasm_bindgen]
+pub fn rules() -> String {
+    tax_core::estimate::rules::RULES_JSON.to_string()
+}
+
 /// The year's estimate (`tax-estimate/v1`), as `tax estimate --json --year
 /// <tax_year> --as-of <as_of>` printed it, plus the fields tax-engine adds
-/// (`realized.by_month` and `realized.breakdown`, see the README). `as_of`
+/// (`realized.by_month`, `realized.breakdown`, `income.schedule_c_net`,
+/// `business` and `form_4562`, see the README). `as_of`
 /// is an ISO date; it is also the "today" the predecessor read from the
 /// clock.
 #[wasm_bindgen]

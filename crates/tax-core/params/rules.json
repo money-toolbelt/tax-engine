@@ -1,0 +1,407 @@
+{
+  "note": "Plain-English guidance for the rules the engine applies, each with its citation. Year-independent: a rule whose dollar figures change by year names the params block that holds them (`params`), and the figures themselves live in params/ty<Y>.json. Surfaces (the CLI, the desktop app, the phone portal) show `explanation` as a tooltip or info note and link `url`. Committable: no personal data.",
+  "rules": [
+    {
+      "id": "schedule_c",
+      "topic": "business",
+      "title": "Schedule C: profit or loss from a business",
+      "explanation": "A business you own yourself, without a corporation or partnership, is reported on Schedule C. Its net profit or loss (line 31) is income on Schedule 1 line 3 and Form 1040 line 8, alongside your wages and investments. Each business gets its own Schedule C; on a joint return each spouse reports their own.",
+      "citation": [
+        {
+          "text": "IRC § 61(a)(2), § 162(a)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/61"
+        },
+        {
+          "text": "Instructions for Schedule C (Form 1040)",
+          "url": "https://www.irs.gov/instructions/i1040sc"
+        }
+      ]
+    },
+    {
+      "id": "schedule_c.entity",
+      "topic": "business",
+      "title": "Sole proprietor or single-member LLC",
+      "explanation": "A single-member LLC that has not elected to be taxed as a corporation is disregarded for income tax: its owner reports it on Schedule C exactly like a sole proprietorship. The LLC protects you legally but changes nothing on the return.",
+      "citation": [
+        {
+          "text": "Treas. Reg. § 301.7701-2(c)(2), § 301.7701-3(b)(1)(ii)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/301.7701-2"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/businesses/small-businesses-self-employed/single-member-limited-liability-companies"
+        }
+      ]
+    },
+    {
+      "id": "schedule_c.ordinary_necessary",
+      "topic": "business",
+      "title": "Ordinary and necessary expenses",
+      "explanation": "A cost is deductible when it is common and accepted in your line of work and helpful and appropriate for it. Personal, living and family costs are not.",
+      "citation": [
+        {
+          "text": "IRC § 162(a), § 262",
+          "url": "https://www.law.cornell.edu/uscode/text/26/162"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p334"
+        }
+      ]
+    },
+    {
+      "id": "schedule_c.business_use",
+      "topic": "business",
+      "title": "Business-use share",
+      "explanation": "When something serves both the business and your personal life (a phone plan, a laptop, a car), only the business share is deductible. Record the share you can support, for example from a log of use; the rest is personal.",
+      "citation": [
+        {
+          "text": "IRC § 262",
+          "url": "https://www.law.cornell.edu/uscode/text/26/262"
+        },
+        {
+          "text": "Treas. Reg. § 1.162-1(a)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.162-1"
+        },
+        {
+          "text": "IRC § 274(d) for listed property",
+          "url": "https://www.law.cornell.edu/uscode/text/26/274"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p334"
+        }
+      ]
+    },
+    {
+      "id": "schedule_c.meals",
+      "topic": "business",
+      "title": "Business meals are 50% deductible",
+      "explanation": "Food and drink with a client, customer or business contact, or while traveling for business, is deductible at 50% of its business cost. Entertainment is not deductible at all.",
+      "citation": [
+        {
+          "text": "IRC § 274(a), § 274(k), § 274(n)(1)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/274"
+        },
+        {
+          "text": "Treas. Reg. § 1.274-12",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.274-12"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p463"
+        }
+      ]
+    },
+    {
+      "id": "schedule_c.timing",
+      "topic": "business",
+      "title": "A cost counts in the year it is paid",
+      "explanation": "On the cash method a cost is deducted in the year it is paid. A cost dated in another year is kept in the ledger but deducted only in its own year, except start-up costs and equipment, which follow their own rules.",
+      "citation": [
+        {
+          "text": "IRC § 461(a)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/461"
+        },
+        {
+          "text": "Treas. Reg. § 1.461-1(a)(1)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.461-1"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p538"
+        }
+      ]
+    },
+    {
+      "id": "schedule_c.loss",
+      "topic": "business",
+      "title": "A business loss offsets other income",
+      "explanation": "A net loss on Schedule C reduces your other income, such as wages, when you materially participate in the business and your money is at risk in it. Very large losses (over the excess business loss threshold) carry forward instead. A business run without a profit motive is a hobby, and its costs are not deductible.",
+      "citation": [
+        {
+          "text": "IRC § 469(h), § 465, § 461(l), § 183",
+          "url": "https://www.law.cornell.edu/uscode/text/26/469"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/instructions/i1040sc"
+        }
+      ]
+    },
+    {
+      "id": "sec195.startup",
+      "topic": "business",
+      "title": "Start-up costs",
+      "explanation": "Costs of investigating or creating a business before it begins operating (market research, advertising before opening, training, professional fees) are start-up costs. In the year the business begins you deduct up to $5,000, reduced by every dollar the total goes over $50,000. The rest is deducted evenly over 180 months, starting with the month the business began. Equipment bought before opening is not a start-up cost: it is depreciated from when the business starts using it.",
+      "citation": [
+        {
+          "text": "IRC § 195(b)(1), § 195(c)(1)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/195"
+        },
+        {
+          "text": "Treas. Reg. § 1.195-1",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.195-1"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/instructions/i4562"
+        }
+      ]
+    },
+    {
+      "id": "sec195.not_begun",
+      "topic": "business",
+      "title": "No deduction until the business begins",
+      "explanation": "Your business has not begun yet, so these start-up costs carry to the year it does. A business begins when it first functions as a going concern, usually when it first offers its goods or services for sale: not the first day of work toward it, and not the first purchase. In that year the first-year deduction and the 180-month amortization start. If you abandon the business before it begins, the costs become a loss in that year instead.",
+      "citation": [
+        {
+          "text": "IRC § 195(a), § 195(b)(1), § 195(c)(1)(A)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/195"
+        },
+        {
+          "text": "IRC § 165",
+          "url": "https://www.law.cornell.edu/uscode/text/26/165"
+        },
+        {
+          "text": "Richmond Television Corp. v. United States, 345 F.2d 901 (4th Cir. 1965)"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/instructions/i4562"
+        }
+      ]
+    },
+    {
+      "id": "sec195.organizational",
+      "topic": "business",
+      "title": "Forming an LLC or registering a business",
+      "explanation": "Organizational costs under § 248 belong to corporations, and § 709 to partnerships. A sole proprietorship or a single-member LLC has neither deduction. Costs of forming the LLC (the state filing fee, a registered agent, a lawyer drafting the operating agreement) must be capitalized, unless they total $5,000 or less. Paid before the business begins, they are treated here as start-up costs of creating the business, under § 195. Paid after it begins, they are deducted as other expenses, as long as they total $5,000 or less.",
+      "citation": [
+        {
+          "text": "IRC § 195(c)(1)(A)(ii), § 248, § 709",
+          "url": "https://www.law.cornell.edu/uscode/text/26/195"
+        },
+        {
+          "text": "Treas. Reg. § 1.263(a)-5(a)(6), § 1.263(a)-5(d)(3)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.263(a)-5"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/instructions/i4562"
+        }
+      ]
+    },
+    {
+      "id": "schedule_c.capital",
+      "topic": "business",
+      "title": "Equipment is capitalized",
+      "explanation": "Equipment that lasts more than a year (a computer, a camera, furniture) is a capital cost: it is recovered through depreciation, Section 179 or bonus depreciation from the year it is placed in service, not deducted when bought.",
+      "citation": [
+        {
+          "text": "IRC § 263(a)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/263"
+        },
+        {
+          "text": "Treas. Reg. § 1.263(a)-2",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.263(a)-2"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p946"
+        }
+      ]
+    },
+    {
+      "id": "equipment.placed_in_service",
+      "topic": "business",
+      "title": "Depreciation starts when equipment is placed in service",
+      "explanation": "Equipment is depreciated from the day it is ready and available for its job in the business, not the day it was ordered or paid for. Equipment bought before the business begins is a capital cost, not a start-up cost, and its depreciation, Section 179 and bonus depreciation start no earlier than the day the business begins.",
+      "citation": [
+        {
+          "text": "IRC § 167(a), § 195(c)(1)(B)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/167"
+        },
+        {
+          "text": "Treas. Reg. § 1.167(a)-11(e)(1), § 1.46-3(d)(1)(ii)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.167(a)-11"
+        },
+        {
+          "text": "Richmond Television Corp. v. United States, 345 F.2d 901 (4th Cir. 1965), vacated on other grounds, 382 U.S. 68 (1965), reaffirmed on remand, 354 F.2d 410 (4th Cir. 1965)"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p946"
+        }
+      ]
+    },
+    {
+      "id": "equipment.installments",
+      "topic": "business",
+      "title": "Installments count toward the purchase",
+      "explanation": "An item paid for in installments, or financed, has its full price as its basis from the day it is placed in service. Every installment belongs to the same item, whenever it is paid.",
+      "citation": [
+        {
+          "text": "IRC § 1012",
+          "url": "https://www.law.cornell.edu/uscode/text/26/1012"
+        },
+        {
+          "text": "Treas. Reg. § 1.1012-1(a)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.1012-1"
+        },
+        {
+          "text": "IRS Pub. 551",
+          "url": "https://www.irs.gov/publications/p551"
+        }
+      ]
+    },
+    {
+      "id": "sec179",
+      "topic": "business",
+      "title": "Section 179 expensing",
+      "explanation": "You can elect to deduct the business cost of equipment in full in the year it is placed in service, up to a yearly limit that shrinks when you buy a very large amount. The deduction cannot exceed your income from working (business profits plus wages); any excess carries forward to later years. A joint return shares one limit.",
+      "citation": [
+        {
+          "text": "IRC § 179(b)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/179"
+        },
+        {
+          "text": "Treas. Reg. § 1.179-2(b)(5), § 1.179-2(c)(1), (6)(iv)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.179-2"
+        },
+        {
+          "text": "Form 4562 Part I",
+          "url": "https://www.irs.gov/instructions/i4562"
+        }
+      ],
+      "params": "section_179"
+    },
+    {
+      "id": "sec179.business_use",
+      "topic": "business",
+      "title": "Section 179 needs more than 50% business use",
+      "explanation": "Section 179 is only available for property used more than half the time for business in the year it is placed in service. Below that, the item is depreciated instead. If business use later drops to half or less, part of the deduction is taken back.",
+      "citation": [
+        {
+          "text": "Treas. Reg. § 1.179-1(d)(1), § 1.179-1(e)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.179-1"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p946"
+        }
+      ]
+    },
+    {
+      "id": "bonus",
+      "topic": "business",
+      "title": "Bonus depreciation",
+      "explanation": "Equipment acquired after January 19, 2025 can be deducted 100% in the year it is placed in service, automatically, unless you elect out. Equipment acquired earlier (including under a binding contract signed earlier) gets the old phased-down rate: 20% when placed in service in 2026.",
+      "citation": [
+        {
+          "text": "IRC § 168(k)(1) as amended by P.L. 119-21 § 70301",
+          "url": "https://www.law.cornell.edu/uscode/text/26/168"
+        },
+        {
+          "text": "Notice 2026-11",
+          "url": "https://www.irs.gov/pub/irs-drop/n-26-11.pdf"
+        }
+      ]
+    },
+    {
+      "id": "bonus.elect_out",
+      "topic": "business",
+      "title": "Electing out of bonus depreciation",
+      "explanation": "You can choose not to take bonus depreciation for a whole class of property (all 5-year property, say) placed in service in a year, spreading the deduction over the recovery period instead. The election is made with a statement on the timely filed return and applies to every item in that class for that year.",
+      "citation": [
+        {
+          "text": "IRC § 168(k)(7)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/168"
+        },
+        {
+          "text": "Notice 2026-11 § 2.05",
+          "url": "https://www.irs.gov/pub/irs-drop/n-26-11.pdf"
+        }
+      ]
+    },
+    {
+      "id": "macrs.gds",
+      "topic": "business",
+      "title": "MACRS depreciation",
+      "explanation": "Cost not expensed is recovered over the property's class life: 5 years for computers and office machines, 7 for office furniture, using the IRS percentage tables. Under the half-year convention every item is treated as placed in service mid-year, so the first year takes a half year.",
+      "citation": [
+        {
+          "text": "IRC § 168(b)(1), (c), (d)(1)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/168"
+        },
+        {
+          "text": "Rev. Proc. 87-56"
+        },
+        {
+          "text": "IRS Pub. 946 Table A-1",
+          "url": "https://www.irs.gov/publications/p946"
+        }
+      ]
+    },
+    {
+      "id": "macrs.mid_quarter",
+      "topic": "business",
+      "title": "The mid-quarter convention",
+      "explanation": "If more than 40% of the year's equipment cost (after Section 179, before bonus) was placed in service in October to December, every item placed in service that year is treated as starting in the middle of its quarter. Late-year purchases then take less depreciation in the first year.",
+      "citation": [
+        {
+          "text": "IRC § 168(d)(3)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/168"
+        },
+        {
+          "text": "Treas. Reg. § 1.168(d)-1(b)(4), § 1.168(k)-2(g)(11)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.168(d)-1"
+        },
+        {
+          "text": "IRS Pub. 946 Tables A-2 to A-5",
+          "url": "https://www.irs.gov/publications/p946"
+        }
+      ]
+    },
+    {
+      "id": "listed.ads",
+      "topic": "business",
+      "title": "Listed property used half the time or less",
+      "explanation": "Cars, other vehicles and property of a type used for entertainment are listed property. When business use is 50% or less, they get no Section 179 or bonus depreciation and are depreciated straight line over a longer period. Keep a log: listed property needs records of its business use. Computers are no longer listed property.",
+      "citation": [
+        {
+          "text": "IRC § 280F(b)(1), § 280F(d)(4), § 274(d)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/280F"
+        },
+        {
+          "text": "IRC § 168(g)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/168"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/publications/p946"
+        }
+      ]
+    },
+    {
+      "id": "de_minimis",
+      "topic": "business",
+      "title": "The de minimis safe harbor",
+      "explanation": "If you elect it for the year, equipment costing $2,500 or less per item or invoice is deducted as an expense in the year paid instead of depreciated. You need an accounting practice in place at the start of the year of expensing such items, and you must attach a statement titled \"Section 1.263(a)-1(f) de minimis safe harbor election\" to the timely filed return. It then applies to every qualifying item that year.",
+      "citation": [
+        {
+          "text": "Treas. Reg. § 1.263(a)-1(f)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.263(a)-1"
+        },
+        {
+          "text": "Notice 2015-82",
+          "url": "https://www.irs.gov/pub/irs-drop/n-15-82.pdf"
+        },
+        {
+          "text": "IRS guidance",
+          "url": "https://www.irs.gov/businesses/small-businesses-self-employed/tangible-property-final-regulations"
+        }
+      ]
+    }
+  ]
+}

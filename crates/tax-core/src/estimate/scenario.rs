@@ -21,6 +21,7 @@ use crate::{dates, error::CliError};
 use serde::{Deserialize, Serialize};
 
 use super::amount::Amount;
+use super::business::Business;
 use super::FilingStatus;
 use crate::store::Store;
 
@@ -1246,6 +1247,12 @@ pub struct HouseholdFigures {
     /// `schedule_e_net_effective()`, alongside any bare `schedule_e_net`.
     #[serde(default)]
     pub schedule_e: Vec<ScheduleEProperty>,
+    /// Sole-proprietor businesses, one Schedule C each: income and a ledger
+    /// of dated, categorized costs the engine treats (an expense, a § 195
+    /// start-up cost, equipment). See `estimate::business` and
+    /// `estimate::schedule_c`.
+    #[serde(default)]
+    pub businesses: Vec<Business>,
     /// **Short-term** capital loss carried forward from the prior year, as a
     /// positive number (Schedule D line 6 / the Capital Loss Carryover Worksheet).
     /// Nets within short-term; the long-term carryover is `long_term_loss_carryforward`.
@@ -2356,6 +2363,7 @@ impl HouseholdFigures {
                 }
             }
         }
+        super::business::validate_all(&self.businesses, label)?;
         for (i, student) in self.credits.students.iter().enumerate() {
             for (field, value) in [
                 ("qualified_expenses", student.qualified_expenses),
@@ -2550,6 +2558,9 @@ impl HouseholdFigures {
                 }
             }
         }
+        for business in &mut self.businesses {
+            business.canonicalize_dates();
+        }
         if let Some(ira) = self.ira.as_mut() {
             ira.taxpayer.canonicalize_dates();
             if let Some(spouse) = ira.spouse.as_mut() {
@@ -2685,6 +2696,17 @@ impl FilingSplit {
             unlinked_interest: a.unlinked_interest + b.unlinked_interest,
             schedule_e_net: a.schedule_e_net + b.schedule_e_net,
             schedule_e: a.schedule_e.iter().chain(&b.schedule_e).cloned().collect(),
+            // Spouse B's own businesses are the joint return's spouse's (and
+            // a B-side `spouse` business is spouse A's).
+            businesses: a
+                .businesses
+                .iter()
+                .cloned()
+                .chain(b.businesses.iter().cloned().map(|mut biz| {
+                    biz.owner = biz.owner.swapped();
+                    biz
+                }))
+                .collect(),
             short_term_loss_carryforward: a.short_term_loss_carryforward
                 + b.short_term_loss_carryforward,
             long_term_loss_carryforward: a.long_term_loss_carryforward

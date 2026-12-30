@@ -10,11 +10,16 @@ use serde_json::{json, Value};
 
 use crate::estimate::amount::{percent, Amount};
 use crate::estimate::annualized::{Annualized, Penalty};
+use crate::estimate::business::EntityForm;
 use crate::estimate::credits::{DependentCare, Education};
 use crate::estimate::depreciation::{percent_label, WorksheetDepreciation};
 use crate::estimate::engine::{Actc, Installment, PlannedWithholding, SaleOutcome};
+use crate::estimate::equipment::AssetYear;
+use crate::estimate::equipment::Equipment;
 use crate::estimate::form_4797::Section1231;
+use crate::estimate::rules::{self, Rule};
 use crate::estimate::scenario::{Scenario, ScheduleEProperty};
+use crate::estimate::schedule_c::{BusinessResult, CostTreatment, StartupCosts, Treatment};
 use crate::estimate::state_ma::MaEstimate;
 use crate::estimate::Estimate;
 use crate::provenance;
@@ -463,7 +468,239 @@ pub(super) fn dto(e: &Estimate, year: u16, scenario_path: &str) -> Value {
     dto["safe_harbor"]["explain"]["projected_withholding"]["retirement"] =
         json!(sh.explain.projected_withholding.retirement.money());
     dto["ira_8606"] = json!(ira_8606);
+    // Schedule 1 line 3 and 1040 line 8: every business's line 31. Each
+    // Schedule C behind it is a top-level `business[]` entry with the rules
+    // it applied (money-toolbelt/tax-engine#24).
+    dto["income"]["schedule_c_net"] = json!(e.schedule_c.net.money());
+    let eq = &e.schedule_c.equipment;
+    dto["business"] = json!(e
+        .schedule_c
+        .businesses
+        .iter()
+        .map(|b| business_value(b, eq))
+        .collect::<Vec<Value>>());
+    // Form 4562 across every business: the § 179 limits and the
+    // mid-quarter test (each business's own assets ride in its entry).
+    dto["form_4562"] = json!({
+        "section_179": eq.section_179.as_ref().map(|s| json!({
+            "limit": s.limit.money(),
+            "phaseout_threshold": s.phaseout_threshold.money(),
+            "suv_limit": s.suv_limit.money(),
+            "eligible_cost": s.eligible_cost.money(),
+            "dollar_limit": s.dollar_limit.money(),
+            "elected": s.elected.money(),
+            "business_income_limit": s.business_income_limit.money(),
+            "allowed": s.allowed.money(),
+            "carryover": s.carryover.money(),
+            "rule": "sec179",
+        })),
+        "mid_quarter": eq.mid_quarter.as_ref().map(|m| json!({
+            "fourth_quarter_basis": m.fourth_quarter_basis.money(),
+            "total_basis": m.total_basis.money(),
+            "applies": m.applies,
+            "rule": "macrs.mid_quarter",
+        })),
+    });
     dto
+}
+
+/// One business's Schedule C as DTO (money-toolbelt/tax-engine#24): its
+/// facts and status, line 7, the Part II lines, line 31, the § 195 pool,
+/// each ledger cost with the treatment the engine gave it, each equipment
+/// item, and the rules applied with the figure each produced.
+fn business_value(b: &BusinessResult, eq: &Equipment) -> Value {
+    let assets: Vec<&AssetYear> = eq
+        .assets
+        .iter()
+        .filter(|a| a.asset.business == b.index)
+        .collect();
+    json!({
+        "id": b.index.to_string(),
+        "name": b.name,
+        "entity": b.entity.as_str(),
+        "owner": b.owner.as_str(),
+        "begin_date": b.began,
+        "status": if b.begun { "begun" } else { "not_begun" },
+        "gross_receipts": b.gross_receipts.money(),
+        "returns_allowances": b.returns_allowances.money(),
+        "other_income": b.other_income.money(),
+        "gross_income": b.gross_income.money(),
+        "lines": b.lines.iter().map(|(line, amount)| json!({
+            "line": line,
+            "amount": amount.money(),
+        })).collect::<Vec<Value>>(),
+        "expenses": b.total_expenses.money(),
+        "net_profit": b.net_profit.money(),
+        "capital_costs": b.capital_costs.money(),
+        "startup": b.startup.as_ref().map(startup_value),
+        "costs": b.costs.iter().map(cost_value).collect::<Vec<Value>>(),
+        "assets": assets.iter().map(|a| asset_value(a)).collect::<Vec<Value>>(),
+        // Schedule SE and § 199A are not computed yet: null, not zero.
+        "se_tax": Value::Null,
+        "se_tax_deduction": Value::Null,
+        "qbi_deduction": Value::Null,
+        "rules": business_rules(b, &assets),
+    })
+}
+
+/// The rules one business applied, in catalog order, each with the figure
+/// it produced (`amount`, null when the rule sets no figure of its own) and
+/// the scenario paths behind it (`figures`).
+fn business_rules(b: &BusinessResult, assets: &[&AssetYear]) -> Value {
+    let i = b.index;
+    let cost_path = |j: usize| format!("businesses.{i}.costs.{j}.amount");
+    let mut acc: Vec<(&'static str, Option<Amount>, Vec<String>)> = Vec::new();
+    let mut add = |id: &'static str, amount: Option<Amount>, figures: Vec<String>| match acc
+        .iter_mut()
+        .find(|(have, _, _)| *have == id)
+    {
+        Some((_, have, paths)) => {
+            *have = match (*have, amount) {
+                (Some(x), Some(y)) => Some(x + y),
+                (x, y) => x.or(y),
+            };
+            for f in figures {
+                if !paths.contains(&f) {
+                    paths.push(f);
+                }
+            }
+        }
+        None => acc.push((id, amount, figures)),
+    };
+    let receipts = [
+        ("gross_receipts", b.gross_receipts),
+        ("returns_allowances", b.returns_allowances),
+        ("other_income", b.other_income),
+    ]
+    .iter()
+    .filter(|(_, v)| !v.is_zero())
+    .map(|(k, _)| format!("businesses.{i}.{k}"))
+    .collect();
+    add("schedule_c", Some(b.net_profit), receipts);
+    if b.entity == EntityForm::SingleMemberLlc {
+        add("schedule_c.entity", None, Vec::new());
+    }
+    if b.net_profit.is_negative() {
+        add("schedule_c.loss", Some(b.net_profit), Vec::new());
+    }
+    if let Some(s) = &b.startup {
+        let pool: Vec<String> = b
+            .costs
+            .iter()
+            .filter(|c| c.treatment == Treatment::StartUp)
+            .map(|c| cost_path(c.index))
+            .collect();
+        // Begun: this year's deduction. Not begun: the pool carried to the
+        // year the business begins.
+        let amount = if b.begun { s.deduction } else { s.remaining };
+        add(s.rule, Some(amount), pool);
+    }
+    for c in &b.costs {
+        let produced = (c.treatment == Treatment::Expense).then_some(c.deductible);
+        if c.treatment != Treatment::StartUp {
+            add(c.rule, produced, vec![cost_path(c.index)]);
+        }
+        if c.business_share.millionths() < 1_000_000 {
+            add("schedule_c.business_use", None, vec![cost_path(c.index)]);
+        }
+    }
+    for a in assets {
+        let rows: Vec<String> = a.asset.rows.iter().map(|&j| cost_path(j)).collect();
+        for &rule in &a.rules {
+            let amount = match rule {
+                "sec179" => Some(a.section_179_allowed),
+                "bonus" => Some(a.bonus),
+                "macrs.gds" | "listed.ads" => Some(a.depreciation),
+                _ => None,
+            };
+            add(rule, amount, rows.clone());
+        }
+    }
+    let order = |id: &str| rules::all().iter().position(|r| r.id == id);
+    acc.sort_by_key(|(id, _, _)| order(id));
+    json!(acc
+        .into_iter()
+        .filter_map(|(id, amount, figures)| {
+            let r = rules::get(id)?;
+            let mut v = rule_value(r);
+            v["amount"] = json!(amount.map(|a| a.money()));
+            v["figures"] = json!(figures);
+            Some(v)
+        })
+        .collect::<Vec<Value>>())
+}
+
+/// One asset's Form 4562 figures for the year, with the rules behind them.
+fn asset_value(a: &AssetYear) -> Value {
+    json!({
+        "item": a.asset.item,
+        "description": a.asset.description,
+        "rows": a.asset.rows,
+        "cost": a.asset.cost.money(),
+        "business_use": percent(a.asset.business_share),
+        "business_cost": a.asset.business_cost.money(),
+        "class": a.asset.class.as_str(),
+        "listed": a.asset.listed,
+        "method": a.method.as_str(),
+        "convention": a.convention.map(|c| c.as_str()),
+        "placed_in_service": a.placed_in_service,
+        "recovery_year": a.recovery_year,
+        "section_179_elected": a.section_179_elected.money(),
+        "section_179_allowed": a.section_179_allowed.money(),
+        "bonus_rate": percent(a.bonus_rate),
+        "bonus": a.bonus.money(),
+        "depreciable_basis": a.depreciable_basis.money(),
+        "percent": a.percent.map(|p| format!("{}.{:02}%", p / 100, p % 100)),
+        "depreciation": a.depreciation.money(),
+        "deduction": a.deduction.money(),
+        "rules": a.rules,
+    })
+}
+
+/// The § 195 pool: what it holds, this year's deduction, and what carries
+/// forward (all of it while the business has not begun).
+fn startup_value(s: &StartupCosts) -> Value {
+    json!({
+        "pool": s.pool.money(),
+        "began_month": s.began_month,
+        "first_year_allowed": s.first_year_allowed.money(),
+        "first_year_deduction": s.first_year_deduction.money(),
+        "amortizable": s.amortizable.money(),
+        "months_this_year": s.months_this_year,
+        "amortization": s.amortization.money(),
+        "deduction": s.deduction.money(),
+        "carried_forward": s.remaining.money(),
+        "rule": s.rule,
+    })
+}
+
+fn cost_value(c: &CostTreatment) -> Value {
+    json!({
+        "index": c.index,
+        "date": c.date,
+        "category": c.category.as_str(),
+        "description": c.description,
+        "amount": c.amount.money(),
+        "business_use": percent(c.business_share),
+        "business_amount": c.business_amount.money(),
+        "treatment": c.treatment.as_str(),
+        "deductible": c.deductible.money(),
+        "line": c.line,
+        "rule": c.rule,
+    })
+}
+
+/// One rule's guidance as DTO: the catalog entry, each citation with its
+/// link.
+pub(crate) fn rule_value(r: &Rule) -> Value {
+    json!({
+        "id": r.id,
+        "topic": r.topic,
+        "title": r.title,
+        "explanation": r.explanation,
+        "citation": r.citation,
+        "params": r.params,
+    })
 }
 
 /// The Schedule AI block of the DTO: the four columns (named by the form's

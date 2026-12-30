@@ -232,6 +232,9 @@ fn figure_bases(f: &HouseholdFigures) -> Vec<FigureBasis> {
         // The Schedule E figures, read through `schedule_e_net_effective`.
         schedule_e_net: _,
         schedule_e: _,
+        // Each business's profit is computed inside the engine from its
+        // ledger; it is named below, spread evenly.
+        businesses,
         // The qualified subsets of the ordinary dividends above.
         qualified_dividends: _,
         unlinked_qualified_dividends: _,
@@ -326,6 +329,17 @@ fn figure_bases(f: &HouseholdFigures) -> Vec<FigureBasis> {
     if rental_sale.is_some() {
         out.push(FigureBasis {
             field: "rental_sale",
+            basis: Basis::Prorated,
+            source: None,
+            through: None,
+            undated: Amount::ZERO,
+        });
+    }
+    // A business's profit or loss is computed from its ledger inside the
+    // engine too, and spread evenly like the sale's gain.
+    if !businesses.is_empty() {
+        out.push(FigureBasis {
+            field: "businesses",
             basis: Basis::Prorated,
             source: None,
             through: None,

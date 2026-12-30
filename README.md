@@ -51,6 +51,7 @@ date, and the predecessor's "today" is that date.
 | `version()` | this build's version |
 | `param_years()` | the tax years this build carries parameters for |
 | `params(year)` | the year's cited parameter file |
+| `rules()` | the rules catalog, `params/rules.json`: each rule's explanation and citations |
 
 `files_json` is a JSON object of data-root-relative path to file contents,
 for example `{"estimates/2026-scenario.json": "{…}"}`. A value may be the
@@ -128,6 +129,62 @@ money fields, since they are not chart series:
   lines add up exactly to `income.wages` and
   `payments.federal_withholding_ytd`; the parity test takes the field out,
   and a test of its own checks the sums on every household.
+
+### Small business (Schedule C)
+
+A scenario's `businesses[]` is a ledger per business. The engine computes
+each one's Schedule C and Form 4562. The shape was settled in
+[#24](https://github.com/money-toolbelt/tax-engine/issues/24).
+
+Input, per business: `name`, `entity` (`sole_proprietor` or
+`single_member_llc`; both file Schedule C), `owner` (`taxpayer` or
+`spouse`), `began`, `gross_receipts`, `returns_allowances`,
+`other_income`, `de_minimis_years`, `accounting_policy_since`, and
+`costs[]`. `began` is the day the business first functions as a going
+concern, usually when it first offers its goods or services: not the first
+work toward it, nor the first purchase. Each cost has a `date`, `amount`,
+`category` (one per Part II line, plus `equipment` and `organizational`),
+an optional `business_use` percent and `description`. Equipment also has
+`placed_in_service`, `item` (rows sharing one are one asset, such as
+installments), `recovery` (`five_year` or `seven_year`), `listed`,
+`section_179`, `bonus` (`false` elects out) and `acquired`.
+
+`began` sets the timing of every deduction:
+
+| Cost | Treatment |
+| --- | --- |
+| `equipment` | Form 4562, line 13: the de minimis safe harbor, then § 179, then bonus, then MACRS. Nothing starts before `began` |
+| Before `began` | the § 195 pool: $5,000 less the pool over $50,000 in the year the business begins, the rest over 180 months. Until it begins, nothing is deducted and the pool carries forward |
+| After `began`, in the year | a § 162 expense on its line (meals at 50%), times `business_use` |
+| Another year | deducted in its own year, not this one |
+
+Output:
+
+- `income.schedule_c_net`: every business's line 31. It is Schedule 1
+  line 3, and it is in 1040 line 8 and AGI.
+- `business[]`: one entry per business. Each has `id`, `name`,
+  `entity`, `owner`, `begin_date`, `status` (`begun` or `not_begun`), the
+  receipts, `gross_income`, `lines` (Part II), `expenses`, `net_profit`,
+  `startup` (the § 195 pool with `deduction` and `carried_forward`),
+  `costs` (each with its `treatment`, `deductible`, `line` and `rule`),
+  `assets` (each equipment item's § 179, bonus, MACRS, convention and
+  deduction), and `se_tax`, `se_tax_deduction` and `qbi_deduction`
+  (`null` until those are computed). Its `rules` list holds `{ id, topic,
+  title, explanation, citation: [{ text, url? }], params, amount, figures
+  }`: each rule the business applied, in catalog order, with the figure it
+  produced and the scenario paths behind that figure.
+- `form_4562`: the year's § 179 limits (dollar limit, phase-down,
+  business-income limit, carryover) and the mid-quarter test, across
+  every business on the return.
+
+Money here uses the predecessor's `{ "amount", "currency" }` objects. The
+rules catalog is `crates/tax-core/params/rules.json`. Every citation links
+to law.cornell.edu or irs.gov, except a court case. The § 179 limits are
+the `section_179` block of each year's parameters.
+
+Not computed yet: Schedule SE, the § 199A deduction, cost of goods sold,
+the home office, the standard mileage rate and the § 461(l) limit. The
+parity test takes these three fields out before it compares.
 
 ## Parity with the predecessor
 
