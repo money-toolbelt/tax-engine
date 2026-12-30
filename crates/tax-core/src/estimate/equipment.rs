@@ -283,6 +283,10 @@ pub struct Context<'a> {
 
 /// The assets of every business, in ledger order (an item where its first
 /// row is). Pure assembly: the de minimis decision is [`de_minimis`]'s.
+///
+/// Reads a validated ledger (`Business::validate` refuses an unreadable
+/// date); a row whose date still does not parse is left out rather than
+/// dated to a year it was not paid in.
 pub fn assets(businesses: &[Business]) -> Vec<Asset> {
     let mut out: Vec<Asset> = Vec::new();
     for (i, b) in businesses.iter().enumerate() {
@@ -291,7 +295,10 @@ pub fn assets(businesses: &[Business]) -> Vec<Asset> {
             if cost.category != CostCategory::Equipment {
                 continue;
             }
-            let date = parse_date(&cost.date).unwrap_or((0, 1, 1));
+            let Some(date) = parse_date(&cost.date) else {
+                debug_assert!(false, "unvalidated ledger date {:?}", cost.date);
+                continue;
+            };
             if let Some(item) = &cost.item {
                 if let Some(a) = out.iter_mut().find(|a| a.business == i && a.item == *item) {
                     a.rows.push(j);
@@ -354,11 +361,23 @@ pub fn de_minimis(
             .iter()
             .filter_map(|&j| parse_date(&b.costs[j].date))
             .collect();
+        if paid.len() != a.rows.len() {
+            warnings.push((
+                "de_minimis_date_unreadable",
+                format!(
+                    "businesses[{}] item `{}`: a row's date does not read as YYYY-MM-DD, so \
+                     the year it was paid is unknown and the de minimis safe harbor is not \
+                     applied",
+                    a.business, a.item
+                ),
+            ));
+            continue;
+        }
         let Some(&(year, _, _)) = paid.first() else {
             continue;
         };
         let elected = u16::try_from(year).is_ok_and(|y| b.de_minimis_years.contains(&y));
-        if paid.len() != a.rows.len() || paid.iter().any(|d| d.0 != year) || !elected {
+        if paid.iter().any(|d| d.0 != year) || !elected {
             continue;
         }
         let Some(began) = b.began_date() else {

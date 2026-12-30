@@ -34,12 +34,16 @@ fn business(receipts: i64, costs: Vec<BusinessCost>) -> Business {
 }
 
 fn run(b: &[Business], year: i64, wages: i64) -> ScheduleC {
+    run_as(FilingStatus::Single, b, year, wages)
+}
+
+fn run_as(status: FilingStatus, b: &[Business], year: i64, wages: i64) -> ScheduleC {
     let p = params();
     schedule_c::compute(
         b,
         year,
         &Context {
-            status: FilingStatus::Single,
+            status,
             wages: d(wages),
             section_179: &p.section_179.value,
         },
@@ -328,7 +332,206 @@ fn equipment_not_yet_in_service_deducts_nothing_and_is_named() {
 }
 
 #[test]
-fn every_rule_an_asset_can_name_is_in_the_catalog() {
+fn de_minimis_names_an_item_whose_row_date_does_not_read() {
+    let mut b = business(0, vec![equipment("2026-04-01", 500, Some("2026-04-02"))]);
+    b.de_minimis_years = vec![2026];
+    b.accounting_policy_since = Some("2025-12-01".into());
+    let mut a = assets(std::slice::from_ref(&b));
+    // The ledger changes under the assembled asset (validation skipped).
+    b.costs[0].date = "not a date".into();
+    let mut notes = Vec::new();
+    de_minimis(std::slice::from_ref(&b), &mut a, &mut notes);
+    assert_eq!(a[0].de_minimis_year, None);
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].0, "de_minimis_date_unreadable");
+    assert!(notes[0].1.contains("costs[0]"), "{}", notes[0].1);
+}
+
+fn elect_179(mut c: BusinessCost) -> BusinessCost {
+    c.section_179 = true;
+    c
+}
+
+fn codes(c: &ScheduleC) -> Vec<&'static str> {
+    c.equipment.warnings.iter().map(|(code, _)| *code).collect()
+}
+
+#[test]
+fn the_section_179_limit_falls_dollar_for_dollar_over_the_threshold() {
+    // 2026: 2,560,000, less the cost over 4,090,000. A 4,100,000 item
+    // leaves 2,550,000 of room; the rest takes bonus.
+    let c = run(
+        &[business(
+            0,
+            vec![elect_179(equipment(
+                "2026-03-01",
+                4_100_000,
+                Some("2026-03-01"),
+            ))],
+        )],
+        2026,
+        10_000_000,
+    );
+    let y = c.equipment.section_179.as_ref().unwrap();
+    assert_eq!(y.eligible_cost, d(4_100_000));
+    assert_eq!(y.dollar_limit, d(2_550_000));
+    assert_eq!(y.allowed, d(2_550_000));
+    let a = &c.equipment.assets[0];
+    assert_eq!(a.bonus, d(1_550_000));
+    assert!(codes(&c).contains(&"section_179_dollar_limit"));
+}
+
+#[test]
+fn a_joint_return_shares_one_limit_and_separate_returns_take_half() {
+    // MFJ: two spouses' 2,000,000 items share the 2,560,000.
+    let mut theirs = business(
+        0,
+        vec![elect_179(equipment(
+            "2026-03-01",
+            2_000_000,
+            Some("2026-03-01"),
+        ))],
+    );
+    theirs.owner = crate::estimate::business::BusinessOwner::Spouse;
+    let mine = business(
+        0,
+        vec![elect_179(equipment(
+            "2026-03-01",
+            2_000_000,
+            Some("2026-03-01"),
+        ))],
+    );
+    let joint = run_as(FilingStatus::Mfj, &[mine.clone(), theirs], 2026, 10_000_000);
+    let y = joint.equipment.section_179.as_ref().unwrap();
+    assert_eq!(y.limit, d(2_560_000));
+    assert_eq!(joint.equipment.assets[0].section_179_allowed, d(2_000_000));
+    assert_eq!(joint.equipment.assets[1].section_179_allowed, d(560_000));
+    // MFS: half the limit and half the threshold.
+    let separate = run_as(FilingStatus::Mfs, &[mine], 2026, 10_000_000);
+    let y = separate.equipment.section_179.as_ref().unwrap();
+    assert_eq!(y.limit, d(1_280_000));
+    assert_eq!(y.phaseout_threshold, d(2_045_000));
+    assert_eq!(y.allowed, d(1_280_000));
+}
+
+#[test]
+fn an_election_out_of_bonus_is_named_and_flagged_when_a_class_disagrees() {
+    let c = run(
+        &[business(
+            0,
+            vec![
+                no_bonus(equipment("2026-03-01", 1_000, Some("2026-03-01"))),
+                equipment("2026-03-01", 1_000, Some("2026-03-01")),
+            ],
+        )],
+        2026,
+        0,
+    );
+    assert!(c.equipment.assets[0].rules.contains(&"bonus.elect_out"));
+    assert!(c.equipment.assets[1].rules.contains(&"bonus"));
+    assert!(codes(&c).contains(&"bonus_election_inconsistent"));
+}
+
+#[test]
+fn listed_property_names_the_limits_it_does_not_model() {
+    let mut car = equipment("2026-03-01", 30_000, Some("2026-03-01"));
+    car.listed = true;
+    car.business_use = Some("80".into());
+    let c = run(&[business(0, vec![car])], 2026, 0);
+    assert_eq!(c.equipment.assets[0].method, Method::Gds);
+    assert!(codes(&c).contains(&"listed_property_limits_not_modeled"));
+}
+
+#[test]
+fn the_mid_quarter_test_runs_across_every_business() {
+    // Alone, the second business's property is all in Q4; with the first's
+    // 10,000 in Q1 the return's Q4 share is 2,000 of 12,000.
+    let early = business(
+        0,
+        vec![no_bonus(equipment(
+            "2026-02-01",
+            10_000,
+            Some("2026-02-01"),
+        ))],
+    );
+    let late = business(
+        0,
+        vec![no_bonus(equipment("2026-11-01", 2_000, Some("2026-11-01")))],
+    );
+    let both = run(&[early, late.clone()], 2026, 0);
+    let mq = both.equipment.mid_quarter.as_ref().unwrap();
+    assert_eq!(mq.total_basis, d(12_000));
+    assert!(!mq.applies);
+    assert_eq!(
+        both.equipment.assets[1].convention,
+        Some(Convention::HalfYear)
+    );
+    let alone = run(&[late], 2026, 0);
+    assert!(alone.equipment.mid_quarter.as_ref().unwrap().applies);
+}
+
+#[test]
+fn a_later_year_assumes_section_179_was_taken_in_full() {
+    let mut b = business(
+        0,
+        vec![elect_179(equipment(
+            "2026-03-01",
+            5_000,
+            Some("2026-03-01"),
+        ))],
+    );
+    b.began = Some("2026-01-01".into());
+    let next = run(&[b], 2027, 0);
+    let a = &next.equipment.assets[0];
+    assert_eq!(a.recovery_year, 2);
+    assert_eq!(a.section_179_elected, d(5_000));
+    assert_eq!(a.depreciable_basis, Amount::ZERO);
+    assert_eq!(a.deduction, Amount::ZERO);
+}
+
+/// Every rule id the assets of these scenarios emit is in the catalog, and
+/// together they emit every equipment rule.
+#[test]
+fn every_rule_an_asset_emits_is_in_the_catalog() {
+    let mut listed = equipment("2026-03-01", 10_000, Some("2026-03-01"));
+    listed.listed = true;
+    listed.business_use = Some("40".into());
+    let mut item_a = elect_179(equipment("2026-02-01", 1_500, Some("2026-03-01")));
+    item_a.item = Some("camera".into());
+    let mut item_b = item_a.clone();
+    item_b.date = "2026-05-01".into();
+    let mut half_use = elect_179(equipment("2026-03-01", 2_000, Some("2026-03-01")));
+    half_use.business_use = Some("50".into());
+    let mut small = business(0, vec![equipment("2026-04-01", 900, Some("2026-04-01"))]);
+    small.de_minimis_years = vec![2026];
+    small.accounting_policy_since = Some("2025-01-01".into());
+    let scenarios = [
+        vec![business(0, vec![listed])],
+        vec![business(0, vec![item_a, item_b])],
+        vec![business(0, vec![half_use])],
+        vec![small],
+        vec![business(
+            0,
+            vec![
+                no_bonus(equipment("2026-02-01", 1_000, Some("2026-02-01"))),
+                no_bonus(equipment("2026-11-01", 9_000, Some("2026-11-01"))),
+            ],
+        )],
+    ];
+    let mut seen: Vec<&str> = Vec::new();
+    for s in &scenarios {
+        for a in &run(s, 2026, 1_000_000).equipment.assets {
+            for r in &a.rules {
+                assert!(
+                    crate::estimate::rules::get(r).is_some(),
+                    "rule {r} missing from params/rules.json"
+                );
+                if !seen.contains(r) {
+                    seen.push(r);
+                }
+            }
+        }
+    }
     for id in [
         "equipment.placed_in_service",
         "equipment.installments",
@@ -341,20 +544,6 @@ fn every_rule_an_asset_can_name_is_in_the_catalog() {
         "listed.ads",
         "de_minimis",
     ] {
-        assert!(
-            crate::estimate::rules::get(id).is_some(),
-            "rule {id} missing from params/rules.json"
-        );
+        assert!(seen.contains(&id), "no scenario emits {id}");
     }
-}
-
-#[test]
-fn de_minimis_skips_an_item_with_an_unreadable_row_instead_of_panicking() {
-    let mut b = business(0, vec![equipment("not a date", 500, Some("2026-04-02"))]);
-    b.de_minimis_years = vec![2026];
-    b.accounting_policy_since = Some("2025-12-01".into());
-    let mut a = assets(std::slice::from_ref(&b));
-    let mut notes = Vec::new();
-    de_minimis(std::slice::from_ref(&b), &mut a, &mut notes);
-    assert_eq!(a[0].de_minimis_year, None);
 }
