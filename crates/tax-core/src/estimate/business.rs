@@ -40,6 +40,12 @@ pub struct Business {
     /// A human label for the business. Not used in the math.
     #[serde(default)]
     pub name: String,
+    /// A specified service trade or business (§ 199A(d)(2)): health, law,
+    /// accounting, consulting, financial services, performing arts,
+    /// athletics, or one whose principal asset is its owner's skill or
+    /// reputation. Its § 199A income phases out above the threshold.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sstb: bool,
     /// The legal form it is held in. Both forms file Schedule C.
     #[serde(default)]
     pub entity: EntityForm,

@@ -8,7 +8,7 @@
 
 use serde_json::{json, Value};
 
-use crate::estimate::amount::{percent, Amount};
+use crate::estimate::amount::{percent, Amount, Rate};
 use crate::estimate::annualized::{Annualized, Penalty};
 use crate::estimate::business::EntityForm;
 use crate::estimate::credits::{DependentCare, Education};
@@ -17,9 +17,13 @@ use crate::estimate::engine::{Actc, Installment, PlannedWithholding, SaleOutcome
 use crate::estimate::equipment::AssetYear;
 use crate::estimate::equipment::Equipment;
 use crate::estimate::form_4797::Section1231;
+use crate::estimate::qbi::{QbiBusiness, QbiDeduction};
 use crate::estimate::rules::{self, Rule};
 use crate::estimate::scenario::{Scenario, ScheduleEProperty};
-use crate::estimate::schedule_c::{BusinessResult, CostTreatment, StartupCosts, Treatment};
+use crate::estimate::schedule_c::{
+    BusinessResult, CostTreatment, ScheduleC, StartupCosts, Treatment,
+};
+use crate::estimate::schedule_se::ScheduleSe;
 use crate::estimate::state_ma::MaEstimate;
 use crate::estimate::Estimate;
 use crate::provenance;
@@ -287,6 +291,7 @@ pub(super) fn dto(e: &Estimate, year: u16, scenario_path: &str) -> Value {
                 "barred_mfs": e.adjustments.student_loan_interest.barred_mfs,
             },
             "total": e.adjustments.total.money(),
+            "self_employment_tax": e.adjustments.self_employment_tax.money(),
         },
         "deduction": {
             "standard": e.deduction.standard.money(),
@@ -477,8 +482,60 @@ pub(super) fn dto(e: &Estimate, year: u16, scenario_path: &str) -> Value {
         .schedule_c
         .businesses
         .iter()
-        .map(|b| business_value(b, eq))
+        .map(|b| business_value(b, eq, &e.schedule_c, &e.schedule_se, &e.qbi))
         .collect::<Vec<Value>>());
+    // Schedule SE per person and Form 8959 Part II: in `total_tax`, with
+    // half the tax in `adjustments.self_employment_tax`.
+    let se = &e.schedule_se;
+    dto["schedule_se"] = json!({
+        "people": se.people.iter().map(|p| json!({
+            "owner": p.owner.as_str(),
+            "net_profit": p.net_profit.money(),
+            "net_earnings": p.net_earnings.money(),
+            "self_employment_income": p.self_employment_income.money(),
+            "social_security_wages": p.social_security_wages.money(),
+            "social_security_wages_assumed": p.wages_assumed,
+            "wage_base_left": p.wage_base_left.money(),
+            "social_security_tax": p.social_security_tax.money(),
+            "medicare_tax": p.medicare_tax.money(),
+            "tax": p.tax.money(),
+            "deduction": p.deduction.money(),
+        })).collect::<Vec<Value>>(),
+        "tax": se.tax.money(),
+        "deduction": se.deduction.money(),
+        "additional_medicare": {
+            "self_employment_income": se.additional_medicare.self_employment_income.money(),
+            "threshold_left": se.additional_medicare.threshold_left.money(),
+            "over_threshold": se.additional_medicare.over_threshold.money(),
+            "tax": se.additional_medicare.tax.money(),
+        },
+    });
+    // § 199A: 1040 line 13, off taxable income.
+    let q = &e.qbi;
+    dto["qbi"] = json!({
+        "taxable_income": q.taxable_income.money(),
+        "threshold": q.threshold.money(),
+        "phase_in_range": q.phase_in_range.money(),
+        "over_threshold": q.over_threshold.money(),
+        "net_capital_gain": q.net_capital_gain.money(),
+        "businesses": q.businesses.iter().map(|b| json!({
+            "index": b.index,
+            "sstb": b.sstb,
+            "applicable_share": percent(b.applicable_share),
+            "qbi": b.qbi.money(),
+            "w2_wages": b.w2_wages.money(),
+            "ubia": b.ubia.money(),
+            "netted_qbi": b.netted_qbi.money(),
+            "wage_limit": b.wage_limit.map(|w| w.money()),
+            "component": b.component.money(),
+            "deduction": b.deduction.money(),
+        })).collect::<Vec<Value>>(),
+        "combined": q.combined.money(),
+        "income_cap": q.income_cap.money(),
+        "minimum_applied": q.minimum_applied,
+        "deduction": q.deduction.money(),
+        "loss_carryforward": q.loss_carryforward.money(),
+    });
     // Form 4562 across every business: the § 179 limits and the
     // mid-quarter test (each business's own assets ride in its entry).
     dto["form_4562"] = json!({
@@ -508,7 +565,23 @@ pub(super) fn dto(e: &Estimate, year: u16, scenario_path: &str) -> Value {
 /// facts and status, line 7, the Part II lines, line 31, the § 195 pool,
 /// each ledger cost with the treatment the engine gave it, each equipment
 /// item, and the rules applied with the figure each produced.
-fn business_value(b: &BusinessResult, eq: &Equipment) -> Value {
+fn business_value(
+    b: &BusinessResult,
+    eq: &Equipment,
+    c: &ScheduleC,
+    se: &ScheduleSe,
+    qbi: &QbiDeduction,
+) -> Value {
+    let q = qbi.businesses.iter().find(|q| q.index == b.index);
+    // The business's share of its owner's Schedule SE, by its share of the
+    // owner's profits; `None` (null) when the owner owes none to share.
+    let profits: Amount = c
+        .businesses
+        .iter()
+        .filter(|x| x.owner == b.owner && x.net_profit.is_positive())
+        .map(|x| x.net_profit)
+        .sum();
+    let se_share = se.business_share(b.owner, b.net_profit, profits);
     let assets: Vec<&AssetYear> = eq
         .assets
         .iter()
@@ -535,18 +608,25 @@ fn business_value(b: &BusinessResult, eq: &Equipment) -> Value {
         "startup": b.startup.as_ref().map(startup_value),
         "costs": b.costs.iter().map(cost_value).collect::<Vec<Value>>(),
         "assets": assets.iter().map(|a| asset_value(a)).collect::<Vec<Value>>(),
-        // Schedule SE and § 199A are not computed yet: null, not zero.
-        "se_tax": Value::Null,
-        "se_tax_deduction": Value::Null,
-        "qbi_deduction": Value::Null,
-        "rules": business_rules(b, &assets),
+        // Zero, not null, when its owner owes none: both are computed.
+        "se_tax": se_share.map_or(Amount::ZERO, |(t, _)| t).money(),
+        "se_tax_deduction": se_share.map_or(Amount::ZERO, |(_, d)| d).money(),
+        "qbi_deduction": q.map_or(Amount::ZERO, |q| q.deduction).money(),
+        "rules": business_rules(b, &assets, se_share, se, q, qbi),
     })
 }
 
 /// The rules one business applied, in catalog order, each with the figure
 /// it produced (`amount`, null when the rule sets no figure of its own) and
 /// the scenario paths behind it (`figures`).
-fn business_rules(b: &BusinessResult, assets: &[&AssetYear]) -> Value {
+fn business_rules(
+    b: &BusinessResult,
+    assets: &[&AssetYear],
+    se_share: Option<(Amount, Amount)>,
+    se: &ScheduleSe,
+    q: Option<&QbiBusiness>,
+    qbi: &QbiDeduction,
+) -> Value {
     let i = b.index;
     let cost_path = |j: usize| format!("businesses.{i}.costs.{j}.amount");
     let mut acc: Vec<(&'static str, Option<Amount>, Vec<String>)> = Vec::new();
@@ -614,6 +694,38 @@ fn business_rules(b: &BusinessResult, assets: &[&AssetYear]) -> Value {
                 _ => None,
             };
             add(rule, amount, rows.clone());
+        }
+    }
+    if let Some((tax, deduction)) = se_share.filter(|(t, _)| t.is_positive()) {
+        let net = vec![format!("businesses.{i}")];
+        add("se_tax", Some(tax), net.clone());
+        add("se_tax.deduction", Some(deduction), net.clone());
+        let person = se.people.iter().find(|p| p.owner == b.owner);
+        if person.is_some_and(|p| p.self_employment_income > p.wage_base_left) {
+            add("se_tax.wage_base", None, net.clone());
+        }
+        if se.additional_medicare.tax.is_positive() {
+            add("se_tax.additional_medicare", None, net);
+        }
+    }
+    if let Some(q) = q {
+        let net = vec![format!("businesses.{i}")];
+        if q.deduction.is_positive() || q.qbi.is_positive() {
+            add("qbi", Some(q.deduction), net.clone());
+        }
+        if q.wage_limit
+            .is_some_and(|w| w < Rate::from_millionths(200_000).apply(q.netted_qbi))
+        {
+            add("qbi.wage_limit", None, net.clone());
+        }
+        if q.sstb {
+            add("qbi.sstb", None, net.clone());
+        }
+        if q.qbi.is_negative() || qbi.loss_carryforward.is_positive() {
+            add("qbi.loss", None, net.clone());
+        }
+        if qbi.minimum_applied && q.deduction.is_positive() {
+            add("qbi.minimum", None, net);
         }
     }
     let order = |id: &str| rules::all().iter().position(|r| r.id == id);

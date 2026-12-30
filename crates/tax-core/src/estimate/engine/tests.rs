@@ -3305,10 +3305,80 @@ fn a_business_profit_is_line_8_income() {
         "2026-12-31",
     );
     assert_eq!(with.schedule_c.net, money("22944.44"));
-    assert_eq!(with.agi - without.agi, money("22944.44"));
     assert_eq!(with.gross_income - without.gross_income, money("22944.44"));
     let s = with.schedule_c.businesses[0].startup.as_ref().unwrap();
     assert_eq!(s.deduction, money("5055.56"));
+    // Schedule SE: 92.35% of 22,944.44 is 21,189.19; 12.4% and 2.9% of it
+    // are 2,627.46 and 614.49. Half (1,620.98) is an adjustment.
+    assert_eq!(with.schedule_se.tax, money("3241.95"));
+    assert_eq!(with.adjustments.self_employment_tax, money("1620.98"));
+    assert_eq!(with.agi - without.agi, money("21323.46"));
+    assert_eq!(
+        with.total_tax - without.total_tax - (with.tax.before_credits - without.tax.before_credits),
+        money("3241.95")
+    );
+}
+
+/// On a joint return the engine cannot tell whose box-1 wages are whose, so
+/// Schedule SE assumes no Social Security wages (the most tax) and says so
+/// when that could matter; a split scenario knows each spouse's.
+#[test]
+fn a_joint_return_assumes_no_social_security_wages_and_names_it() {
+    let p = params();
+    let e = compute(
+        &p,
+        &scenario(
+            r#"{"schema":"estimate-scenario/v1","filing_status":"mfj","wages":"100000",
+                "businesses":[{"began":"2025-01-01","gross_receipts":"150000"}]}"#,
+        ),
+        "2026-12-31",
+    );
+    let person = &e.schedule_se.people[0];
+    assert!(person.wages_assumed);
+    assert_eq!(person.social_security_wages, Amount::ZERO);
+    // 12.4% and 2.9% of 138,525, the whole of it under the wage base.
+    assert_eq!(e.schedule_se.tax, money("21194.33"));
+    assert!(codes(&e).contains(&"social_security_wages_assumed"));
+
+    let recorded = compute(
+        &p,
+        &scenario(
+            r#"{"schema":"estimate-scenario/v1","filing_status":"mfj","wages":"100000",
+                "social_security_wages":"100000",
+                "businesses":[{"began":"2025-01-01","gross_receipts":"150000"}]}"#,
+        ),
+        "2026-12-31",
+    );
+    // 184,500 − 100,000 leaves 84,500 of the base: 12.4% of it, plus 2.9%
+    // of 138,525.
+    assert_eq!(
+        recorded.schedule_se.people[0].wage_base_left,
+        dollars(84_500)
+    );
+    assert_eq!(recorded.schedule_se.tax, money("14495.23"));
+    assert!(!codes(&recorded).contains(&"social_security_wages_assumed"));
+}
+
+/// Half the self-employment tax comes off before the student-loan MAGI, as
+/// § 221(b)(2)(C) builds it from AGI.
+#[test]
+fn half_the_self_employment_tax_lowers_the_modified_agis() {
+    let p = params();
+    let e = compute(
+        &p,
+        &scenario(
+            r#"{"schema":"estimate-scenario/v1","filing_status":"single",
+                "student_loan_interest_paid":"1000",
+                "businesses":[{"began":"2025-01-01","gross_receipts":"50000"}]}"#,
+        ),
+        "2026-12-31",
+    );
+    let se_half = e.adjustments.self_employment_tax;
+    assert!(se_half.is_positive());
+    assert_eq!(
+        e.adjustments.student_loan_interest.magi,
+        dollars(50_000) - se_half
+    );
 }
 
 /// A Schedule C loss is nonpassive: it offsets wages in full, and the
@@ -3394,7 +3464,9 @@ fn a_split_side_s_business_belongs_to_that_spouse_on_the_joint_return() {
     let p = params();
     let (mfj, _, b) = split_estimates(&p, s.filing_split.as_ref().unwrap(), "2026-12-31");
     assert_eq!(mfj.schedule_c.net, dollars(1_000));
-    assert_eq!(mfj.agi, dollars(41_000));
+    // 41,000 less half the spouse's self-employment tax: 92.35% of 1,000 is
+    // 923.50; 12.4% and 2.9% of it are 114.51 and 26.78; half is 70.65.
+    assert_eq!(mfj.agi, money("40929.35"));
     assert_eq!(b.schedule_c.net, dollars(1_000));
 }
 
@@ -3419,19 +3491,19 @@ fn business_warnings_name_each_gap() {
         "business_formation_costs_over_de_minimis",
         "business_costs_after_year",
         "business_spouse_owner_not_joint",
-        "business_self_employment_tax_not_modeled",
         "business_equipment_not_in_service",
     ] {
         assert!(c.contains(&code), "{code} missing from {c:?}");
     }
-    // A profit too small for SE tax (net earnings under $400) raises none.
+    // A profit too small for SE tax owes none: 433.12 × 92.35% is 399.99
+    // (433.13 rounds to 400.00, enough).
     let small = compute(
         &p,
         &scenario(
             r#"{"schema":"estimate-scenario/v1","filing_status":"single",
-                "businesses":[{"began":"2026-01-01","gross_receipts":"433.13"}]}"#,
+                "businesses":[{"began":"2026-01-01","gross_receipts":"433.12"}]}"#,
         ),
         "2026-12-31",
     );
-    assert!(!codes(&small).contains(&"business_self_employment_tax_not_modeled"));
+    assert_eq!(small.schedule_se.tax, Amount::ZERO);
 }

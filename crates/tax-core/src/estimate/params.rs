@@ -415,6 +415,9 @@ pub struct Params {
     pub fica: Cited<Fica>,
     /// § 179: the expensing limit and its phase-out threshold for the year.
     pub section_179: Cited<Section179>,
+    /// § 199A: the qualified business income deduction's rate, threshold,
+    /// phase-in range and minimum.
+    pub qbi: Cited<Qbi>,
     /// § 2503(b): the gift tax annual exclusion — what `tax gifts` and the
     /// `tax next` gift rungs measure each donor-donee-year total against.
     pub gift_tax: Cited<GiftTax>,
@@ -485,6 +488,22 @@ pub struct Section179 {
     /// § 179(b)(5)(A): the cap on a heavy SUV's § 179 cost. Vehicles are
     /// not modeled; carried so the table is complete.
     pub suv_limit: Amount,
+}
+
+/// § 199A, per filing status where it varies.
+#[derive(Debug, Deserialize)]
+pub struct Qbi {
+    /// § 199A(a), (b)(2)(A): 20%.
+    pub rate: Rate,
+    /// § 199A(e)(2): taxable income (before the deduction) above which the
+    /// wage and property limit and the service-business exclusion phase in.
+    pub threshold: ByStatus<Amount>,
+    /// § 199A(b)(3)(B), (d)(3)(A): the width of the phase-in.
+    pub phase_in_range: ByStatus<Amount>,
+    /// § 199A(i): the minimum deduction, and the qualified business income
+    /// from active businesses it needs.
+    pub minimum_deduction: Amount,
+    pub minimum_qbi: Amount,
 }
 
 #[derive(Debug, Deserialize)]
@@ -703,6 +722,7 @@ impl Params {
                 self.fica.value.social_security_wage_base.is_pending(),
             ),
             ("section_179", self.section_179.is_pending()),
+            ("qbi", self.qbi.is_pending()),
             ("gift_tax", self.gift_tax.is_pending()),
         ]
         .into_iter()
@@ -1082,6 +1102,7 @@ mod tests {
             "payroll_withholding",
             "fica.social_security_wage_base",
             "section_179",
+            "qbi",
         ] {
             assert_eq!(confidence(name), Confidence::Pending, "{name}");
         }
@@ -1115,8 +1136,8 @@ mod tests {
         ] {
             assert_eq!(confidence(name), Confidence::Confirmed, "{name}");
         }
-        assert_eq!(catalog.blocks.len(), 33);
-        assert_eq!(catalog.pending().len(), 6);
+        assert_eq!(catalog.blocks.len(), 34);
+        assert_eq!(catalog.pending().len(), 7);
     }
 
     /// A pending figure must say what will confirm it, in every year, and a

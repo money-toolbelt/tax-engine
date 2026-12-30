@@ -912,5 +912,27 @@
     "source": "§ 179(b)(1), (b)(2), (b)(5)(A) as amended by OBBBA § 70306 and indexed under § 179(b)(6); Rev. Proc. 2025-32 § 4.24 (https://www.irs.gov/pub/irs-drop/rp-25-32.pdf)",
     "confidence": "confirmed",
     "note": "The § 179 deduction for property placed in service in tax years beginning in 2026: at most `limit`, reduced dollar for dollar by the cost of § 179 property placed in service over `phaseout_threshold`. A joint return is one taxpayer; married filing separately splits both figures 50/50 unless the spouses elect otherwise (§ 179(b)(4), Treas. Reg. § 1.179-2(b)(6)). `suv_limit` caps a heavy SUV's § 179 cost (not modeled: vehicles are not)."
+  },
+  "qbi": {
+    "source": "§ 199A(e)(2) as indexed, Rev. Proc. 2025-32 § 4.26 (https://www.irs.gov/pub/irs-drop/rp-25-32.pdf); § 199A(b)(3)(B), (d)(3)(A), (i) as amended by P.L. 119-21 § 70105",
+    "confidence": "confirmed",
+    "note": "The 20% deduction for qualified business income (§ 199A(a)). Above `threshold` (taxable income before the deduction) the W-2 wage and property limit phases in over `phase_in_range`, and a specified service business's income phases out over it. OBBBA widened the range to $75,000 ($150,000 joint) and added the minimum deduction: $400 for $1,000 or more of qualified business income from active businesses (§ 199A(i)), indexed after 2026.",
+    "value": {
+      "rate": "0.20",
+      "threshold": {
+        "mfj": "403500",
+        "mfs": "201775",
+        "single": "201750",
+        "hoh": "201750"
+      },
+      "phase_in_range": {
+        "mfj": "150000",
+        "mfs": "75000",
+        "single": "75000",
+        "hoh": "75000"
+      },
+      "minimum_deduction": "400",
+      "minimum_qbi": "1000"
+    }
   }
 }

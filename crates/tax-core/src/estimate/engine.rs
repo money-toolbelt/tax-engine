@@ -55,10 +55,12 @@ use super::foreign_tax::ForeignTaxCredit;
 use super::form_4797::Section1231;
 use super::form_8606::{self, Form8606};
 use super::params::{BracketSlice, Cited, Params};
+use super::qbi::QbiDeduction;
 use super::retirement::{self, HsaDeduction, IraDeduction, IraOwner};
 use super::scenario::{HouseholdFigures, RentalSale, Scenario, ScheduleEProperty};
 use super::schedule_c::{ScheduleC, Treatment};
 use super::schedule_e::PropertyKey;
+use super::schedule_se::ScheduleSe;
 use super::FilingStatus;
 
 /// A named gap or caveat attached to a result. `code` is stable for machine
@@ -470,6 +472,8 @@ pub struct PreferentialBand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaxBreakdown {
     pub taxable_income: Amount,
+    /// The § 199A deduction taken before `taxable_income` (1040 line 13).
+    pub qbi_deduction: Amount,
     pub ordinary_income: Amount,
     pub preferential_income: Amount,
     pub ordinary_tax: Amount,
@@ -646,6 +650,8 @@ pub struct StudentLoanDeduction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Adjustments {
     pub hsa: HsaDeduction,
+    /// Schedule 1 line 15: half the self-employment tax (§ 164(f)).
+    pub self_employment_tax: Amount,
     /// `None` when the scenario carries no `ira` block.
     pub ira: Option<IraDeduction>,
     pub student_loan_interest: StudentLoanDeduction,
@@ -906,6 +912,11 @@ pub struct Estimate {
     /// Each business's Schedule C; `schedule_c.net` is in gross income
     /// (Schedule 1 line 3, 1040 line 8).
     pub schedule_c: ScheduleC,
+    /// Schedule SE: in `total_tax` (Schedule 2 lines 4 and, through Form
+    /// 8959 Part II, 11), and half of it in `adjustments`.
+    pub schedule_se: ScheduleSe,
+    /// § 199A: off taxable income (1040 line 13).
+    pub qbi: QbiDeduction,
     pub capital: Capital,
     /// The § 469 passive-activity-loss treatment of `schedule_e_net`.
     pub passive: Passive,
@@ -1343,6 +1354,10 @@ pub fn compute_as(
     if schedule_c.equipment.section_179.is_some() {
         warn.note_pending("section_179", &params.section_179);
     }
+    let schedule_se = schedule_se(params, figures, status, &schedule_c, &mut warn);
+    // The adjustments taken before every modified AGI the engine keys on:
+    // the HSA deduction and half the self-employment tax (§ 164(f)). Neither
+    // is added back by § 469(i)(3)(F), § 219(g)(3)(A) or § 221(b)(2)(C).
     let section_1231_ordinary = section_1231.ordinary;
     let section_1231_loss = (-section_1231_ordinary).clamp_low();
     // § 469(g) applies only to a fully-taxable sale to an unrelated party; a
@@ -1361,6 +1376,7 @@ pub fn compute_as(
     if hsa.direct.is_positive() {
         warn.note_pending("hsa_limits", &params.hsa_limits);
     }
+    let early_adjustments = hsa.deductible + schedule_se.deduction;
     // Form 8606, first pass: the taxable IRA conversions and distributions
     // every MAGI before the IRA deduction counts (Pub 590-B Worksheet 1-1
     // where the contribution may not be fully deductible — see
@@ -1378,7 +1394,7 @@ pub fn compute_as(
             Amount::ZERO,
             schedule_c.net,
             disposition_releases,
-            hsa.deductible,
+            early_adjustments,
         );
         nonpassive_income(
             figures,
@@ -1388,7 +1404,7 @@ pub fn compute_as(
             Amount::ZERO,
             schedule_c.net,
         ) + passive_floor.agi_component()
-            - hsa.deductible
+            - early_adjustments
     } else {
         Amount::ZERO
     };
@@ -1418,7 +1434,7 @@ pub fn compute_as(
             ira_income,
             schedule_c.net,
             disposition_releases,
-            hsa.deductible,
+            early_adjustments,
         )
     };
     let gross_with = |ira_income: Amount, passive: &Passive| {
@@ -1440,7 +1456,7 @@ pub fn compute_as(
     let ira = retirement::ira_deduction(
         figures,
         status,
-        gross_with(ira_income_in_magi, &passive) - hsa.deductible,
+        gross_with(ira_income_in_magi, &passive) - early_adjustments,
         ira_pending.conversion_income(),
         total_wages,
         &params.ira.value,
@@ -1487,12 +1503,43 @@ pub fn compute_as(
     // gross income less the adjustments its rule takes first (the exclusions
     // the MAGI definitions add back — foreign earned income, savings-bond
     // interest, adoption benefits — are not modeled).
-    let adjustments = adjustments(params, figures, status, gross_income, hsa, ira, &mut warn);
+    let adjustments = adjustments(
+        params,
+        figures,
+        status,
+        gross_income,
+        hsa,
+        schedule_se.deduction,
+        ira,
+        &mut warn,
+    );
     // AGI can be negative (an NOL from large losses) — do not clamp; the
     // adjustment simply reduces it further, as the above-the-line rules allow.
     let agi = gross_income - adjustments.total;
 
     let deduction = deduction(params, figures, status, agi, &mut warn);
+    // § 199A on every Schedule C, from taxable income before it (1040 line
+    // 13 comes off line 11 less line 12).
+    let qbi = super::qbi::compute(
+        &schedule_c,
+        &schedule_se,
+        &figures
+            .businesses
+            .iter()
+            .map(|b| b.sstb)
+            .collect::<Vec<_>>(),
+        &super::qbi::Inputs {
+            params: &params.qbi.value,
+            status,
+            year: i64::from(params.tax_year),
+            taxable_income: agi - deduction.amount,
+            net_capital_gain: figures.qualified_dividends + capital.preferential_component,
+        },
+    );
+    qbi_warnings(&qbi, &mut warn);
+    if qbi.deduction.is_positive() {
+        warn.note_pending("qbi", &params.qbi);
+    }
     // The unrecaptured § 1250 slice left after the Form 4797 netting and the
     // lookback gets its own treatment in the worksheet below; without a sale
     // the slice is zero and nothing changes.
@@ -1504,6 +1551,7 @@ pub fn compute_as(
         &capital,
         agi,
         &deduction,
+        qbi.deduction,
         unrecaptured_1250,
     );
     // Form 6251 (simplified) — the AMT rides on top of the regular tax and,
@@ -1627,6 +1675,8 @@ pub fn compute_as(
         - education_nonrefundable
         - ctc.allowed
         + additional_medicare.liability
+        + schedule_se.tax
+        + schedule_se.additional_medicare.tax
         + niit.liability;
     let refundable_credits = ctc.additional.amount + aotc_refundable;
     let total_liability = total_tax - refundable_credits;
@@ -1717,6 +1767,8 @@ pub fn compute_as(
         schedule_e_net: figures.schedule_e_net_effective(),
         schedule_e: figures.schedule_e.clone(),
         schedule_c,
+        schedule_se,
+        qbi,
         capital,
         passive,
         section_1231_loss,
@@ -1749,6 +1801,90 @@ pub fn compute_as(
 }
 
 /// What the Schedule C computation assumed or left out, named per business.
+/// Schedule SE for the return, and the warning when a person's Social
+/// Security wages are assumed where they could change the tax.
+fn schedule_se(
+    params: &Params,
+    figures: &HouseholdFigures,
+    status: FilingStatus,
+    c: &ScheduleC,
+    warn: &mut Warnings,
+) -> ScheduleSe {
+    let joint = status == FilingStatus::Mfj;
+    let a = &params.additional_medicare_tax.value;
+    let se = super::schedule_se::compute(
+        c,
+        &super::schedule_se::Inputs {
+            fica: &params.fica.value,
+            social_security_wages: [
+                (BusinessOwner::Taxpayer, figures.social_security_wages),
+                (BusinessOwner::Spouse, figures.spouse_social_security_wages),
+            ],
+            // One earner: the box-1 wages are the filer's. Joint: whose they
+            // are is unknown, and zero leaves the most wage base to tax.
+            default_wages: [
+                (
+                    BusinessOwner::Taxpayer,
+                    if joint { Amount::ZERO } else { figures.wages },
+                ),
+                (BusinessOwner::Spouse, Amount::ZERO),
+            ],
+            additional_medicare_threshold: *a.threshold.get(status),
+            medicare_wages: figures.wages,
+            additional_medicare_rate: a.rate,
+        },
+    );
+    let base = params.fica.value.social_security_wage_base.value;
+    for p in &se.people {
+        // The assumption matters only when wages and self-employment income
+        // together could reach the wage base.
+        if p.wages_assumed
+            && p.self_employment_income.is_positive()
+            && figures.wages + p.self_employment_income > base
+        {
+            warn.push_joined(
+                "social_security_wages_assumed",
+                format!(
+                    "the {}'s Social Security wages (W-2 boxes 3 and 7) are not recorded, so \
+                     Schedule SE assumes {} of them; with {} of self-employment income the \
+                     {} wage base could be reached. Record `{}`",
+                    p.owner.as_str(),
+                    p.social_security_wages.money(),
+                    p.self_employment_income.money(),
+                    base.money(),
+                    match p.owner {
+                        BusinessOwner::Taxpayer => "social_security_wages",
+                        BusinessOwner::Spouse => "spouse_social_security_wages",
+                    }
+                ),
+            );
+        }
+    }
+    if se.tax.is_positive() {
+        warn.note_pending("fica", &params.fica);
+    }
+    if se.additional_medicare.tax.is_positive() {
+        warn.note_pending("additional_medicare_tax", &params.additional_medicare_tax);
+    }
+    se
+}
+
+/// A net business loss for § 199A carries to next year, which the engine
+/// does not read back in.
+fn qbi_warnings(q: &QbiDeduction, warn: &mut Warnings) {
+    if q.loss_carryforward.is_positive() {
+        warn.push(
+            "qbi_loss_carryforward",
+            format!(
+                "the businesses' qualified business income nets to a loss of {}: no § 199A \
+                 deduction this year, and the loss reduces next year's (§ 199A(c)(2)), which \
+                 the estimate does not carry",
+                q.loss_carryforward.money()
+            ),
+        );
+    }
+}
+
 fn schedule_c_warnings(c: &ScheduleC, status: FilingStatus, warn: &mut Warnings) {
     for (code, message) in &c.equipment.warnings {
         warn.push_joined(code, message.clone());
@@ -1784,19 +1920,6 @@ fn schedule_c_warnings(c: &ScheduleC, status: FilingStatus, warn: &mut Warnings)
                     ),
                 );
             }
-        }
-        if b.net_profit >= Amount::from_cents(43_314) {
-            // § 1402(b)(2): net earnings of $400 or more (line 31 × 92.35%)
-            // carry self-employment tax.
-            warn.push_joined(
-                "business_self_employment_tax_not_modeled",
-                format!(
-                    "{who}: its net profit of {} carries self-employment tax (Schedule SE, \
-                     about 15.3% of 92.35% of it) and a deduction of half of that, neither \
-                     of which is computed yet, so the total tax is understated",
-                    b.net_profit.money()
-                ),
-            );
         }
         let later = b
             .costs
@@ -2673,17 +2796,19 @@ fn passive_aggregate(
 /// student-loan deductions — and `compute_as` runs it between Form 8606's
 /// two passes). The student-loan phaseout keys on gross income less both
 /// (§ 221(b)(2)(C)).
+#[allow(clippy::too_many_arguments)]
 fn adjustments(
     params: &Params,
     figures: &HouseholdFigures,
     status: FilingStatus,
     gross_income: Amount,
     hsa: HsaDeduction,
+    self_employment_tax: Amount,
     ira: Option<IraDeduction>,
     warn: &mut Warnings,
 ) -> Adjustments {
     let ira_total = ira.as_ref().map_or(Amount::ZERO, |i| i.total);
-    let magi = gross_income - hsa.deductible - ira_total;
+    let magi = gross_income - hsa.deductible - self_employment_tax - ira_total;
     let paid = figures.student_loan_interest_paid;
     // MFS is barred (§ 221(e)(2)); its params are zeroed, but be explicit so the
     // bar doesn't depend on a param value being right.
@@ -2739,8 +2864,9 @@ fn adjustments(
     }
 
     Adjustments {
-        total: hsa.deductible + ira_total + deductible,
+        total: hsa.deductible + self_employment_tax + ira_total + deductible,
         hsa,
+        self_employment_tax,
         ira,
         student_loan_interest: StudentLoanDeduction {
             paid,
@@ -2835,6 +2961,7 @@ fn deduction(
 
 /// Ordinary tax from the bracket table, then preferential income stacked on
 /// top of it through the 0/15/20 bands.
+#[allow(clippy::too_many_arguments)]
 fn tax(
     params: &Params,
     figures: &HouseholdFigures,
@@ -2842,9 +2969,11 @@ fn tax(
     capital: &Capital,
     agi: Amount,
     deduction: &Deduction,
+    qbi_deduction: Amount,
     unrecaptured_1250: Amount,
 ) -> TaxBreakdown {
-    let taxable_income = (agi - deduction.amount).clamp_low();
+    // 1040 line 15: AGI less the standard or itemized deduction and § 199A.
+    let taxable_income = (agi - deduction.amount - qbi_deduction).clamp_low();
     let preferential_income =
         (figures.qualified_dividends + capital.preferential_component).min(taxable_income);
     let ordinary_income = taxable_income - preferential_income;
@@ -2928,6 +3057,7 @@ fn tax(
 
     TaxBreakdown {
         taxable_income,
+        qbi_deduction,
         ordinary_income,
         preferential_income,
         ordinary_tax,
@@ -3733,7 +3863,11 @@ fn scope_warnings(
         // sits below it. Compare on the pre-deduction figure, and read the top
         // rate from the bracket table rather than hardcoding it.
         let top_rate = params.top_rate(status);
-        if params.marginal_rate(status, tax.taxable_income + deduction.amount) == top_rate {
+        if params.marginal_rate(
+            status,
+            tax.taxable_income + deduction.amount + tax.qbi_deduction,
+        ) == top_rate
+        {
             warn.push(
                 "itemized_benefit_cap",
                 format!(

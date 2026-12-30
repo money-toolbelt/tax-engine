@@ -661,5 +661,28 @@
     "confidence": "pending",
     "confirm_with": "Rev. Proc. 2026-35, the § 179 section (read the primary text)",
     "note": "Transcribed 2026-12-30 from secondary summaries of Rev. Proc. 2026-35; the primary text was not read."
+  },
+  "qbi": {
+    "source": "§ 199A(e)(2) as indexed; Rev. Proc. 2026-35 § 3.28 (https://www.irs.gov/pub/irs-drop/rp-26-35.pdf), figures as reported by secondary summaries of it; § 199A(b)(3)(B), (d)(3)(A), (i) as amended by P.L. 119-21 § 70105",
+    "confidence": "pending",
+    "confirm_with": "Rev. Proc. 2026-35 § 3.28 (the threshold and the indexed § 199A(i) minimum deduction; read the primary text)",
+    "note": "The 20% deduction for qualified business income (§ 199A(a)). Above `threshold` (taxable income before the deduction) the W-2 wage and property limit phases in over `phase_in_range`, and a specified service business's income phases out over it. OBBBA widened the range to $75,000 ($150,000 joint) and added the minimum deduction: $400 for $1,000 or more of qualified business income from active businesses (§ 199A(i)), indexed after 2026. Transcribed 2026-12-30 from secondary summaries of Rev. Proc. 2026-35; the primary text was not read, and the 2027 minimum deduction is carried at its 2026 amount until it is.",
+    "value": {
+      "rate": "0.20",
+      "threshold": {
+        "mfj": "416600",
+        "mfs": "208325",
+        "single": "208300",
+        "hoh": "208300"
+      },
+      "phase_in_range": {
+        "mfj": "150000",
+        "mfs": "75000",
+        "single": "75000",
+        "hoh": "75000"
+      },
+      "minimum_deduction": "400",
+      "minimum_qbi": "1000"
+    }
   }
 }
