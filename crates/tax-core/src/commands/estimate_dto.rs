@@ -515,7 +515,7 @@ fn business_value(b: &BusinessResult, eq: &Equipment) -> Value {
         .filter(|a| a.asset.business == b.index)
         .collect();
     json!({
-        "id": b.index.to_string(),
+        "id": b.id,
         "name": b.name,
         "entity": b.entity.as_str(),
         "owner": b.owner.as_str(),

@@ -81,6 +81,9 @@ Beyond the predecessor's output, `estimate` adds these codes to
 - `amt_private_activity_not_checked`: income captures the AMT's
   private-activity check could not read.
 
+The Schedule C codes are listed under "Small business (Schedule C)"
+below.
+
 ### Fields added to `tax-estimate/v1`
 
 The estimate prints the predecessor's DTO, plus these optional fields.
@@ -136,7 +139,7 @@ A scenario's `businesses[]` is a ledger per business. The engine computes
 each one's Schedule C and Form 4562. The shape was settled in
 [#24](https://github.com/money-toolbelt/tax-engine/issues/24).
 
-Input, per business: `name`, `entity` (`sole_proprietor` or
+Input, per business: `id` (optional; see below), `name`, `entity` (`sole_proprietor` or
 `single_member_llc`; both file Schedule C), `owner` (`taxpayer` or
 `spouse`), `began`, `gross_receipts`, `returns_allowances`,
 `other_income`, `de_minimis_years`, `accounting_policy_since`, and
@@ -162,7 +165,13 @@ Output:
 
 - `income.schedule_c_net`: every business's line 31. It is Schedule 1
   line 3, and it is in 1040 line 8 and AGI.
-- `business[]`: one entry per business. Each has `id`, `name`,
+- `business[]`: one entry per business. `id` is the scenario's `id`
+  for the business when it has one (lowercase letters, digits, `-` and
+  `_`, unique in its list). Otherwise it is the business's position in
+  `businesses[]`, which changes when the list is reordered. On a joint
+  return built from a `filing_split`, spouse B's businesses follow spouse
+  A's. An id that both spouses use gets `-spouse_b` added to B's. Each
+  entry has `id`, `name`,
   `entity`, `owner`, `begin_date`, `status` (`begun` or `not_begun`), the
   receipts, `gross_income`, `lines` (Part II), `expenses`, `net_profit`,
   `startup` (the § 195 pool with `deduction` and `carried_forward`),
@@ -172,7 +181,9 @@ Output:
   (`null` until those are computed). Its `rules` list holds `{ id, topic,
   title, explanation, citation: [{ text, url? }], params, amount, figures
   }`: each rule the business applied, in catalog order, with the figure it
-  produced and the scenario paths behind that figure.
+  produced and the scenario paths behind that figure. Those paths
+  (`businesses.0.costs.3.amount`) are positional: they index the
+  scenario's lists as they stand.
 - `form_4562`: the year's § 179 limits (dollar limit, phase-down,
   business-income limit, carryover) and the mid-quarter test, across
   every business on the return.
@@ -181,6 +192,24 @@ Money here uses the predecessor's `{ "amount", "currency" }` objects. The
 rules catalog is `crates/tax-core/params/rules.json`. Every citation links
 to law.cornell.edu or irs.gov, except a court case. The § 179 limits are
 the `section_179` block of each year's parameters.
+
+Each assumption or gap is named in `warnings`:
+
+| Code | Means |
+| --- | --- |
+| `business_not_begun` | start-up costs wait for the business to begin; nothing is deducted this year |
+| `business_loss_assumed_deductible` | a loss is deducted against other income, assuming material participation, money at risk, a profit motive and a loss under § 461(l) |
+| `business_self_employment_tax_not_modeled` | a profit carries self-employment tax that is not computed yet |
+| `business_spouse_owner_not_joint` | a spouse's business on a return that is not joint |
+| `business_costs_after_year` | ledger rows dated after the tax year, not deducted |
+| `business_formation_costs_over_de_minimis` | organizational costs after the start total more than $5,000 |
+| `business_equipment_not_in_service` | equipment with no placed-in-service date in the year deducts nothing |
+| `section_179_needs_business_use` | § 179 elected on an item used 50% or less for business |
+| `section_179_dollar_limit` | the § 179 dollar limit left part of an item's cost unelected |
+| `section_179_carryover` | § 179 over the business-income limit carries forward |
+| `bonus_election_inconsistent` | items of one class and year differ on the election out of bonus |
+| `de_minimis_policy_missing` | the safe harbor is elected but the procedure was not in place by the start of the year |
+| `listed_property_limits_not_modeled` | listed property's § 280F caps and recapture are not modeled |
 
 Not computed yet: Schedule SE, the § 199A deduction, cost of goods sold,
 the home office, the standard mileage rate and the § 461(l) limit. The

@@ -30,6 +30,13 @@ use super::amount::{Amount, Rate};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Business {
+    /// A stable id for the business (`studio`): lowercase letters, digits,
+    /// `-` and `_`, unique in its list. The estimate's `business[].id` is
+    /// this, so a surface can key what it stores on it; absent, the
+    /// business's position in the list is the id, and it changes when the
+    /// list does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// A human label for the business. Not used in the math.
     #[serde(default)]
     pub name: String,
@@ -461,9 +468,47 @@ impl Business {
 /// Validate every business in a figure set; the error is a usage error
 /// naming the entry.
 pub fn validate_all(businesses: &[Business], label: &str) -> Result<(), CliError> {
+    let usage = |msg: String| CliError::Usage(format!("`{label}`: {msg}"));
+    let mut ids: Vec<&str> = Vec::new();
     for (i, b) in businesses.iter().enumerate() {
-        b.validate(&format!("businesses[{i}]"))
-            .map_err(|msg| CliError::Usage(format!("`{label}`: {msg}")))?;
+        b.validate(&format!("businesses[{i}]")).map_err(usage)?;
+        if let Some(id) = &b.id {
+            let ok = !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+            if !ok {
+                return Err(usage(format!(
+                    "businesses[{i}].id `{id}` must be lowercase letters, digits, `-` or `_`"
+                )));
+            }
+            if ids.contains(&id.as_str()) {
+                return Err(usage(format!("businesses[{i}].id `{id}` is used twice")));
+            }
+            ids.push(id);
+        }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(id: &str) -> Business {
+        Business {
+            id: Some(id.into()),
+            ..Business::default()
+        }
+    }
+
+    #[test]
+    fn an_id_is_a_unique_slug() {
+        assert!(validate_all(&[named("studio"), named("shop-2")], "s").is_ok());
+        let twice = validate_all(&[named("studio"), named("studio")], "s").unwrap_err();
+        assert!(twice.to_string().contains("used twice"), "{twice}");
+        let caps = validate_all(&[named("Studio")], "s").unwrap_err();
+        assert!(caps.to_string().contains("lowercase"), "{caps}");
+        assert!(validate_all(&[named("")], "s").is_err());
+    }
 }

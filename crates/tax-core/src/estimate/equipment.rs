@@ -354,8 +354,11 @@ pub fn de_minimis(
             .iter()
             .filter_map(|&j| parse_date(&b.costs[j].date))
             .collect();
-        let year = paid[0].0;
-        if paid.iter().any(|d| d.0 != year) || !b.de_minimis_years.contains(&(year as u16)) {
+        let Some(&(year, _, _)) = paid.first() else {
+            continue;
+        };
+        let elected = u16::try_from(year).is_ok_and(|y| b.de_minimis_years.contains(&y));
+        if paid.len() != a.rows.len() || paid.iter().any(|d| d.0 != year) || !elected {
             continue;
         }
         let Some(began) = b.began_date() else {
@@ -525,16 +528,17 @@ pub fn compute(assets: &[Asset], year: i64, ctx: &Context, nets_before: &[Amount
         }
     }
 
-    // The convention of each year something was placed in service.
-    let convention_for = |y: i64| -> Convention {
-        let placed: Vec<(&Asset, Amount)> = assets
-            .iter()
-            .zip(&elected)
-            .filter(|(a, _)| a.de_minimis_year.is_none())
-            .map(|(a, e)| (a, *e))
-            .collect();
-        if mid_quarter(y, &placed).applies {
-            Convention::MidQuarter(0)
+    // The convention of an item placed in service on `start`: mid-quarter,
+    // in its own quarter, when that year's property failed the 40% test.
+    let placed: Vec<(&Asset, Amount)> = assets
+        .iter()
+        .zip(&elected)
+        .filter(|(a, _)| a.de_minimis_year.is_none())
+        .map(|(a, e)| (a, *e))
+        .collect();
+    let convention_for = |start: Civil| -> Convention {
+        if mid_quarter(start.0, &placed).applies {
+            Convention::MidQuarter(quarter(start))
         } else {
             Convention::HalfYear
         }
@@ -576,10 +580,7 @@ pub fn compute(assets: &[Asset], year: i64, ctx: &Context, nets_before: &[Amount
             continue;
         };
         let k = year - start.0 + 1;
-        let convention = match convention_for(start.0) {
-            Convention::MidQuarter(_) => Convention::MidQuarter(quarter(start)),
-            c => c,
-        };
+        let convention = convention_for(start);
         let ads = a.ads();
         let rate = if ads || a.bonus_elected_out {
             Rate::from_millionths(0)
@@ -690,13 +691,7 @@ pub fn compute(assets: &[Asset], year: i64, ctx: &Context, nets_before: &[Amount
         }
     });
 
-    let placed_now: Vec<(&Asset, Amount)> = assets
-        .iter()
-        .zip(&elected)
-        .filter(|(a, _)| a.de_minimis_year.is_none())
-        .map(|(a, e)| (a, *e))
-        .collect();
-    let mid = mid_quarter(year, &placed_now);
+    let mid = mid_quarter(year, &placed);
     let mid_quarter = mid.total_basis.is_positive().then_some(mid);
 
     for r in &rows {

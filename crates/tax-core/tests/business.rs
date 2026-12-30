@@ -40,7 +40,7 @@ fn a_begun_business_reports_its_schedule_c_with_the_rules_behind_it() {
     // (13), supplies 2,000, half the 120 meal, half the 1,200 utilities.
     assert_eq!(money(&v["income"]["schedule_c_net"]), "17384.44");
     let b = &v["business"][0];
-    assert_eq!(b["id"], "0");
+    assert_eq!(b["id"], "studio");
     assert_eq!(b["status"], "begun");
     assert_eq!(b["begin_date"], "2026-03-01");
     assert_eq!(money(&b["expenses"]), "12615.56");
@@ -106,6 +106,8 @@ fn a_begun_business_reports_its_schedule_c_with_the_rules_behind_it() {
 fn a_business_not_begun_carries_its_start_up_costs_forward() {
     let v = estimate();
     let b = &v["business"][1];
+    // No `id` in the scenario: the position stands in.
+    assert_eq!(b["id"], "1");
     assert_eq!(b["status"], "not_begun");
     assert!(b["begin_date"].is_null());
     assert_eq!(money(&b["net_profit"]), "0.00");

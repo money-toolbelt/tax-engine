@@ -347,3 +347,14 @@ fn every_rule_an_asset_can_name_is_in_the_catalog() {
         );
     }
 }
+
+#[test]
+fn de_minimis_skips_an_item_with_an_unreadable_row_instead_of_panicking() {
+    let mut b = business(0, vec![equipment("not a date", 500, Some("2026-04-02"))]);
+    b.de_minimis_years = vec![2026];
+    b.accounting_policy_since = Some("2025-12-01".into());
+    let mut a = assets(std::slice::from_ref(&b));
+    let mut notes = Vec::new();
+    de_minimis(std::slice::from_ref(&b), &mut a, &mut notes);
+    assert_eq!(a[0].de_minimis_year, None);
+}

@@ -129,6 +129,8 @@ pub struct StartupCosts {
 pub struct BusinessResult {
     /// Its index in the scenario's `businesses`.
     pub index: usize,
+    /// The business's `id`, or its index when it has none.
+    pub id: String,
     pub name: String,
     pub entity: EntityForm,
     pub owner: BusinessOwner,
@@ -394,6 +396,7 @@ pub fn compute_business(
     let total_expenses: Amount = lines.iter().map(|(_, a)| *a).sum();
     BusinessResult {
         index,
+        id: b.id.clone().unwrap_or_else(|| index.to_string()),
         name: b.name.clone(),
         entity: b.entity,
         owner: b.owner,

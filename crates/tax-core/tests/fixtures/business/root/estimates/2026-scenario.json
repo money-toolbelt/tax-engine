@@ -7,6 +7,7 @@
   "federal_withholding_ytd": "6000",
   "businesses": [
     {
+      "id": "studio",
       "name": "Example Studio",
       "entity": "single_member_llc",
       "began": "2026-03-01",

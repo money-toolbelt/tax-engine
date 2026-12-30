@@ -2704,6 +2704,13 @@ impl FilingSplit {
                 .cloned()
                 .chain(b.businesses.iter().cloned().map(|mut biz| {
                     biz.owner = biz.owner.swapped();
+                    // Ids are unique per spouse block; one spouse B shares
+                    // with A is suffixed so the joint return's stay unique.
+                    if let Some(id) = &mut biz.id {
+                        if a.businesses.iter().any(|x| x.id.as_ref() == Some(id)) {
+                            id.push_str("-spouse_b");
+                        }
+                    }
                     biz
                 }))
                 .collect(),
