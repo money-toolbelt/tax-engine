@@ -12,6 +12,7 @@ pub(crate) mod ira_fill;
 pub mod paycalendar;
 pub(crate) mod plan_source;
 pub(crate) mod rental_projection;
+pub(crate) mod wages_by_source;
 
 use crate::error::CliError;
 
