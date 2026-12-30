@@ -402,6 +402,161 @@
           "url": "https://www.irs.gov/businesses/small-businesses-self-employed/tangible-property-final-regulations"
         }
       ]
+    },
+    {
+      "id": "se_tax",
+      "topic": "business",
+      "title": "Self-employment tax",
+      "explanation": "A business's profit carries Social Security and Medicare tax, which an employer and employee would otherwise split: 15.3% of 92.35% of the profit (12.4% Social Security, up to the year's wage base, and 2.9% Medicare). Each owner computes it on their own Schedule SE, combining all of their businesses; a loss in one offsets another's profit. Below $400 of net earnings there is none.",
+      "citation": [
+        {
+          "text": "IRC § 1401(a), (b)(1)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/1401"
+        },
+        {
+          "text": "IRC § 1402(a)(12), § 1402(b)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/1402"
+        },
+        {
+          "text": "Schedule SE (Form 1040) and its instructions",
+          "url": "https://www.irs.gov/instructions/i1040sse"
+        }
+      ],
+      "params": "fica"
+    },
+    {
+      "id": "se_tax.wage_base",
+      "topic": "business",
+      "title": "Wages use up the Social Security wage base first",
+      "explanation": "The 12.4% Social Security part applies only up to the year's wage base, and wages from a job count against it first. Record your Social Security wages (W-2 box 3 plus box 7) so the business's share is right; they are often higher than box 1 because 401(k) deferrals are still Social Security wages.",
+      "citation": [
+        {
+          "text": "IRC § 1402(b)(1)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/1402"
+        },
+        {
+          "text": "Schedule SE line 8a",
+          "url": "https://www.irs.gov/instructions/i1040sse"
+        }
+      ],
+      "params": "fica"
+    },
+    {
+      "id": "se_tax.deduction",
+      "topic": "business",
+      "title": "Half the self-employment tax is deductible",
+      "explanation": "Half of the self-employment tax is deducted from income before AGI, the share an employer would have paid. It lowers income tax, not the self-employment tax itself.",
+      "citation": [
+        {
+          "text": "IRC § 164(f)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/164"
+        },
+        {
+          "text": "Schedule 1 (Form 1040) line 15",
+          "url": "https://www.irs.gov/instructions/i1040sse"
+        }
+      ]
+    },
+    {
+      "id": "se_tax.additional_medicare",
+      "topic": "business",
+      "title": "Additional Medicare Tax on self-employment income",
+      "explanation": "Self-employment income over the filing status's threshold also carries the 0.9% Additional Medicare Tax. Wages count against the threshold first.",
+      "citation": [
+        {
+          "text": "IRC § 1401(b)(2)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/1401"
+        },
+        {
+          "text": "Form 8959 Part II",
+          "url": "https://www.irs.gov/instructions/i8959"
+        }
+      ],
+      "params": "additional_medicare_tax"
+    },
+    {
+      "id": "qbi",
+      "topic": "business",
+      "title": "Qualified business income deduction",
+      "explanation": "A sole proprietor can deduct 20% of the business's qualified business income: its profit less half the self-employment tax (and the self-employed health insurance and retirement deductions). The deduction comes off taxable income, not AGI, whether you itemize or not, and is capped at 20% of taxable income less capital gains.",
+      "citation": [
+        {
+          "text": "IRC § 199A(a), (b), (c)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/199A"
+        },
+        {
+          "text": "Treas. Reg. § 1.199A-3(b)(1)(vi)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.199A-3"
+        },
+        {
+          "text": "Form 8995 and its instructions",
+          "url": "https://www.irs.gov/instructions/i8995"
+        }
+      ],
+      "params": "qbi"
+    },
+    {
+      "id": "qbi.wage_limit",
+      "topic": "business",
+      "title": "Above the threshold, wages and property limit the deduction",
+      "explanation": "When taxable income is over the year's threshold, each business's deduction is limited to the greater of 50% of the W-2 wages it paid, or 25% of them plus 2.5% of the original cost of its equipment. The limit phases in over the next $75,000 of taxable income ($150,000 joint). A business with no employees and little equipment can lose most of its deduction above the range.",
+      "citation": [
+        {
+          "text": "IRC § 199A(b)(2)(B), (b)(3)(B), (b)(6)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/199A"
+        },
+        {
+          "text": "Form 8995-A",
+          "url": "https://www.irs.gov/instructions/i8995a"
+        }
+      ],
+      "params": "qbi"
+    },
+    {
+      "id": "qbi.sstb",
+      "topic": "business",
+      "title": "Specified service businesses",
+      "explanation": "Health, law, accounting, consulting, financial services, performing arts, athletics and businesses built on the owner's own skill or reputation are specified service businesses. Their income counts in full below the threshold, phases out over the range above it, and earns no deduction beyond it.",
+      "citation": [
+        {
+          "text": "IRC § 199A(d)(2), (d)(3)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/199A"
+        },
+        {
+          "text": "Treas. Reg. § 1.199A-5",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.199A-5"
+        }
+      ],
+      "params": "qbi"
+    },
+    {
+      "id": "qbi.loss",
+      "topic": "business",
+      "title": "A business loss reduces the deduction",
+      "explanation": "A business at a loss reduces the other businesses' qualified income in proportion to it. If the businesses lose money overall, there is no deduction this year and the loss reduces next year's qualified income.",
+      "citation": [
+        {
+          "text": "IRC § 199A(c)(2)",
+          "url": "https://www.law.cornell.edu/uscode/text/26/199A"
+        },
+        {
+          "text": "Treas. Reg. § 1.199A-1(d)(2)(iii)",
+          "url": "https://www.law.cornell.edu/cfr/text/26/1.199A-1"
+        }
+      ]
+    },
+    {
+      "id": "qbi.minimum",
+      "topic": "business",
+      "title": "The $400 minimum deduction",
+      "explanation": "From 2026, a taxpayer with at least $1,000 of qualified business income from businesses they actively work in deducts at least $400.",
+      "citation": [
+        {
+          "text": "IRC § 199A(i), as added by P.L. 119-21 § 70105",
+          "url": "https://www.law.cornell.edu/uscode/text/26/199A"
+        }
+      ],
+      "params": "qbi"
     }
   ]
 }

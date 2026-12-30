@@ -34,6 +34,7 @@ pub mod ownership;
 pub mod params;
 pub mod private_activity;
 pub mod pub15t;
+pub mod qbi;
 pub mod realized;
 pub mod rental_projection;
 #[cfg(test)]
@@ -45,6 +46,7 @@ pub mod savings;
 pub mod scenario;
 pub mod schedule_c;
 pub mod schedule_e;
+pub mod schedule_se;
 pub mod spending;
 pub mod split;
 pub mod state_character;

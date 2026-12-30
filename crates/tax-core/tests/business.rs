@@ -45,7 +45,24 @@ fn a_begun_business_reports_its_schedule_c_with_the_rules_behind_it() {
     assert_eq!(b["begin_date"], "2026-03-01");
     assert_eq!(money(&b["expenses"]), "12615.56");
     assert_eq!(money(&b["net_profit"]), "17384.44");
-    assert!(b["se_tax"].is_null() && b["qbi_deduction"].is_null());
+    // Schedule SE: 92.35% of 17,384.44 is 16,054.53; 12.4% of it is
+    // 1,990.76 and 2.9% is 465.58. The business carries all of its owner's.
+    assert_eq!(money(&b["se_tax"]), "2456.34");
+    assert_eq!(money(&b["se_tax_deduction"]), "1228.17");
+    assert_eq!(money(&rule(b, "se_tax")["amount"]), "2456.34");
+    // § 199A: 17,384.44 less 1,228.17 is 16,156.27; 20% is 3,231.25, under
+    // 20% of taxable income (66,156.27 AGI less the 16,100 standard
+    // deduction, 50,056.27).
+    assert_eq!(money(&b["qbi_deduction"]), "3231.25");
+    assert_eq!(money(&v["qbi"]["taxable_income"]), "50056.27");
+    assert_eq!(money(&v["taxable_income"]["total"]), "46825.02");
+    assert_eq!(money(&rule(b, "qbi")["amount"]), "3231.25");
+    let se = &v["schedule_se"];
+    assert_eq!(money(&se["people"][0]["net_earnings"]), "16054.53");
+    // One earner: the box-1 wages stand in for Social Security wages.
+    assert_eq!(money(&se["people"][0]["social_security_wages"]), "50000.00");
+    assert_eq!(se["people"][0]["social_security_wages_assumed"], true);
+    assert_eq!(money(&v["adjustments"]["self_employment_tax"]), "1228.17");
     let lines: Vec<(&str, &str)> = b["lines"]
         .as_array()
         .unwrap()
@@ -112,6 +129,9 @@ fn a_business_not_begun_carries_its_start_up_costs_forward() {
     assert!(b["begin_date"].is_null());
     assert_eq!(money(&b["net_profit"]), "0.00");
     assert_eq!(money(&b["startup"]["deduction"]), "0.00");
+    // No profit: none of its owner's self-employment tax.
+    assert_eq!(money(&b["se_tax"]), "0.00");
+    assert_eq!(money(&b["qbi_deduction"]), "0.00");
     assert_eq!(money(&b["startup"]["carried_forward"]), "3000.00");
     let waiting = rule(b, "sec195.not_begun");
     assert_eq!(money(&waiting["amount"]), "3000.00");

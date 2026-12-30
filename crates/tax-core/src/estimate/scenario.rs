@@ -1270,6 +1270,18 @@ pub struct HouseholdFigures {
     /// `estimate::schedule_c`.
     #[serde(default)]
     pub businesses: Vec<Business>,
+    /// Social Security wages and tips (W-2 boxes 3 and 7, summed over every
+    /// W-2) of the filer, the taxpayer on a joint return. Schedule SE line
+    /// 8a: they use up the Social Security wage base before self-employment
+    /// income does. Absent: box-1 `wages` stands in on a return with one
+    /// earner, and zero on a joint return (the most tax). Box 3 usually
+    /// exceeds box 1 by pre-tax 401(k) deferrals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub social_security_wages: Option<Amount>,
+    /// The spouse's, on a top-level joint scenario. A `filing_split` block
+    /// records each spouse's own as `social_security_wages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spouse_social_security_wages: Option<Amount>,
     /// **Short-term** capital loss carried forward from the prior year, as a
     /// positive number (Schedule D line 6 / the Capital Loss Carryover Worksheet).
     /// Nets within short-term; the long-term carryover is `long_term_loss_carryforward`.
@@ -2729,6 +2741,9 @@ impl FilingSplit {
                     biz
                 }))
                 .collect(),
+            // Each spouse's own: recorded, or that spouse's box-1 wages.
+            social_security_wages: Some(a.social_security_wages.unwrap_or(a.wages)),
+            spouse_social_security_wages: Some(b.social_security_wages.unwrap_or(b.wages)),
             short_term_loss_carryforward: a.short_term_loss_carryforward
                 + b.short_term_loss_carryforward,
             long_term_loss_carryforward: a.long_term_loss_carryforward

@@ -139,7 +139,13 @@ A scenario's `businesses[]` is a ledger per business. The engine computes
 each one's Schedule C and Form 4562. The shape was settled in
 [#24](https://github.com/money-toolbelt/tax-engine/issues/24).
 
-Input, per business: `id` (optional; see below), `name`, `entity` (`sole_proprietor` or
+Two optional figures feed Schedule SE: `social_security_wages`, the
+filer's W-2 boxes 3 and 7, and `spouse_social_security_wages` on a joint
+scenario. A `filing_split` block records each spouse's own. Without them,
+box-1 `wages` stand in on a return with one earner, and zero on a joint
+return, which gives the most tax.
+
+Input, per business: `id` (optional; see below), `name`, `sstb`, `entity` (`sole_proprietor` or
 `single_member_llc`; both file Schedule C), `owner` (`taxpayer` or
 `spouse`), `began`, `gross_receipts`, `returns_allowances`,
 `other_income`, `de_minimis_years`, `accounting_policy_since`, and
@@ -178,13 +184,32 @@ Output:
   `startup` (the § 195 pool with `deduction` and `carried_forward`),
   `costs` (each with its `treatment`, `deductible`, `line` and `rule`),
   `assets` (each equipment item's § 179, bonus, MACRS, convention and
-  deduction), and `se_tax`, `se_tax_deduction` and `qbi_deduction`
-  (`null` until those are computed). Its `rules` list holds `{ id, topic,
+  deduction), `se_tax` and `se_tax_deduction` (the business's share of
+  its owner's Schedule SE, by its share of the owner's profits; `null`
+  when the owner has no Schedule SE), and `qbi_deduction` (the
+  business's share of the § 199A deduction). Its `rules` list holds `{ id, topic,
   title, explanation, citation: [{ text, url? }], params, amount, figures
   }`: each rule the business applied, in catalog order, with the figure it
   produced and the scenario paths behind that figure. Those paths
   (`businesses.0.costs.3.amount`) are positional: they index the
   scenario's lists as they stand.
+- `schedule_se`: one entry per person with a business (`owner`,
+  `net_profit`, `net_earnings` at 92.35%, `self_employment_income`,
+  `social_security_wages` and whether they were assumed, `wage_base_left`,
+  `social_security_tax`, `medicare_tax`, `tax`, `deduction`), the totals,
+  and `additional_medicare` (Form 8959 Part II). The tax is in
+  `total_tax`, and half of it is `adjustments.self_employment_tax`
+  (Schedule 1 line 15), which also lowers the § 469, IRA and student-loan
+  modified AGIs.
+- `qbi`: the § 199A deduction (Form 8995 / 8995-A): taxable income
+  before it, the threshold and phase-in range, and per business the
+  qualified income (line 31 less its share of the § 164(f) deduction),
+  W-2 wages (line 26), the unadjusted basis of its equipment, the income
+  after other businesses' losses, the wage limit and its component. Then
+  the sum, the cap of 20% of taxable income less net capital gain, whether
+  the $400 minimum applied, the `deduction` (1040 line 13, off
+  `taxable_income`), and a net loss carried forward. A business marked
+  `sstb` (a specified service business) phases out above the threshold.
 - `form_4562`: the year's § 179 limits (dollar limit, phase-down,
   business-income limit, carryover) and the mid-quarter test, across
   every business on the return.
@@ -200,7 +225,8 @@ Each assumption or gap is named in `warnings`:
 | --- | --- |
 | `business_not_begun` | start-up costs wait for the business to begin; nothing is deducted this year |
 | `business_loss_assumed_deductible` | a loss is deducted against other income, assuming material participation, money at risk, a profit motive and a loss under § 461(l) |
-| `business_self_employment_tax_not_modeled` | a profit carries self-employment tax that is not computed yet |
+| `qbi_loss_carryforward` | the businesses' qualified income nets to a loss, carried to next year but not read back in |
+| `self_employment_wages_assumed` | a person's Social Security wages are not recorded and the assumption could change the Schedule SE tax |
 | `business_spouse_owner_not_joint` | a spouse's business on a return that is not joint |
 | `business_costs_after_year` | ledger rows dated after the tax year, not deducted |
 | `business_formation_costs_over_de_minimis` | organizational costs after the start total more than $5,000 |
@@ -212,9 +238,13 @@ Each assumption or gap is named in `warnings`:
 | `de_minimis_policy_missing` | the safe harbor is elected but the procedure was not in place by the start of the year |
 | `listed_property_limits_not_modeled` | listed property's § 280F caps and recapture are not modeled |
 
-Not computed yet: Schedule SE, the § 199A deduction, cost of goods sold,
+Not computed yet: § 199A for rentals, REIT dividends and partnerships, a
+§ 199A loss carried in from last year, the self-employed health insurance
+and retirement deductions, Schedule SE's optional methods, cost of goods sold,
 the home office, the standard mileage rate and the § 461(l) limit. The
-parity test takes these three fields out before it compares.
+parity test takes `income.schedule_c_net`, `business`, `form_4562`,
+`schedule_se`, `qbi` and `adjustments.self_employment_tax` out before it
+compares.
 
 ## Parity with the predecessor
 

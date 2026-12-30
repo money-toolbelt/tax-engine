@@ -235,6 +235,10 @@ fn figure_bases(f: &HouseholdFigures) -> Vec<FigureBasis> {
         // Each business's profit is computed inside the engine from its
         // ledger; it is named below, spread evenly.
         businesses,
+        // Schedule SE's wage-base offsets: wages already named above, not
+        // income of their own.
+        social_security_wages: _,
+        spouse_social_security_wages: _,
         // The qualified subsets of the ordinary dividends above.
         qualified_dividends: _,
         unlinked_qualified_dividends: _,
