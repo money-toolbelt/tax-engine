@@ -15,6 +15,12 @@
 //! federal withholding the engine credits, because the engine folds exactly
 //! these fields (`engine::with_additional`, `FilingSplit::combined`). A line
 //! with no wages and no withholding is left out.
+//!
+//! `income.social_security_wages` is the Social Security wages (W-2 boxes 3
+//! and 7) beside them, one entry per earner: the scenario records box 3
+//! summed over every W-2 of an earner, so it is not split across the lines.
+//! An earner's entry is `null` when the scenario does not record it; the
+//! engine's Schedule SE assumption is in `schedule_se`, not repeated here.
 
 use serde_json::{json, Value};
 
@@ -168,6 +174,73 @@ pub(crate) fn wages_by_source(
     }
 }
 
+/// The citations of a Social Security wages entry.
+fn box3_citations() -> Value {
+    json!([
+        {
+            "text": "Form W-2, boxes 3 and 7 (Social Security wages and tips); Schedule SE, line 8a",
+            "url": "https://www.irs.gov/forms-pubs/about-form-w-2"
+        }
+    ])
+}
+
+fn box3(earner: Option<&str>, recorded: Option<Amount>, path: &str, provenance: &Value) -> Value {
+    json!({
+        "earner": earner,
+        "social_security_wages": recorded.map(|a| a.money()),
+        "recorded": recorded.is_some(),
+        "path": path,
+        "trail": provenance.get(path).cloned().unwrap_or_else(|| json!({ "kind": "none" })),
+        "citation": box3_citations(),
+    })
+}
+
+/// Each earner's Social Security wages as the scenario records them: the
+/// top level's filer (`social_security_wages`) and, on a joint return, the
+/// spouse (`spouse_social_security_wages`), or each `filing_split` spouse's
+/// own when the top level is empty. An earner with no wages and none
+/// recorded is left out.
+pub(crate) fn social_security_wages(scenario: &Scenario, provenance: &Value) -> Vec<Value> {
+    let has = |wages: Amount, unlinked: Amount, recorded: Option<Amount>| {
+        recorded.is_some() || !wages.is_zero() || !unlinked.is_zero()
+    };
+    let mut out = Vec::new();
+    match &scenario.filing_split {
+        Some(split) if scenario.figures.is_empty() => {
+            for (earner, f) in [("spouse_a", &split.spouse_a), ("spouse_b", &split.spouse_b)] {
+                if has(f.wages, f.unlinked_wages, f.social_security_wages) {
+                    out.push(box3(
+                        Some(earner),
+                        f.social_security_wages,
+                        &format!("filing_split.{earner}.social_security_wages"),
+                        provenance,
+                    ));
+                }
+            }
+        }
+        _ => {
+            let f = &scenario.figures;
+            if has(f.wages, f.unlinked_wages, f.social_security_wages) {
+                out.push(box3(
+                    None,
+                    f.social_security_wages,
+                    "social_security_wages",
+                    provenance,
+                ));
+            }
+            if let Some(spouse) = f.spouse_social_security_wages {
+                out.push(box3(
+                    Some("spouse"),
+                    Some(spouse),
+                    "spouse_social_security_wages",
+                    provenance,
+                ));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,10 +354,69 @@ mod tests {
     }
 
     #[test]
+    fn box_3_is_one_entry_per_earner_and_null_when_not_recorded() {
+        let s = scenario(
+            r#"{ "schema": "estimate-scenario/v1", "filing_status": "mfj",
+                 "wages": "93127.44", "unlinked_wages": "4381.09",
+                 "social_security_wages": "101893.17",
+                 "spouse_social_security_wages": "38214.62" }"#,
+        );
+        let provenance = json!({
+            "social_security_wages": { "kind": "pulled", "provider": "demo-payroll", "as_of": "2026-06-30" }
+        });
+        let earners = social_security_wages(&s, &provenance);
+        assert_eq!(earners.len(), 2);
+        assert_eq!(earners[0]["earner"], Value::Null);
+        assert_eq!(earners[0]["social_security_wages"]["amount"], "101893.17");
+        assert_eq!(earners[0]["recorded"], true);
+        assert_eq!(earners[0]["trail"]["kind"], "pulled");
+        assert_eq!(earners[1]["earner"], "spouse");
+        assert_eq!(earners[1]["path"], "spouse_social_security_wages");
+        assert_eq!(earners[1]["trail"]["kind"], "none");
+
+        let unrecorded = scenario(
+            r#"{ "schema": "estimate-scenario/v1", "filing_status": "single", "wages": "52731.86" }"#,
+        );
+        let earners = social_security_wages(&unrecorded, &json!({}));
+        assert_eq!(earners.len(), 1);
+        assert_eq!(earners[0]["social_security_wages"], Value::Null);
+        assert_eq!(earners[0]["recorded"], false);
+        assert_eq!(
+            earners[0]["citation"][0]["text"],
+            "Form W-2, boxes 3 and 7 (Social Security wages and tips); Schedule SE, line 8a"
+        );
+    }
+
+    #[test]
+    fn a_split_records_each_spouses_own_box_3() {
+        let s = scenario(
+            r#"{ "schema": "estimate-scenario/v1", "filing_status": "mfj",
+                 "filing_split": {
+                   "spouse_a": { "wages": "87313.41", "social_security_wages": "91802.36" },
+                   "spouse_b": { "wages": "58719.83" } } }"#,
+        );
+        let earners = social_security_wages(&s, &json!({}));
+        let got: Vec<(&str, &str)> = earners
+            .iter()
+            .map(|e| (e["earner"].as_str().unwrap(), e["path"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("spouse_a", "filing_split.spouse_a.social_security_wages"),
+                ("spouse_b", "filing_split.spouse_b.social_security_wages")
+            ]
+        );
+        assert_eq!(earners[0]["social_security_wages"]["amount"], "91802.36");
+        assert_eq!(earners[1]["social_security_wages"], Value::Null);
+    }
+
+    #[test]
     fn no_wages_is_no_lines() {
         let s = scenario(
             r#"{ "schema": "estimate-scenario/v1", "filing_status": "single", "interest": "251.37" }"#,
         );
         assert!(wages_by_source(&s, &json!({}), &[]).is_empty());
+        assert!(social_security_wages(&s, &json!({})).is_empty());
     }
 }

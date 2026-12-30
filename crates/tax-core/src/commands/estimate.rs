@@ -254,6 +254,10 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         &payload["provenance"],
         &entities
     ));
+    // Box 3 beside them, per earner: recorded or null, never guessed.
+    payload["income"]["social_security_wages"] = json!(
+        super::wages_by_source::social_security_wages(&scenario, &payload["provenance"])
+    );
 
     // What the household facts store says the scenario should hold — read,
     // never applied: an implied figure carries the `tax note figure` command

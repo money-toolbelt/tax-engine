@@ -52,10 +52,11 @@ fn store_of(root: &Path) -> Store {
 /// The fields tax-engine adds to `tax-estimate/v1` that the predecessor
 /// never printed (the README lists them), as `(block, key)`; an empty block
 /// is the top level.
-const ADDED: [(&str, &str); 9] = [
+const ADDED: [(&str, &str); 10] = [
     ("realized", "by_month"),
     ("realized", "breakdown"),
     ("income", "wages_by_source"),
+    ("income", "social_security_wages"),
     ("income", "schedule_c_net"),
     ("", "business"),
     ("", "form_4562"),
