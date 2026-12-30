@@ -1843,7 +1843,7 @@ fn schedule_se(
             && figures.wages + p.self_employment_income > base
         {
             warn.push_joined(
-                "self_employment_wages_assumed",
+                "social_security_wages_assumed",
                 format!(
                     "the {}'s Social Security wages (W-2 boxes 3 and 7) are not recorded, so \
                      Schedule SE assumes {} of them; with {} of self-employment income the \

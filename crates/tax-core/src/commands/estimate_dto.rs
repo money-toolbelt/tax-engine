@@ -608,9 +608,10 @@ fn business_value(
         "startup": b.startup.as_ref().map(startup_value),
         "costs": b.costs.iter().map(cost_value).collect::<Vec<Value>>(),
         "assets": assets.iter().map(|a| asset_value(a)).collect::<Vec<Value>>(),
-        "se_tax": se_share.map(|(t, _)| t.money()),
-        "se_tax_deduction": se_share.map(|(_, d)| d.money()),
-        "qbi_deduction": q.map(|q| q.deduction.money()),
+        // Zero, not null, when its owner owes none: both are computed.
+        "se_tax": se_share.map_or(Amount::ZERO, |(t, _)| t).money(),
+        "se_tax_deduction": se_share.map_or(Amount::ZERO, |(_, d)| d).money(),
+        "qbi_deduction": q.map_or(Amount::ZERO, |q| q.deduction).money(),
         "rules": business_rules(b, &assets, se_share, se, q, qbi),
     })
 }

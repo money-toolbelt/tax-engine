@@ -3338,7 +3338,7 @@ fn a_joint_return_assumes_no_social_security_wages_and_names_it() {
     assert_eq!(person.social_security_wages, Amount::ZERO);
     // 12.4% and 2.9% of 138,525, the whole of it under the wage base.
     assert_eq!(e.schedule_se.tax, money("21194.33"));
-    assert!(codes(&e).contains(&"self_employment_wages_assumed"));
+    assert!(codes(&e).contains(&"social_security_wages_assumed"));
 
     let recorded = compute(
         &p,
@@ -3356,7 +3356,7 @@ fn a_joint_return_assumes_no_social_security_wages_and_names_it() {
         dollars(84_500)
     );
     assert_eq!(recorded.schedule_se.tax, money("14495.23"));
-    assert!(!codes(&recorded).contains(&"self_employment_wages_assumed"));
+    assert!(!codes(&recorded).contains(&"social_security_wages_assumed"));
 }
 
 /// Half the self-employment tax comes off before the student-loan MAGI, as

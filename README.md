@@ -185,9 +185,9 @@ Output:
   `costs` (each with its `treatment`, `deductible`, `line` and `rule`),
   `assets` (each equipment item's § 179, bonus, MACRS, convention and
   deduction), `se_tax` and `se_tax_deduction` (the business's share of
-  its owner's Schedule SE, by its share of the owner's profits; `null`
-  when the owner has no Schedule SE), and `qbi_deduction` (the
-  business's share of the § 199A deduction). Its `rules` list holds `{ id, topic,
+  its owner's Schedule SE, by its share of the owner's profits), and
+  `qbi_deduction` (the business's share of the § 199A deduction). All
+  three are money, `"0.00"` when nothing is owed or deducted. Its `rules` list holds `{ id, topic,
   title, explanation, citation: [{ text, url? }], params, amount, figures
   }`: each rule the business applied, in catalog order, with the figure it
   produced and the scenario paths behind that figure. Those paths
@@ -195,7 +195,8 @@ Output:
   scenario's lists as they stand.
 - `schedule_se`: one entry per person with a business (`owner`,
   `net_profit`, `net_earnings` at 92.35%, `self_employment_income`,
-  `social_security_wages` and whether they were assumed, `wage_base_left`,
+  `social_security_wages` and `social_security_wages_assumed` (the
+  same name as the warning), `wage_base_left`,
   `social_security_tax`, `medicare_tax`, `tax`, `deduction`), the totals,
   and `additional_medicare` (Form 8959 Part II). The tax is in
   `total_tax`, and half of it is `adjustments.self_employment_tax`
@@ -226,7 +227,7 @@ Each assumption or gap is named in `warnings`:
 | `business_not_begun` | start-up costs wait for the business to begin; nothing is deducted this year |
 | `business_loss_assumed_deductible` | a loss is deducted against other income, assuming material participation, money at risk, a profit motive and a loss under § 461(l) |
 | `qbi_loss_carryforward` | the businesses' qualified income nets to a loss, carried to next year but not read back in |
-| `self_employment_wages_assumed` | a person's Social Security wages are not recorded and the assumption could change the Schedule SE tax |
+| `social_security_wages_assumed` | a person's Social Security wages are not recorded and the assumption could change the Schedule SE tax |
 | `business_spouse_owner_not_joint` | a spouse's business on a return that is not joint |
 | `business_costs_after_year` | ledger rows dated after the tax year, not deducted |
 | `business_formation_costs_over_de_minimis` | organizational costs after the start total more than $5,000 |

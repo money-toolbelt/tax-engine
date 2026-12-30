@@ -34,6 +34,14 @@ fn business(profit: i64, wages: i64) -> Business {
     }
 }
 
+fn cents_business(profit: i64) -> Business {
+    Business {
+        began: Some("2025-01-01".into()),
+        gross_receipts: cents(profit),
+        ..Business::default()
+    }
+}
+
 fn run(businesses: &[Business], sstb: &[bool], taxable_income: i64) -> QbiDeduction {
     let p = AllParams::load(2026).unwrap();
     let c = schedule_c::compute(
@@ -148,8 +156,53 @@ fn the_minimum_deduction_lifts_a_small_one_to_four_hundred_dollars() {
     assert_eq!(q.combined, cents(37_174));
     assert!(q.minimum_applied);
     assert_eq!(q.deduction, d(400));
-    // Under $1,000 of income: no minimum.
-    let small = run(&[business(1_000, 0)], &[], 50_000);
-    assert!(!small.minimum_applied);
-    assert!(small.deduction < d(400));
+    // The $1,000 is of qualified income, after half the SE tax: a
+    // 1,076.02 profit leaves exactly 1,000.00, 1,076.01 leaves 999.99.
+    let at = run(&[cents_business(107_602)], &[], 50_000);
+    assert_eq!(at.businesses[0].qbi, d(1_000));
+    assert!(at.minimum_applied);
+    assert_eq!(at.deduction, d(400));
+    let under = run(&[cents_business(107_601)], &[], 50_000);
+    assert_eq!(under.businesses[0].qbi, cents(99_999));
+    assert!(!under.minimum_applied);
+    assert_eq!(under.deduction, d(200));
+    // Where 20% already exceeds $400 the minimum does nothing.
+    let large = run(&[business(50_000, 0)], &[], 100_000);
+    assert!(!large.minimum_applied);
+    assert_eq!(large.deduction, cents(929_352));
+}
+
+fn equipment(placed: &str, dollars: i64) -> BusinessCost {
+    BusinessCost {
+        date: placed.into(),
+        amount: d(dollars),
+        category: CostCategory::Equipment,
+        placed_in_service: Some(placed.into()),
+        bonus: Some(false),
+        ..BusinessCost::default()
+    }
+}
+
+#[test]
+fn equipment_s_unadjusted_basis_can_set_the_wage_limit() {
+    // 10,000 of wages and a 1,000,000 machine placed in service this year:
+    // 25% of wages plus 2.5% of the machine (27,500) beats 50% of wages.
+    let mut b = business(400_000, 10_000);
+    b.costs.push(equipment("2026-02-01", 1_000_000));
+    let q = run(&[b], &[], 600_000);
+    let r = &q.businesses[0];
+    assert_eq!(r.ubia, d(1_000_000));
+    assert_eq!(r.wage_limit, Some(d(27_500)));
+}
+
+#[test]
+fn property_past_its_ten_year_period_leaves_the_basis() {
+    // Placed in service in March 2016: its period ended March 2026. One
+    // from March 2017 still counts.
+    let mut b = business(200_000, 10_000);
+    b.began = Some("2015-01-01".into());
+    b.costs.push(equipment("2016-03-01", 100_000));
+    b.costs.push(equipment("2017-03-01", 50_000));
+    let q = run(&[b], &[], 600_000);
+    assert_eq!(q.businesses[0].ubia, d(50_000));
 }

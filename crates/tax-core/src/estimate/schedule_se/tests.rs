@@ -23,6 +23,14 @@ fn business(owner: BusinessOwner, profit: i64) -> Business {
     }
 }
 
+fn cents_business(profit: i64) -> Business {
+    Business {
+        began: Some("2025-01-01".into()),
+        gross_receipts: Amount::from_cents(profit),
+        ..Business::default()
+    }
+}
+
 fn run(businesses: &[Business], ss_wages: [Option<i64>; 2], medicare_wages: i64) -> ScheduleSe {
     let p = Params::load(2026).unwrap();
     let c = schedule_c::compute(
@@ -77,8 +85,16 @@ fn under_four_hundred_dollars_of_net_earnings_owes_nothing() {
     let se = run(&[business(BusinessOwner::Taxpayer, 433)], [None, None], 0);
     assert_eq!(se.people[0].net_earnings, Amount::from_cents(39_988));
     assert_eq!(se.tax, Amount::ZERO);
-    let se = run(&[business(BusinessOwner::Taxpayer, 434)], [None, None], 0);
-    assert!(se.tax.is_positive());
+    // At the cent: 433.12 × 92.35% rounds to 399.99, 433.13 to 400.00, the
+    // first amount that owes.
+    let below = run(&[cents_business(43_312)], [None, None], 0);
+    assert_eq!(below.people[0].net_earnings, Amount::from_cents(39_999));
+    assert_eq!(below.tax, Amount::ZERO);
+    let at = run(&[cents_business(43_313)], [None, None], 0);
+    assert_eq!(at.people[0].net_earnings, d(400));
+    assert_eq!(at.people[0].self_employment_income, d(400));
+    // 12.4% and 2.9% of 400.
+    assert_eq!(at.tax, Amount::from_cents(6_120));
 }
 
 #[test]
