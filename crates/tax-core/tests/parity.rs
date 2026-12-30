@@ -51,7 +51,11 @@ fn store_of(root: &Path) -> Store {
 
 /// The fields tax-engine adds to `tax-estimate/v1` that the predecessor
 /// never printed (the README lists them), as `(block, key)`.
-const ADDED: [(&str, &str); 2] = [("realized", "by_month"), ("realized", "breakdown")];
+const ADDED: [(&str, &str); 3] = [
+    ("realized", "by_month"),
+    ("realized", "breakdown"),
+    ("income", "wages_by_source"),
+];
 
 /// `estimate` with the added fields taken out, for the comparison with the
 /// predecessor's output.
@@ -223,4 +227,32 @@ fn the_added_realized_fields_add_up_to_the_figure() {
         checked += 1;
     }
     assert!(checked > 0, "no household with trades");
+}
+
+#[test]
+fn the_wage_lines_add_up_to_the_totals() {
+    let mut lined = 0;
+    for entry in std::fs::read_dir(households()).unwrap() {
+        let dir = entry.unwrap().path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let case: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("case.json")).unwrap()).unwrap();
+        let year = case["tax_year"].as_u64().unwrap() as u16;
+        let as_of = case["as_of"].as_str().unwrap();
+        let got = tax_core::commands::estimate::estimate(&store_of(&dir.join("root")), year, as_of)
+            .unwrap();
+        let name = dir.display();
+        let lines = got["income"]["wages_by_source"].as_array().unwrap();
+        let sum = |key: &str| lines.iter().map(|l| cents(&l[key])).sum::<i64>();
+        assert_eq!(sum("wages"), cents(&got["income"]["wages"]), "{name}");
+        assert_eq!(
+            sum("federal_withholding"),
+            cents(&got["payments"]["federal_withholding_ytd"]),
+            "{name}"
+        );
+        lined += usize::from(!lines.is_empty());
+    }
+    assert!(lined > 1, "too few households with wages");
 }

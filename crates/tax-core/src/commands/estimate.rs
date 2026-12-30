@@ -245,6 +245,16 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
     // Whether `--split` has a per-spouse `filing_split` to compare.
     payload["has_filing_split"] = json!(scenario.filing_split.is_some());
 
+    // Added in tax-engine, beside the predecessor's totals: the wages and
+    // withholding line by line, each employer named where a pull and the
+    // registry say which. A registry that does not read names none.
+    let entities = store.load_entities().unwrap_or_default();
+    payload["income"]["wages_by_source"] = json!(super::wages_by_source::wages_by_source(
+        &scenario,
+        &payload["provenance"],
+        &entities
+    ));
+
     // What the household facts store says the scenario should hold — read,
     // never applied: an implied figure carries the `tax note figure` command
     // that records it. A facts store that does not read is a note here, not

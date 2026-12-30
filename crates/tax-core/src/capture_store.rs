@@ -278,7 +278,7 @@ pub fn one_login_why(
         let other = slot
             .as_ref()
             .ok()
-            .and_then(&login)
+            .and_then(login)
             .filter(|(cli, now)| &newest[cli].1 != now);
         if let Some((cli, now)) = other {
             let why = format!(

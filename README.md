@@ -109,6 +109,26 @@ The months and the books add up exactly to `realized.short_term` and
 test below takes them out before it compares, and a test of its own checks
 that they add up on every household with trades.
 
+One more optional field is always present, in the `income` block. Its
+amounts are `{ "amount", "currency" }` objects, like the predecessor's
+money fields, since they are not chart series:
+
+- `income.wages_by_source`: the box-1 wages and box-2 federal withholding,
+  one line per earner (the top level, or each `filing_split` spouse when the
+  top level is empty) and per kind of source. `source` is `payroll` (the
+  `wages` and `federal_withholding_ytd` a pull fills) or `unlinked` (the
+  hand-entered `unlinked_*` figures for an employer no pull reaches). Each
+  line has `id` (dotted: `wages.payroll`, `wages.spouse_b.unlinked`),
+  `earner` (`null`, `spouse_a` or `spouse_b`), `employer` and `entity_id`
+  (from the entity in `entities.json` that links the provider the wage
+  figure was pulled from, else `null`), `wages`, `federal_withholding`, the
+  figure paths `wages_path` and `withholding_path` with their trails
+  (`wages_trail`, `withholding_trail`, as in `provenance`), and `citation`,
+  a list of `{ text, url }`. A line with neither figure is left out. The
+  lines add up exactly to `income.wages` and
+  `payments.federal_withholding_ytd`; the parity test takes the field out,
+  and a test of its own checks the sums on every household.
+
 ## Parity with the predecessor
 
 Each household under `crates/tax-core/tests/fixtures/households/<name>/`
