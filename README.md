@@ -113,7 +113,7 @@ The months and the books add up exactly to `realized.short_term` and
 test below takes them out before it compares, and a test of its own checks
 that they add up on every household with trades.
 
-One more optional field is always present, in the `income` block. Its
+Two more optional fields are always present, in the `income` block. Its
 amounts are `{ "amount", "currency" }` objects, like the predecessor's
 money fields, since they are not chart series:
 
@@ -132,6 +132,16 @@ money fields, since they are not chart series:
   lines add up exactly to `income.wages` and
   `payments.federal_withholding_ytd`; the parity test takes the field out,
   and a test of its own checks the sums on every household.
+- `income.social_security_wages`: the Social Security wages (W-2 boxes 3
+  and 7, summed over every W-2) beside the lines, one entry per earner: the
+  filer (`earner` `null`) when it has wages or a recorded figure, the spouse
+  (`spouse`) when `spouse_social_security_wages` is recorded, or each
+  `filing_split` spouse (`spouse_a`, `spouse_b`) when the top level is
+  empty. Each has `social_security_wages` (`null` when the scenario does
+  not record it), `recorded`, the figure `path` and its `trail`, and
+  `citation`. Box 3 is not split across the wage lines, since the scenario
+  records it per earner; what Schedule SE assumed for a missing figure is in
+  `schedule_se`.
 
 ### Small business (Schedule C)
 
