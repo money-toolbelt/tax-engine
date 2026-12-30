@@ -266,6 +266,18 @@ fn the_wage_lines_add_up_to_the_totals() {
             "{name}"
         );
         lined += usize::from(!lines.is_empty());
+        // Box 3: every earner with a wage line has an entry, recorded or null.
+        let box3 = got["income"]["social_security_wages"].as_array().unwrap();
+        for l in lines {
+            assert!(box3.iter().any(|e| e["earner"] == l["earner"]), "{name}");
+        }
+        for e in box3 {
+            assert_eq!(
+                e["recorded"],
+                !e["social_security_wages"].is_null(),
+                "{name}"
+            );
+        }
     }
     assert!(lined > 1, "too few households with wages");
 }
