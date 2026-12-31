@@ -1896,3 +1896,20 @@ fn sfi_reads_invest_trades_and_deliveries() {
         Some(&["invest", "accounts", "list", "--json"][..])
     );
 }
+
+/// A dated feed reads as it stands; a whole-history feed keeps the
+/// capture's year, and a capture naming none leaves the feed out by name.
+#[test]
+fn a_whole_history_feed_is_scoped_to_its_captures_year() {
+    let wfr = source_for("wfr").unwrap();
+    let rhd = source_for("rhd").unwrap();
+    let dated = Some(&rhd.commands[0]);
+    let whole = Some(&wfr.commands[0]);
+    let with_year = serde_json::json!({ "year": 2026 });
+    let yearless = serde_json::json!({});
+    assert_eq!(capture_year(dated, &with_year), Ok(None));
+    assert_eq!(capture_year(dated, &yearless), Ok(None));
+    assert_eq!(capture_year(None, &yearless), Ok(None));
+    assert_eq!(capture_year(whole, &with_year), Ok(Some(2026)));
+    assert_eq!(capture_year(whole, &yearless), Err(wfr.commands[0].schema));
+}

@@ -37,9 +37,11 @@ struct LotRow<'a> {
     acquired: &'a str,
     quantity: i64,
     basis: Amount,
-    /// The row's own words for its account, instrument, day, shares and
-    /// cost: the key its purchase and its sale share, and an open lot read
-    /// in an earlier year's capture shares it with its whole sale later.
+    /// The lot's account, instrument, day, shares and cost, the numbers
+    /// as parsed (millionths of a share, cents), so a re-listing that
+    /// formats them otherwise (`10` or `10.0`) keeps the key: the key its
+    /// purchase and its sale share, and an open lot read in an earlier
+    /// year's capture shares it with its whole sale later.
     identity: String,
 }
 
@@ -58,8 +60,9 @@ impl<'a> LotRow<'a> {
             quantity,
             basis,
             identity: format!(
-                "{account}|{}|{acquired}|{qty}|{cost}",
-                symbol.to_ascii_uppercase()
+                "{account}|{}|{acquired}|{quantity}|{}",
+                symbol.to_ascii_uppercase(),
+                basis.cents()
             ),
         })
     }
@@ -271,6 +274,26 @@ mod tests {
 
     /// A row that grows an adjustment field with a value is malformed, on
     /// either feed; one that is empty or zero is read.
+    /// The key reads the numbers, not their spelling: a re-listing that
+    /// writes `2.50` shares or `100.0` cost names the same lot.
+    #[test]
+    fn a_lots_key_is_its_numbers_not_their_spelling() {
+        let key = |row: &Value| {
+            let Lifted::Legs { trades, .. } = lift_closed_lot(row) else {
+                panic!("legs");
+            };
+            trades[1].lot.clone().unwrap().key
+        };
+        let mut respelled = closed();
+        respelled["quantity"] = json!("2.50");
+        respelled["cost_basis"] = json!("100.0");
+        assert_eq!(key(&closed()), key(&respelled));
+        let mut other = closed();
+        other["cost_basis"] = json!("100.01");
+        other["realized_gain"] = json!("-10.01");
+        assert_ne!(key(&closed()), key(&other));
+    }
+
     #[test]
     fn a_row_carrying_an_adjustment_is_malformed() {
         let with = |key: &str, value: Value| {
@@ -433,7 +456,9 @@ mod tests {
         let mut yearless = capture.clone();
         yearless.as_object_mut().unwrap().remove("year");
         let pt = super::super::provider_trades(&yearless).unwrap();
-        assert_eq!((pt.unreadable_sources, pt.trades.len()), (2, 0));
+        assert_eq!(pt.unscoped_feeds, [CLOSED_SCHEMA, OPEN_SCHEMA]);
+        assert_eq!((pt.unreadable_sources, pt.unreadable_total()), (0, 2));
+        assert!(pt.trades.is_empty());
         // Warned with the re-pull that writes the year, not as a schema
         // this build cannot read.
         let ytd = realized::compute(&[pt], "2026-12-30");
@@ -530,5 +555,60 @@ mod tests {
         // 150 lot's share for the partial sale: −30 − 20.
         assert_eq!(ytd.short_term, Amount::ZERO);
         assert_eq!(ytd.open_cost_basis, Amount::parse("100.00").unwrap());
+    }
+
+    /// A first pull: a lot bought in 2025 and sold in 2026, with no 2025
+    /// capture. The sale finds no lot; the estimate says so and names the
+    /// pull that supplies the purchase, never inventing a basis.
+    #[test]
+    fn a_sale_whose_purchase_year_was_never_pulled_is_named() {
+        use crate::estimate::realized::{
+            HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason,
+        };
+        let row = json!({ "account_id": "ACCT-XXXX-0001", "account_type": "JOINT",
+            "symbol": "ZZZZ", "acquired": "2025-11-03", "closed": "2026-01-20",
+            "quantity": "1", "cost_basis": "150.00", "proceeds": "120.00" });
+        let capture = super::super::assemble(
+            "wfr",
+            2026,
+            "2026-12-30",
+            &[
+                (
+                    CLOSED_SCHEMA,
+                    json!({ "schema": CLOSED_SCHEMA, "items": [row] }),
+                ),
+                (OPEN_SCHEMA, json!({ "schema": OPEN_SCHEMA, "items": [] })),
+            ],
+            &[],
+        );
+        let mut pt = super::super::provider_trades(&capture).unwrap();
+        assert_eq!(pt.trades.len(), 1, "the sale only: its purchase is 2025's");
+        pt.history = Some(LotHistory {
+            year: 2026,
+            earlier: Vec::new(),
+            gap: HistoryGap {
+                year: 2025,
+                unreadable: false,
+            },
+            later: Vec::new(),
+            next_year: NextYear::Missing,
+            holdings: Holdings::Unverified(UnverifiedReason::NoCapture),
+            feed_gaps: Vec::new(),
+            earlier_wash_only: Vec::new(),
+            later_wash_only: Vec::new(),
+        });
+        let ytd = realized::compute(&[pt], "2026-12-30");
+        assert_eq!(ytd.unmatched_closes, 1);
+        assert_eq!(ytd.short_term, Amount::ZERO, "no basis is invented");
+        let missing = ytd
+            .warnings
+            .iter()
+            .find(|w| w.code == "realized_missing_history")
+            .expect("the missing year is named");
+        assert!(
+            missing.message.contains("--year 2025") && missing.message.contains("wfr"),
+            "{}",
+            missing.message
+        );
     }
 }

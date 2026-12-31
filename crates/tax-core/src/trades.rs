@@ -979,7 +979,7 @@ fn attach_history_from(
         walking.retain(|&i| {
             let found = prior.iter().position(|p| p.provider == current[i].provider);
             match found.map(|at| prior.swap_remove(at)) {
-                Some(p) if p.unreadable_sources == 0 => {
+                Some(p) if p.unreadable_total() == 0 => {
                     current[i].absent_feed = current[i].absent_feed.or(p.absent_feed);
                     if read_short(&p) {
                         current[i].short_history.push(y);
@@ -1017,7 +1017,7 @@ fn attach_history_from(
             let next_as_of = next
                 .iter()
                 .find(|n| n.provider == pt.provider)
-                .filter(|n| n.unreadable_sources == 0)
+                .filter(|n| n.unreadable_total() == 0)
                 .and_then(|n| n.as_of.as_deref());
             // The walk always ends at a gap; year 0 only at the very worst.
             let gap_year = gaps[i].map_or(0, |g| g.year);
@@ -1039,7 +1039,7 @@ fn attach_history_from(
             match next.iter().position(|n| n.provider == pt.provider) {
                 Some(at) => {
                     let n = next.swap_remove(at);
-                    if n.unreadable_sources == 0 {
+                    if n.unreadable_total() == 0 {
                         pt.absent_feed = pt.absent_feed.or(n.absent_feed);
                         if read_short(&n) {
                             pt.short_history.push(year.saturating_add(1));
@@ -1292,7 +1292,7 @@ pub(crate) fn check_replay(
         if let Some(feed) = book.absent_feed {
             return Err(CliError::Other(format!("missing {feed} in stored trades or lot history for {}. Restore the complete capture before replaying",book.provider)));
         }
-        if book.unreadable_sources > 0
+        if book.unreadable_total() > 0
             || book
                 .history
                 .as_ref()
@@ -1400,6 +1400,22 @@ fn stored_revision(stored: &Value, schema: &str) -> u32 {
         .and_then(Value::as_u64)
         .and_then(|r| u32::try_from(r).ok())
         .unwrap_or(0)
+}
+
+/// The year a feed's trades are scoped to: `Ok(None)` for a dated feed,
+/// read as it stands; the capture's `year` for a whole-history feed
+/// ([`TradeCommand::whole_history`]), which keeps the trades dated in it;
+/// and `Err(schema)` when such a capture names no year, so the feed is
+/// left out (`ProviderTrades::unscoped_feeds`), never read as having no
+/// trades.
+fn capture_year(
+    command: Option<&TradeCommand>,
+    snapshot: &Value,
+) -> Result<Option<u64>, &'static str> {
+    match command.filter(|c| c.whole_history) {
+        None => Ok(None),
+        Some(whole) => snapshot["year"].as_u64().map(Some).ok_or(whole.schema),
+    }
 }
 
 /// Lift a stored `tax-trades/v1` capture into the engine's typed rows.
@@ -1551,22 +1567,16 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
         if let Some(c) = command.and_then(|c| c.caveat) {
             caveats.push(c.to_string());
         }
-        // A whole-history feed keeps the trades dated in the capture's year
-        // (the collector's `assemble` writes it). A capture naming no year
-        // cannot be scoped: its feed is unreadable, never read as having no
-        // trades.
-        let year = match command.filter(|c| c.whole_history) {
-            None => None,
-            Some(whole) => match snapshot["year"].as_u64() {
-                Some(y) => Some(y),
-                None => {
-                    pt.unreadable_sources += 1;
-                    pt.unscoped_feeds.push(whole.schema);
-                    continue;
-                }
-            },
+        let year = match capture_year(command, snapshot) {
+            Ok(year) => year,
+            Err(schema) => {
+                pt.unscoped_feeds.push(schema);
+                continue;
+            }
         };
-        let lift = |row: &Value| match year {
+        // `None`: a row of another year's purchase or sale, left to that
+        // year's capture.
+        let lift_scoped = |row: &Value| match year {
             Some(y) => lift(row).dated_in(y),
             None => Some(lift(row)),
         };
@@ -1627,7 +1637,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                     retirement,
                     owner: owner.clone(),
                 };
-                let Some(lifted) = lift(row) else {
+                let Some(lifted) = lift_scoped(row) else {
                     continue; // another year's purchase or sale
                 };
                 match lifted {
@@ -1651,7 +1661,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 }
                 continue;
             }
-            let Some(lifted) = lift(row) else {
+            let Some(lifted) = lift_scoped(row) else {
                 continue; // another year's purchase or sale
             };
             match lifted {

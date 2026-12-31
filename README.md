@@ -361,6 +361,21 @@ Upgrade every reader, the portal's wasm build among them, before the
 collector writes the new feed; rolling a reader back means taking those
 captures again without it.
 
+The same order holds for Wealthfront's tax-lot feeds
+(`closed-tax-lot-list/v1` and `open-tax-lot-list/v1`, a `wfr` trades
+capture): readers first, the portal's wasm build among them, then the
+collector. A reader built before them has no `wfr` trades source and counts
+those payloads unreadable. The two feeds answer every year at once
+(`TradeCommand::whole_history`), so the collector reads each once per pull,
+with no month windows and no fold by row `id` (the rows carry none), and
+writes the capture's `year`, which the reader scopes the rows by. Each
+year's capture keeps the trades dated in that year, so a lot bought in an
+earlier year is read from that year's capture: a first pull of a later
+year needs the earlier years' `wfr` captures too, and
+`realized_missing_history` names the missing year until they are taken.
+`realized.wash_sales.same_purchase` is an added key in `tax-estimate/v1`;
+a consumer ignores it when it does not know it.
+
 One reading differs from the predecessor's. The predecessor's positions
 registry read one mortgage servicer's loan as a rental property's. Here a
 loan is a rental property's mortgage only when an open entity linked to

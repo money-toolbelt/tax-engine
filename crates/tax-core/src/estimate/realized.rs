@@ -669,24 +669,18 @@ pub struct ProviderTrades {
     /// An older revision of a present feed is a separate, reported caveat.
     pub absent_feed: Option<&'static str>,
     /// The whole-history feeds (their schemas) left out because the capture
-    /// names no year to scope them to (`crate::trades`, `whole_history`).
-    /// Each is counted in `unreadable_sources` too, so every gate on an
-    /// unreadable capture holds, and warned apart, with the re-pull that
-    /// fixes it ([`ProviderTrades::unreadable_schemas`] counts the rest).
+    /// names no year to scope them to (`crate::trades`, `whole_history`),
+    /// warned apart with the re-pull that fixes it. Not counted in
+    /// `unreadable_sources`; every gate on an unreadable capture reads both
+    /// through [`ProviderTrades::unreadable_total`].
     pub unscoped_feeds: Vec<&'static str>,
 }
 
 impl ProviderTrades {
-    /// The unreadable payloads other than the [`Self::unscoped_feeds`]:
-    /// those stored under a schema this build cannot read. The unscoped
-    /// feeds are part of `unreadable_sources` by construction.
-    pub fn unreadable_schemas(&self) -> usize {
-        debug_assert!(
-            self.unscoped_feeds.len() <= self.unreadable_sources,
-            "{}: an unscoped feed not counted unreadable",
-            self.provider
-        );
-        self.unreadable_sources
-            .saturating_sub(self.unscoped_feeds.len())
+    /// The payloads the reader could not use: those stored under a schema
+    /// this build cannot read, and the whole-history feeds a capture with
+    /// no year leaves out.
+    pub fn unreadable_total(&self) -> usize {
+        self.unreadable_sources + self.unscoped_feeds.len()
     }
 }

@@ -272,3 +272,45 @@ fn a_lot_outside_the_sales_purchase_still_replaces_it() {
     assert_eq!(r.wash_sales.disallowed_total, amt("40.00"));
     assert!(r.wash_sales.same_purchase.is_empty());
 }
+
+#[test]
+fn a_lot_of_the_purchase_sold_before_the_loss_is_not_named() {
+    // One purchase of Mar 2 in two lots: one sold at a gain on Mar 10, the
+    // other at a loss on Mar 20. The first held no shares at the loss, so
+    // no separate purchase could have replaced it: nothing to name.
+    let r = compute(
+        &[of(vec![
+            named(
+                trade("2026-03-02", "AAA", "1", "-100.00", Effect::Opening),
+                "a",
+                "2026-03-02",
+                true,
+            ),
+            named(
+                trade("2026-03-02", "AAA", "1", "-100.00", Effect::Opening),
+                "b",
+                "2026-03-02",
+                true,
+            ),
+            named(
+                trade("2026-03-10", "AAA", "-1", "110.00", Effect::Closing),
+                "a",
+                "2026-03-02",
+                true,
+            ),
+            named(
+                trade("2026-03-20", "AAA", "-1", "60.00", Effect::Closing),
+                "b",
+                "2026-03-02",
+                true,
+            ),
+        ])],
+        EOY,
+    );
+    assert_eq!(r.short_term, amt("-30.00"));
+    assert!(
+        r.wash_sales.same_purchase.is_empty(),
+        "{:?}",
+        r.wash_sales.same_purchase
+    );
+}

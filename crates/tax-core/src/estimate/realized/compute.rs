@@ -191,7 +191,7 @@ pub fn compute_with(
         }
         skips.non_trade += source.non_trade_rows;
         skips.malformed += source.malformed_rows;
-        skips.unreadable += source.unreadable_schemas();
+        skips.unreadable += source.unreadable_sources;
         skips.unscoped.extend(
             source
                 .unscoped_feeds
