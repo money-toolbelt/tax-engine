@@ -610,7 +610,10 @@ fn the_heavy_book_is_the_size_and_shape_it_stands_for() {
 /// digests pin the engine's result, so a change made for speed provably
 /// moves no figure. A change that means to move the engine's output
 /// records the new digests the failure prints, and says why in its PR. They
-/// were last recorded when a history gap's flag became a cause
+/// were last recorded when `realized_missing_history` came to be worded by
+/// gap cause (the heavy book's two readings carry it; hashed with the
+/// earlier wording in its place, the digests are the earlier ones). Before
+/// that, they were recorded when a history gap's flag became a cause
 /// (`HistoryGap::cause`): the only line that changed is each gap's
 /// `cause: Missing` (hashed with `unreadable: false` in its place, the
 /// digests are the earlier ones). Before that, the result gained the
@@ -623,13 +626,13 @@ const GOLDEN: [(u64, usize, WashIdentity, &str); 6] = [
         HEAVY_SEED,
         1,
         WashIdentity::Exact,
-        "57f2488feb18cdfe3c1992c59e04382dd42234a76f00504e2d4bb339255c7cab",
+        "9893728ff851e5e4093a5860af3e71dea79a067eedd83ce3d32d0208e0a4cbaf",
     ),
     (
         HEAVY_SEED,
         1,
         WashIdentity::Broad,
-        "6085b9525291ab47dd840444c49e1e2176f0404ed76ba749fd62f6f4b4f2754e",
+        "50d86dec427ac5dbecbf13ee24c67dc5569cee9799707cc14be25f275863740d",
     ),
     (
         0x0001,

@@ -214,8 +214,9 @@ fn an_earlier_whole_history_capture_taken_before_its_year_ended_is_a_gap() {
     assert!(
         missing
             .message
-            .contains("taken on or before its year's last day")
-            && missing.message.contains("--year 2025"),
+            .contains("was taken on or before that year's last day")
+            && missing.message.contains("--year 2025")
+            && !missing.message.contains("repair the file"),
         "{}",
         missing.message
     );

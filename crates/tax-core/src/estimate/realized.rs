@@ -215,17 +215,6 @@ pub enum GapCause {
     TakenEarly,
 }
 
-impl GapCause {
-    /// How the warning and the replay refusal name the capture.
-    pub fn label(self) -> &'static str {
-        match self {
-            GapCause::Missing => "missing",
-            GapCause::Unreadable => "unreadable",
-            GapCause::TakenEarly => "taken on or before its year's last day",
-        }
-    }
-}
-
 /// A trade's declared effect on the position, from the provider's
 /// `position_effect`. Parsed upstream (`crate::trades`); a row with any other
 /// effect never becomes a [`Trade`].

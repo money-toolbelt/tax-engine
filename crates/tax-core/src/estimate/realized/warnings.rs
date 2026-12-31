@@ -647,15 +647,28 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
         .filter_map(|h| {
             let gap = h.gap?;
             let provider = crate::accounts::split(&h.provider).0;
+            // An early capture reads whole: only a pull after its year
+            // ended replaces it, so repairing the file is no remedy.
+            let (state, remedy) = match gap.cause {
+                GapCause::Missing => ("is missing", "no scenario needed for that year"),
+                GapCause::Unreadable => (
+                    "is unreadable",
+                    "no scenario needed for that year; or repair the file",
+                ),
+                GapCause::TakenEarly => (
+                    "was taken on or before that year's last day, so it may lack the year's \
+                     later sales",
+                    "after the year ended; no scenario needed for that year",
+                ),
+            };
             Some(format!(
-                "{}: {} unmatched close(s); trades/{}/{}.json is {} — run `tax pull --year {} \
-                 --only trades --provider {} --force` (no scenario needed for that year; or \
-                 repair the file) and their lots, basis and holding period come from it",
+                "{}: {} unmatched close(s); trades/{}/{}.json {state} — run `tax pull --year {} \
+                 --only trades --provider {} --force` ({remedy}) and their lots, basis and \
+                 holding period come from it",
                 shown(&out.labels, &h.provider),
                 h.unmatched_closes,
                 gap.year,
                 provider,
-                gap.cause.label(),
                 gap.year,
                 provider,
             ))
@@ -665,8 +678,9 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
         push(
             "realized_missing_history",
             format!(
-                "the lot history stops at a missing prior-year capture, so closes of lots \
-                 opened before it stay unmatched: {}",
+                "the lot history stops at a prior-year capture that is missing, unreadable or \
+                 taken before its year ended, so closes of lots opened before it stay \
+                 unmatched: {}",
                 missing.join("; ")
             ),
         );
