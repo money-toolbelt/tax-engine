@@ -507,3 +507,74 @@ fn a_brokerages_plain_1099_expects_every_figure() {
         ])
     );
 }
+
+/// Each `realized.history` entry says why its lot history stops:
+/// `missing_stale` for an earlier Wealthfront capture taken on or before
+/// its year's last day, `missing_unreadable` for one that does not read,
+/// neither for a year with no capture. The three causes print apart.
+#[test]
+fn the_history_entry_prints_its_gap_cause() {
+    const CLOSED: &str = "closed-tax-lot-list/v1";
+    const OPEN: &str = "open-tax-lot-list/v1";
+    let lot = json!({ "account_id": "ACCT-XXXX-0001", "account_type": "JOINT",
+        "symbol": "ZZZZ", "acquired": "2025-03-03", "quantity": "1", "cost_basis": "100.00" });
+    let mut sold = lot.clone();
+    sold["closed"] = json!("2026-02-02");
+    sold["proceeds"] = json!("120.00");
+    let capture = |year: u16, as_of: &str, closed: Vec<Value>, open: Vec<Value>| {
+        crate::trades::assemble(
+            "wfr",
+            year,
+            as_of,
+            &[
+                (CLOSED, json!({ "schema": CLOSED, "items": closed })),
+                (OPEN, json!({ "schema": OPEN, "items": open })),
+            ],
+            &[],
+        )
+        .to_string()
+    };
+    let history = |earlier: Option<String>| {
+        let mut files = vec![
+            (
+                "estimates/2026-scenario.json".to_string(),
+                json!({ "schema": "estimate-scenario/v1", "tax_year": 2026,
+                    "filing_status": "single" })
+                .to_string(),
+            ),
+            (
+                "trades/2026/wfr.json".to_string(),
+                capture(2026, "2026-12-31", vec![sold.clone()], vec![]),
+            ),
+        ];
+        if let Some(text) = earlier {
+            files.push(("trades/2025/wfr.json".to_string(), text));
+        }
+        let store = Store::new(Backend::new(MemoryRoot::new(files)));
+        let v = estimate(&store, 2026, "2026-12-31").unwrap();
+        let entry = v["realized"]["history"]
+            .as_array()
+            .and_then(|h| h.iter().find(|e| e["provider"] == "wfr"))
+            .cloned()
+            .unwrap_or_else(|| panic!("a wfr history entry: {}", v["realized"]));
+        (
+            entry["missing_year"].clone(),
+            entry["missing_stale"].clone(),
+            entry["missing_unreadable"].clone(),
+        )
+    };
+    let early = capture(2025, "2025-06-30", vec![], vec![lot.clone()]);
+    assert_eq!(
+        history(Some(early)),
+        (json!(2025), json!(true), json!(false))
+    );
+    assert_eq!(
+        history(Some("{ torn".to_string())),
+        (json!(2025), json!(false), json!(true))
+    );
+    let after = capture(2025, "2026-01-05", vec![], vec![lot]);
+    assert_eq!(
+        history(Some(after)),
+        (json!(2024), json!(false), json!(false))
+    );
+}
