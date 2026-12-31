@@ -295,7 +295,9 @@ return or the people on it, and tax-engine words them for the return. The
 parity test applies these changes to the predecessor's text before it
 compares (`WORDING` in `crates/tax-core/tests/parity.rs`): "a part-year
 Massachusetts household can add" is "a part-year Massachusetts resident can
-add", and "household wages exceed" is "the return's wages exceed".
+add", and "household wages exceed" is "the return's wages exceed". A
+warning's `code` is the stable part; its `message` is prose that can change,
+so a consumer keys on the code.
 
 To regenerate the expected outputs after a change in the predecessor:
 
