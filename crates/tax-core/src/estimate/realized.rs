@@ -678,9 +678,10 @@ pub struct ProviderTrades {
     /// `unreadable_sources`; every gate on an unreadable capture reads both
     /// through [`ProviderTrades::unreadable_total`].
     pub unscoped_feeds: Vec<&'static str>,
-    /// The whole-history feeds left out because every row appears once per
-    /// recorded window: the collector read a feed that answers every year
-    /// once per month and folded the answers, so each lot repeats
+    /// The whole-history feeds left out because the capture records several
+    /// windows and does not say it read them once (`single_read`): a
+    /// collector that reads such a feed once per month window and folds the
+    /// answers repeats every lot, which the rows cannot show
     /// (`crate::trades`, `whole_history`). Counted with the unreadable ones
     /// in [`ProviderTrades::unreadable_total`].
     pub repeated_feeds: Vec<&'static str>,

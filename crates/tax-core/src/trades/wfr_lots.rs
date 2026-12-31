@@ -99,25 +99,6 @@ impl<'a> LotRow<'a> {
     }
 }
 
-/// What names a lot row, for telling a repeat from another lot: the
-/// identifying fields as they stand, never the valuations
-/// (`market_value`, `unrealized_gain`) that move between reads.
-pub(super) fn lot_key(row: &Value) -> String {
-    [
-        "account_id",
-        "symbol",
-        "acquired",
-        "closed",
-        "quantity",
-        "cost_basis",
-        "proceeds",
-    ]
-    .iter()
-    .map(|k| row.get(*k).map_or_else(String::new, Value::to_string))
-    .collect::<Vec<_>>()
-    .join("|")
-}
-
 /// A closed lot: its purchase, then its sale, naming the one lot.
 pub(super) fn lift_closed_lot(row: &Value) -> Lifted {
     let Some(lot) = LotRow::read(row) else {
@@ -631,139 +612,95 @@ mod tests {
         );
     }
 
-    /// A collector that reads the exports once per month and folds the
-    /// answers repeats every lot: the feed is left out and named, never
-    /// counted several times. A single read records a window per month too
-    /// and reads as usual.
-    #[test]
-    fn a_feed_read_once_per_window_is_left_out() {
+    /// A capture of `months` month windows holding `items` as the closed
+    /// feed; `single_read` lists the closed feed when `said`.
+    fn windowed(months: usize, items: Vec<Value>, said: bool) -> Value {
         use super::super::WindowSpan;
-        let months = ["01", "02", "03", "04"];
-        let windows: Vec<WindowSpan> = months
-            .iter()
+        let windows: Vec<WindowSpan> = (1..=months)
             .map(|m| WindowSpan {
-                since: format!("2026-{m}-01"),
-                until: format!("2026-{m}-28"),
-                fetched: "2026-04-30".into(),
+                since: format!("2026-{m:02}-01"),
+                until: format!("2026-{m:02}-28"),
+                fetched: "2026-07-31".into(),
                 warnings: Vec::new(),
             })
             .collect();
-        let mut sold = closed();
-        sold["closed"] = json!("2026-03-20");
-        let capture = |copies: usize| {
-            super::super::assemble(
-                "wfr",
-                2026,
-                "2026-04-30",
-                &[
-                    (
-                        CLOSED_SCHEMA,
-                        json!({ "schema": CLOSED_SCHEMA,
-                        "items": vec![sold.clone(); copies] }),
-                    ),
-                    (OPEN_SCHEMA, json!({ "schema": OPEN_SCHEMA, "items": [] })),
-                ],
-                &windows,
-            )
-        };
-        let once = super::super::provider_trades(&capture(1)).unwrap();
-        assert!(once.repeated_feeds.is_empty());
-        assert_eq!(once.trades.len(), 2);
-
-        // Three reads of four folded (one month's read left out) repeat
-        // every lot too.
-        let partial = super::super::provider_trades(&capture(3)).unwrap();
-        assert_eq!(partial.repeated_feeds, [CLOSED_SCHEMA]);
-        assert!(partial.trades.is_empty());
-
-        // Four reads whose valuations moved between them repeat every lot
-        // too: the key ignores `market_value`.
-        let mut moved = capture(4);
-        let items = moved["sources"][CLOSED_SCHEMA]["items"]
-            .as_array_mut()
-            .unwrap();
-        for (n, row) in items.iter_mut().enumerate() {
-            row["market_value"] = json!(format!("{}.00", 90 + n));
-        }
-        let moved = super::super::provider_trades(&moved).unwrap();
-        assert_eq!(moved.repeated_feeds, [CLOSED_SCHEMA]);
-
-        let folded = super::super::provider_trades(&capture(4)).unwrap();
-        assert_eq!(folded.repeated_feeds, [CLOSED_SCHEMA]);
-        assert!(folded.trades.is_empty());
-        assert_eq!(folded.unreadable_total(), 1);
-        let ytd = realized::compute(&[folded], "2026-04-30");
-        assert!(ytd
-            .warnings
-            .iter()
-            .any(|w| w.code == "realized_repeated_feed"));
-        assert_eq!(ytd.short_term, Amount::ZERO);
-    }
-
-    /// A single read holding a pair of identical lots beside a third lot
-    /// is read as it stands.
-    #[test]
-    fn a_pair_of_identical_lots_in_one_read_is_read() {
-        let windows: Vec<super::super::WindowSpan> = ["01", "02", "03"]
-            .iter()
-            .map(|m| super::super::WindowSpan {
-                since: format!("2026-{m}-01"),
-                until: format!("2026-{m}-28"),
-                fetched: "2026-03-30".into(),
-                warnings: Vec::new(),
-            })
-            .collect();
-        let mut a = closed();
-        a["closed"] = json!("2026-03-20");
-        let mut b = a.clone();
-        b["symbol"] = json!("bbbb");
-        let capture = super::super::assemble(
+        let mut capture = super::super::assemble(
             "wfr",
             2026,
-            "2026-03-30",
+            "2026-07-31",
             &[
                 (
                     CLOSED_SCHEMA,
-                    json!({ "schema": CLOSED_SCHEMA, "items": [a.clone(), a, b] }),
+                    json!({ "schema": CLOSED_SCHEMA, "items": items }),
                 ),
                 (OPEN_SCHEMA, json!({ "schema": OPEN_SCHEMA, "items": [] })),
             ],
             &windows,
         );
-        let pt = super::super::provider_trades(&capture).unwrap();
+        if said {
+            capture["single_read"] = json!([CLOSED_SCHEMA, OPEN_SCHEMA]);
+        }
+        capture
+    }
+
+    fn sold_in_march() -> Value {
+        let mut sold = closed();
+        sold["closed"] = json!("2026-03-20");
+        sold
+    }
+
+    /// A collector that reads the exports once per month window and folds
+    /// the answers repeats every lot, and the rows cannot show it: five
+    /// months reused as empty and two read fresh leave each lot twice in a
+    /// capture of seven windows. A capture of several windows that does not
+    /// say it read the feed once is left out and named, never counted
+    /// twice; one that says so is read.
+    #[test]
+    fn a_capture_of_several_windows_that_does_not_say_it_read_once_is_left_out() {
+        let lot = sold_in_march();
+        let folded =
+            super::super::provider_trades(&windowed(7, vec![lot.clone(); 2], false)).unwrap();
+        // Both feeds go unsaid, the empty open-lot feed too.
+        assert_eq!(folded.repeated_feeds, [CLOSED_SCHEMA, OPEN_SCHEMA]);
+        assert!(folded.trades.is_empty());
+        assert_eq!(folded.unreadable_total(), 2);
+        let ytd = realized::compute(&[folded], "2026-07-31");
+        let w = ytd
+            .warnings
+            .iter()
+            .find(|w| w.code == "realized_repeated_feed")
+            .expect("named");
+        assert!(w.message.contains("single_read"), "{}", w.message);
+        assert_eq!(ytd.short_term, Amount::ZERO);
+
+        // One copy says nothing either: one read and a fold of one month's
+        // answer look alike.
+        let bare = super::super::provider_trades(&windowed(7, vec![lot.clone()], false)).unwrap();
+        assert_eq!(bare.repeated_feeds, [CLOSED_SCHEMA, OPEN_SCHEMA]);
+
+        let said = super::super::provider_trades(&windowed(7, vec![lot], true)).unwrap();
+        assert!(said.repeated_feeds.is_empty());
+        assert_eq!(said.trades.len(), 2);
+    }
+
+    /// A single read that says so holds a pair of identical lots beside a
+    /// third: all three are read, the pair twice.
+    #[test]
+    fn identical_lots_in_a_read_that_says_it_read_once_are_read() {
+        let a = sold_in_march();
+        let mut b = a.clone();
+        b["symbol"] = json!("bbbb");
+        let pt = super::super::provider_trades(&windowed(3, vec![a.clone(), a, b], true)).unwrap();
         assert!(pt.repeated_feeds.is_empty());
         assert_eq!(pt.trades.len(), 6);
     }
 
-    /// One lot listed twice in a single read of three months is read: two
-    /// copies are short of the three a fold of three reads leaves.
+    /// A capture of one window (a hand-assembled one, or one span) is one
+    /// read whether or not it says so.
     #[test]
-    fn one_lot_listed_twice_in_a_single_read_is_read() {
-        let windows: Vec<super::super::WindowSpan> = ["01", "02", "03"]
-            .iter()
-            .map(|m| super::super::WindowSpan {
-                since: format!("2026-{m}-01"),
-                until: format!("2026-{m}-28"),
-                fetched: "2026-03-30".into(),
-                warnings: Vec::new(),
-            })
-            .collect();
-        let mut a = closed();
-        a["closed"] = json!("2026-03-20");
-        let capture = super::super::assemble(
-            "wfr",
-            2026,
-            "2026-03-30",
-            &[
-                (
-                    CLOSED_SCHEMA,
-                    json!({ "schema": CLOSED_SCHEMA, "items": [a.clone(), a] }),
-                ),
-                (OPEN_SCHEMA, json!({ "schema": OPEN_SCHEMA, "items": [] })),
-            ],
-            &windows,
-        );
-        let pt = super::super::provider_trades(&capture).unwrap();
+    fn a_capture_of_one_window_is_read() {
+        let pt =
+            super::super::provider_trades(&windowed(1, vec![sold_in_march(); 2], false)).unwrap();
         assert!(pt.repeated_feeds.is_empty());
         assert_eq!(pt.trades.len(), 4);
     }

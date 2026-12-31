@@ -365,24 +365,29 @@ The same order holds for Wealthfront's tax-lot feeds
 (`closed-tax-lot-list/v1` and `open-tax-lot-list/v1`, a `wfr` trades
 capture): readers first, the portal's wasm build among them, then the
 collector. A reader built before them has no `wfr` trades source and counts
-those payloads unreadable. The two feeds answer every year at once
-(`TradeCommand::whole_history`), so the collector reads each once per pull,
-with no month windows and no fold by row `id` (the rows carry none), and
-writes the capture's `year`, which the reader scopes the rows by. A
-collector that reads them once per month window and folds the answers
-repeats every lot (the rows carry no `id`); the reader detects it (each
-more than half of the lots repeated, by the fields that name a lot, with
-two or more recorded windows), leaves the feed out and warns
-`realized_repeated_feed`, so the lots are
-never counted several times; the remedy is a collector that reads each
-`whole_history` feed once. `unreadable_sources` does not count either kind
-of left-out feed: a consumer gates on `ProviderTrades::unreadable_total`.
-Warning codes are the stable part of a warning: `realized_repeated_feed`,
-`realized_unscoped_capture` and `realized_missing_history` among them. A capture with no `year` cannot be scoped:
-its tax-lot feeds are left out and warned `realized_unscoped_capture`,
-which names the `tax pull --year <year> --only trades --provider wfr
---force` that writes the year. Each
-year's capture keeps the trades dated in that year, so a lot bought in an
+those payloads unreadable.
+
+The two feeds answer every year at once (`TradeCommand::whole_history`),
+and their rows carry no `id`. The collector reads each once per pull, with
+no month windows and no fold by `id`, and writes two things in the
+envelope: the capture's `year`, which the reader scopes the rows by, and
+`single_read`, the list of whole-history schemas it read once. A fold of
+several reads cannot be seen in the rows, so the collector's word is the
+test. The reader leaves a whole-history feed out when:
+
+- the capture names no `year`: warned `realized_unscoped_capture`, which
+  names the `tax pull --year <year> --only trades --provider wfr --force`
+  that writes it;
+- the capture records two or more windows and its `single_read` does not
+  list the feed: warned `realized_repeated_feed`, whose remedy is a
+  collector that reads each `whole_history` feed once and says so.
+
+Neither is counted in `unreadable_sources`; a consumer gates on
+`ProviderTrades::unreadable_total`. Warning codes are the stable part of a
+warning, these among them: `realized_unscoped_capture`,
+`realized_repeated_feed` and `realized_missing_history`.
+
+Each year's capture keeps the trades dated in that year, so a lot bought in an
 earlier year is read from that year's capture: a first pull of a later
 year needs the earlier years' `wfr` captures too, and
 `realized_missing_history` names the missing year until they are taken.

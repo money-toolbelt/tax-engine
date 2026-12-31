@@ -176,12 +176,12 @@ pub struct TradeCommand {
     /// trades dated in its own year ([`provider_trades`]), so a purchase or
     /// a sale is read from one year's capture however many years' captures
     /// hold its row. Such a feed declares no `day_keys`, so the collector
-    /// never reuses its stored months: every pull reads it whole. `Some`
-    /// carries the feed's row identity: the fields that name one row, never
-    /// a valuation that moves between reads, by which the reader tells a
-    /// feed folded from several reads (`read_per_window`). `None` for a
-    /// dated feed.
-    pub whole_history: Option<fn(&Value) -> String>,
+    /// never reuses its stored months: every pull reads it whole, once. Its
+    /// rows carry no `id` a fold could drop repeats by, so the collector
+    /// records the feed in the capture's `single_read` list; a capture of
+    /// two or more windows without that word is left out
+    /// (`ProviderTrades::repeated_feeds`).
+    pub whole_history: bool,
     /// The reader's sentence on how it apportions a multi-leg order its
     /// fills cannot price, and the remedy — for the engine's estimate
     /// warning, declared beside the reader whose rule it names (like
@@ -212,7 +212,7 @@ const BROKERAGE_COMMANDS: &[TradeCommand] = &[TradeCommand {
     // response, a lie about a twelve-window union.
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
-    whole_history: None,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     // The profile reports expirations and assignments as RECEIVE_AND_DELIVER
@@ -250,7 +250,7 @@ const DELIVERY_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 1,
-    whole_history: None,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -278,7 +278,7 @@ const EVERY_ROW_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
-    whole_history: None,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -316,7 +316,7 @@ const SFI_INVEST_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["total"],
     revision: 0,
-    whole_history: None,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -405,7 +405,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: None,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_equity_row,
                 caveat: None,
@@ -431,7 +431,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 2,
-                whole_history: None,
+                whole_history: false,
                 leg_estimate_note: Some(lift::RHD_LEG_ESTIMATE_NOTE),
                 lift: lift_rhd_option_row,
                 caveat: None,
@@ -461,7 +461,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: None,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_option_event_row,
                 caveat: None,
@@ -493,7 +493,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: None,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_acats_row,
                 caveat: None,
@@ -521,7 +521,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: None,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_split_row,
                 caveat: None,
@@ -564,7 +564,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
             day_keys: &["transaction_time", "date"],
             per_response_fields: &["count"],
             revision: 1,
-            whole_history: None,
+            whole_history: false,
             leg_estimate_note: None,
             lift: lift_alp_activity_row,
             caveat: Some(
@@ -592,7 +592,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &[],
                 per_response_fields: &[],
                 revision: 0,
-                whole_history: Some(wfr_lots::lot_key),
+                whole_history: true,
                 leg_estimate_note: None,
                 lift: wfr_lots::lift_closed_lot,
                 caveat: None,
@@ -607,7 +607,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &[],
                 per_response_fields: &[],
                 revision: 0,
-                whole_history: Some(wfr_lots::lot_key),
+                whole_history: true,
                 leg_estimate_note: None,
                 lift: wfr_lots::lift_open_lot,
                 caveat: None,
@@ -1423,32 +1423,23 @@ fn capture_year(
     command: Option<&TradeCommand>,
     snapshot: &Value,
 ) -> Result<Option<u64>, &'static str> {
-    match command.filter(|c| c.whole_history.is_some()) {
+    match command.filter(|c| c.whole_history) {
         None => Ok(None),
         Some(whole) => snapshot["year"].as_u64().map(Some).ok_or(whole.schema),
     }
 }
 
-/// Whether a whole-history feed's rows were read more than once and
-/// folded: with two or more recorded windows, more than half of the lots
-/// (rows told apart by the feed's `row_key`, never a valuation that moves
-/// between reads) appear at least `min(windows, 3)` times. Each read
-/// answers every year and the rows carry no `id` a fold could drop repeats
-/// by; a lot posted between two reads still leaves most lots repeated. A
-/// single read holds each lot once, and two identical lots in it are two
-/// copies, short of three; only a capture of two windows whose every lot
-/// is listed twice reads as folded, and is warned, never counted twice.
-fn read_per_window(rows: &[Value], windows: usize, row_key: fn(&Value) -> String) -> bool {
-    if windows < 2 || rows.is_empty() {
-        return false;
-    }
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for row in rows {
-        *counts.entry(row_key(row)).or_default() += 1;
-    }
-    let least = windows.min(3);
-    let repeated = counts.values().filter(|n| **n >= least).count();
-    repeated * 2 > counts.len()
+/// Whether a capture holds a whole-history feed from one read: its
+/// envelope lists the schema in `single_read`, or it records at most one
+/// window (a hand-assembled capture, or one span). A feed answering every
+/// year at once whose rows carry no `id` cannot show a fold of several
+/// reads in its rows, so the collector's word is the test.
+fn read_once(snapshot: &Value, schema: &str) -> bool {
+    let windows = snapshot["windows"].as_array().map_or(0, Vec::len);
+    windows < 2
+        || snapshot["single_read"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|s| s.as_str() == Some(schema)))
 }
 
 /// Lift a stored `tax-trades/v1` capture into the engine's typed rows.
@@ -1610,12 +1601,8 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 continue;
             }
         };
-        if let Some((whole, row_key)) = command
-            .filter(|_| year.is_some())
-            .and_then(|c| c.whole_history.map(|key| (c, key)))
-        {
-            let windows = snapshot["windows"].as_array().map_or(0, Vec::len);
-            if read_per_window(rows, windows, row_key) {
+        if let Some(whole) = command.filter(|_| year.is_some()) {
+            if !read_once(snapshot, whole.schema) {
                 pt.repeated_feeds.push(whole.schema);
                 continue;
             }

@@ -141,7 +141,7 @@ fn schwab_is_registered_with_a_window_pinned_command() {
     // A whole-history feed reads every year at once, so a stored month
     // of it can never be verified and reused: it declares no day keys.
     for source in TRADE_SOURCES {
-        for c in source.commands.iter().filter(|c| c.whole_history.is_some()) {
+        for c in source.commands.iter().filter(|c| c.whole_history) {
             assert!(c.day_keys.is_empty(), "{}: {}", source.source_cli, c.schema);
         }
     }
@@ -1922,7 +1922,7 @@ fn wealthfronts_lot_feeds_answer_every_year_at_once() {
     let wfr = source_for("wfr").unwrap();
     assert_eq!(wfr.commands.len(), 2);
     for c in wfr.commands {
-        assert!(c.whole_history.is_some(), "{}", c.schema);
+        assert!(c.whole_history, "{}", c.schema);
         assert!(c.day_keys.is_empty(), "{}", c.schema);
     }
 }
