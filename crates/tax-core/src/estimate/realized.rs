@@ -128,6 +128,7 @@ use crate::core::time::{iso_days, iso_from_days};
 mod breakdown;
 mod carried;
 mod compute;
+mod lot;
 mod phantom;
 mod section_1256;
 mod split;
@@ -159,6 +160,7 @@ pub use breakdown::{
     breakdown, by_month, BookSales, ByTerm, MonthFigure, Sales, Section1256Sales, SymbolSales,
 };
 pub use compute::*;
+pub use lot::LotRef;
 pub use phantom::*;
 pub use section_1256::*;
 pub use split::{OptionAdjustment, SplitRecord};
@@ -416,27 +418,6 @@ pub struct Trade {
     pub lot: Option<LotRef>,
 }
 
-/// A lot as the provider identifies it: the key its opening and its sales
-/// share, the day the shares were acquired, and on a sale the basis of the
-/// shares it closes. A sale whose key no open lot carries (part of a lot an
-/// earlier year's capture read whole) closes a lot acquired that day whose
-/// basis for those shares is the one it names, then any lot acquired that
-/// day, then first in, first out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LotRef {
-    pub key: String,
-    pub acquired: String,
-    /// On a sale, the basis of the shares it closes, as the provider states
-    /// it (positive); `None` on an opening.
-    pub cost: Option<Amount>,
-    /// The provider lists one purchase as several lots (Wealthfront's
-    /// exports list the part of a purchase it sold apart from the part it
-    /// holds), so its lots of one book, symbol and day are one purchase
-    /// (`wash::Purchase`) and never each other's wash replacement. A
-    /// provider whose lots are each their own purchase leaves it `false`.
-    pub split_purchase: bool,
-}
-
 impl Trade {
     /// Every signed quantity the row moves, per instrument: its own (an
     /// expiration signed against `open_side`, the side held on the
@@ -689,7 +670,23 @@ pub struct ProviderTrades {
     pub absent_feed: Option<&'static str>,
     /// The whole-history feeds (their schemas) left out because the capture
     /// names no year to scope them to (`crate::trades`, `whole_history`).
-    /// Each is counted in `unreadable_sources` too, and warned apart, with
-    /// the re-pull that fixes it.
+    /// Each is counted in `unreadable_sources` too, so every gate on an
+    /// unreadable capture holds, and warned apart, with the re-pull that
+    /// fixes it ([`ProviderTrades::unreadable_schemas`] counts the rest).
     pub unscoped_feeds: Vec<&'static str>,
+}
+
+impl ProviderTrades {
+    /// The unreadable payloads other than the [`Self::unscoped_feeds`]:
+    /// those stored under a schema this build cannot read. The unscoped
+    /// feeds are part of `unreadable_sources` by construction.
+    pub fn unreadable_schemas(&self) -> usize {
+        debug_assert!(
+            self.unscoped_feeds.len() <= self.unreadable_sources,
+            "{}: an unscoped feed not counted unreadable",
+            self.provider
+        );
+        self.unreadable_sources
+            .saturating_sub(self.unscoped_feeds.len())
+    }
 }

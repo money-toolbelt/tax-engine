@@ -35,40 +35,6 @@ pub(super) struct Lot {
     pub(super) key: Option<String>,
 }
 
-/// The queue position of the next lot a close of `direction` takes for
-/// `wanted` shares: the lot the sale names ([`LotRef::key`]); else one
-/// acquired on the day it names whose basis for those shares is the cost it
-/// names (within a cent), so same-day lots of different basis are told
-/// apart; else any lot acquired that day; else the oldest.
-fn next_lot(
-    queue: &VecDeque<Lot>,
-    direction: i8,
-    named: Option<&LotRef>,
-    wanted: i64,
-) -> Option<usize> {
-    let open = |lot: &Lot| lot.direction == direction;
-    let that_day = |lot: &Lot, r: &LotRef| open(lot) && lot.date == r.acquired;
-    let fits = |lot: &Lot, cost: Amount| {
-        lot.qty_remaining >= wanted
-            && (prorate(lot.net_total, wanted, lot.qty_total).abs() - cost).abs()
-                <= Amount::from_cents(1)
-    };
-    named
-        .and_then(|r| {
-            queue
-                .iter()
-                .position(|lot| open(lot) && lot.key.as_deref() == Some(r.key.as_str()))
-                .or_else(|| {
-                    let cost = r.cost?;
-                    queue
-                        .iter()
-                        .position(|lot| that_day(lot, r) && fits(lot, cost))
-                })
-                .or_else(|| queue.iter().position(|lot| that_day(lot, r)))
-        })
-        .or_else(|| queue.iter().position(open))
-}
-
 /// A lot open at the end of the year, as the FIFO book left it — the cash
 /// side of an [`OpenLot`]; the wash pass supplies the rest.
 pub(super) struct LotEnd {
@@ -225,9 +191,7 @@ pub fn compute_with(
         }
         skips.non_trade += source.non_trade_rows;
         skips.malformed += source.malformed_rows;
-        skips.unreadable += source
-            .unreadable_sources
-            .saturating_sub(source.unscoped_feeds.len());
+        skips.unreadable += source.unreadable_schemas();
         skips.unscoped.extend(
             source
                 .unscoped_feeds
@@ -1029,8 +993,12 @@ pub(super) fn compute_provider(
                     }
                 }
                 while remaining > 0 {
-                    let Some(at) = next_lot(queue, closes_direction, trade.lot.as_ref(), remaining)
-                    else {
+                    let Some(at) = super::lot::next_lot(
+                        queue,
+                        closes_direction,
+                        trade.lot.as_ref(),
+                        remaining,
+                    ) else {
                         break; // no lot left to close — the rest is unmatched
                     };
                     let front = &mut queue[at];
