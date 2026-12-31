@@ -300,6 +300,15 @@ that met such a lot still held are listed in
 test takes `same_purchase` out before it compares. No household here has a
 Wealthfront capture.
 
+An earlier year's Wealthfront capture taken on or before that year's last
+day may lack the year's later sales, and nothing checks its carried lots
+(Wealthfront's positions are balances only). The history walk stops there,
+as a gap whose cause is `GapCause::TakenEarly`. `realized_missing_history`
+names the year and the re-pull, a replay refuses with the same, and each
+`realized.history` entry carries `missing_stale` beside
+`missing_unreadable`. The parity test takes `missing_stale` out before it
+compares.
+
 Some of the predecessor's messages say "household" where they mean the tax
 return or the people on it, and tax-engine words them for the return. The
 parity test applies these changes to the predecessor's text before it

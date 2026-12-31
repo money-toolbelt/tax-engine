@@ -151,3 +151,103 @@ fn a_capture_missing_a_registered_feed_names_it_absent() {
     let pt = provider_trades(&rhd).unwrap();
     assert_eq!(pt.absent_feed, Some("option-order-list/v1"));
 }
+
+/// A Wealthfront capture of `year` as of `as_of`: its closed and open lots.
+fn wfr_capture(year: u16, as_of: &str, closed: Vec<Value>, open: Vec<Value>) -> Value {
+    assemble(
+        "wfr",
+        year,
+        as_of,
+        &[
+            (
+                wfr_lots::CLOSED_SCHEMA,
+                json!({ "schema": wfr_lots::CLOSED_SCHEMA, "items": closed }),
+            ),
+            (
+                wfr_lots::OPEN_SCHEMA,
+                json!({ "schema": wfr_lots::OPEN_SCHEMA, "items": open }),
+            ),
+        ],
+        &[],
+    )
+}
+
+/// A synthetic lot bought 2025-03-03, sold on `closed` for its proceeds.
+fn wfr_lot(closed: Option<(&str, &str)>) -> Value {
+    let mut row = json!({ "account_id": "ACCT-XXXX-0001", "account_type": "JOINT",
+        "symbol": "ZZZZ", "acquired": "2025-03-03", "quantity": "1", "cost_basis": "100.00" });
+    if let Some((day, proceeds)) = closed {
+        row["closed"] = json!(day);
+        row["proceeds"] = json!(proceeds);
+    }
+    row
+}
+
+/// A Wealthfront capture of 2025 taken in June holds a lot as open that
+/// was sold later in 2025: it is no history to carry the lot from. The
+/// walk stops there as an early gap, and the 2026 sale of a 2025 lot is
+/// named with the re-pull. One taken on 2025's last day is early too (a
+/// day's `as_of` cannot show it saw that day's sales); one taken after
+/// the year ended is read.
+#[test]
+fn an_earlier_whole_history_capture_taken_before_its_year_ended_is_a_gap() {
+    let run = |as_of_2025: &str| {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store_at(tmp.path());
+        let y2025 = wfr_capture(2025, as_of_2025, vec![], vec![wfr_lot(None)]);
+        write(&store, &rel(2025, "wfr"), &y2025).unwrap();
+        let sold = wfr_lot(Some(("2026-02-02", "120.00")));
+        let y2026 = wfr_capture(2026, "2026-12-31", vec![sold], vec![]);
+        write(&store, &rel(2026, "wfr"), &y2026).unwrap();
+        let all = read_with_history(&store, 2026).unwrap();
+        let gap = all[0].history.as_ref().unwrap().gap;
+        (gap, crate::estimate::realized::compute(&all, "2026-12-31"))
+    };
+    let (gap, r) = run("2025-06-30");
+    assert_eq!((gap.year, gap.cause), (2025, GapCause::TakenEarly));
+    assert_eq!(r.unmatched_closes, 1);
+    let missing = r
+        .warnings
+        .iter()
+        .find(|w| w.code == "realized_missing_history")
+        .expect("the early year is named");
+    assert!(
+        missing
+            .message
+            .contains("taken on or before its year's last day")
+            && missing.message.contains("--year 2025"),
+        "{}",
+        missing.message
+    );
+    let (gap, _) = run("2025-12-31");
+    assert_eq!((gap.year, gap.cause), (2025, GapCause::TakenEarly));
+    let (gap, r) = run("2026-01-05");
+    assert_eq!((gap.year, gap.cause), (2024, GapCause::Missing));
+    assert_eq!(r.unmatched_closes, 0);
+    assert_eq!(r.short_term.money().amount, "20.00");
+}
+
+/// A replay over that early capture refuses with its own reason: the year
+/// and the re-pull that replaces it, not "unreadable".
+#[test]
+fn an_earlier_capture_taken_before_its_year_ended_refuses_the_replay_by_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store_at(tmp.path());
+    for (year, as_of) in [(2025, "2025-06-30"), (2026, "2026-12-31")] {
+        write(
+            &store,
+            &rel(year, "wfr"),
+            &wfr_capture(year, as_of, vec![], vec![]),
+        )
+        .unwrap();
+    }
+    let books = read_with_history(&store, 2026).unwrap();
+    let current = scenario(json!({ "wfr": "2026-12-31" }));
+    let why = check_replay(&books, &current).unwrap_err().to_string();
+    assert!(
+        why.contains("2025 capture for wfr was taken on or before that year's last day")
+            && why.contains("tax pull --year 2025 --only trades --provider wfr --force")
+            && !why.contains("unreadable"),
+        "{why}"
+    );
+}

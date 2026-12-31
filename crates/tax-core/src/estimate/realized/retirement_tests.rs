@@ -483,7 +483,7 @@ fn with_history(
             earlier: Vec::new(),
             gap: HistoryGap {
                 year: 2024,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: Vec::new(),
             earlier_wash_only,

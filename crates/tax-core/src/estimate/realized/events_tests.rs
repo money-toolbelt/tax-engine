@@ -396,7 +396,7 @@ fn a_carried_covered_call_assigned_after_the_year_start_is_not_phantom() {
             ],
             gap: HistoryGap {
                 year: 2024,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: vec![],
             next_year: NextYear::Missing,
@@ -511,7 +511,7 @@ fn a_january_assignment_is_the_next_years() {
             earlier: vec![],
             gap: HistoryGap {
                 year: 2025,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: vec![settle("2027-01-15", jan_call, "1", "-100", "4499.95")],
             next_year: NextYear::Read,

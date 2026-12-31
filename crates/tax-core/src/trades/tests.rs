@@ -847,7 +847,9 @@ fn rhd_same_day_closes_listed_first_still_pair() {
 /// year's total is the same, and the estimate is named.
 #[test]
 fn an_rhd_roll_resolves_per_leg_through_the_8949_rows() {
-    use crate::estimate::realized::{HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason};
+    use crate::estimate::realized::{
+        GapCause, HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason,
+    };
     let money = |a: &str| json!({ "amount": a, "currency": "USD" });
     let leg = |side: &str, effect: &str, expiry: &str, fill: Option<&str>| {
         let mut leg = json!({ "side": side, "position_effect": effect,
@@ -902,7 +904,7 @@ fn an_rhd_roll_resolves_per_leg_through_the_8949_rows() {
             earlier: Vec::new(),
             gap: HistoryGap {
                 year: 2025,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: Vec::new(),
             next_year: NextYear::Missing,
@@ -1480,7 +1482,7 @@ fn a_capture_from_before_the_deliveries_read_says_so() {
 #[test]
 fn a_reverse_split_expiries_and_an_assignment_reconcile_to_the_trading_cash() {
     use crate::estimate::realized::{
-        compute, HeldBook, HistoryGap, Holdings, LotHistory, NextYear,
+        compute, GapCause, HeldBook, HistoryGap, Holdings, LotHistory, NextYear,
     };
     use std::collections::{BTreeMap, BTreeSet};
     let snap = assemble(
@@ -1529,7 +1531,7 @@ fn a_reverse_split_expiries_and_an_assignment_reconcile_to_the_trading_cash() {
         earlier: Vec::new(),
         gap: HistoryGap {
             year: 2025,
-            unreadable: false,
+            cause: GapCause::Missing,
         },
         later: Vec::new(),
         next_year: NextYear::Missing,

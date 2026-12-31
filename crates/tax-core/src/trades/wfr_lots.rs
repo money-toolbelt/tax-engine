@@ -489,7 +489,7 @@ mod tests {
     #[test]
     fn a_lot_bought_in_one_year_is_sold_from_that_years_capture() {
         use crate::estimate::realized::{
-            HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason,
+            GapCause, HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason,
         };
         let row = |qty: &str, cost: &str| {
             json!({ "account_id": "ACCT-XXXX-0001", "account_type": "JOINT",
@@ -540,7 +540,7 @@ mod tests {
             earlier: earlier.trades,
             gap: HistoryGap {
                 year: 2024,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: Vec::new(),
             next_year: NextYear::Missing,
@@ -563,7 +563,7 @@ mod tests {
     #[test]
     fn a_sale_whose_purchase_year_was_never_pulled_is_named() {
         use crate::estimate::realized::{
-            HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason,
+            GapCause, HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason,
         };
         let row = json!({ "account_id": "ACCT-XXXX-0001", "account_type": "JOINT",
             "symbol": "ZZZZ", "acquired": "2025-11-03", "closed": "2026-01-20",
@@ -588,7 +588,7 @@ mod tests {
             earlier: Vec::new(),
             gap: HistoryGap {
                 year: 2025,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: Vec::new(),
             next_year: NextYear::Missing,

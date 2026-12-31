@@ -744,7 +744,7 @@ fn a_flat_instrument_left_holding_lots_is_named() {
         earlier: Vec::new(),
         gap: HistoryGap {
             year: 2025,
-            unreadable: false,
+            cause: GapCause::Missing,
         },
         later: Vec::new(),
         next_year: NextYear::Missing,

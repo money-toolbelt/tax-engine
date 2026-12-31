@@ -223,7 +223,7 @@ fn expired_written(written_on: &str, listed_first: bool) -> usize {
         earlier: Vec::new(),
         gap: HistoryGap {
             year: 2025,
-            unreadable: false,
+            cause: GapCause::Missing,
         },
         later: Vec::new(),
         next_year: NextYear::Missing,

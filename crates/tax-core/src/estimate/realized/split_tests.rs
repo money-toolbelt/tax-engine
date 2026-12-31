@@ -206,7 +206,7 @@ fn a_split_keeps_the_holding_period_of_shares_from_an_earlier_year() {
         )],
         gap: HistoryGap {
             year: 2024,
-            unreadable: false,
+            cause: GapCause::Missing,
         },
         later: Vec::new(),
         next_year: NextYear::Missing,
@@ -240,7 +240,7 @@ fn holdings_from_before_the_split_are_read_in_the_new_shares() {
         )],
         gap: HistoryGap {
             year: 2024,
-            unreadable: false,
+            cause: GapCause::Missing,
         },
         later: Vec::new(),
         next_year: NextYear::Missing,
@@ -875,7 +875,7 @@ fn a_carried_option_is_checked_against_holdings_from_before_the_split() {
         ],
         gap: HistoryGap {
             year: 2024,
-            unreadable: false,
+            cause: GapCause::Missing,
         },
         later: Vec::new(),
         next_year: NextYear::Missing,

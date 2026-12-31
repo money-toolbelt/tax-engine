@@ -21,7 +21,7 @@ fn book(
             earlier,
             gap: HistoryGap {
                 year: 2024,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: vec![],
             next_year: NextYear::Missing,

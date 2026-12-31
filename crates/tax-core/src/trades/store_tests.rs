@@ -150,7 +150,7 @@ fn read_with_history_attaches_the_adjacent_years() {
     };
     let gap = HistoryGap {
         year: 2024,
-        unreadable: false,
+        cause: GapCause::Missing,
     };
     assert_eq!(shape(&all[0]), (2026, 1, 1, 1, gap, NextYear::Read));
     let r = crate::estimate::realized::compute(&all, "2026-12-31");
@@ -520,7 +520,7 @@ fn a_torn_prior_year_capture_stops_the_history() {
         all[0].history.as_ref().unwrap().gap,
         HistoryGap {
             year: 2025,
-            unreadable: true
+            cause: GapCause::Unreadable,
         }
     );
     let r = crate::estimate::realized::compute(&all, "2026-12-31");
