@@ -74,6 +74,22 @@ pub struct WashSales {
     /// pass met inside the window of one of the year's losses before
     /// replacements covered it. Never applied; the warnings name them.
     pub(super) unstated: BTreeSet<usize>,
+    /// The year's loss sales that met a lot of their own purchase
+    /// ([`Purchase`]) still held inside their window: not a replacement,
+    /// but a separate same-day purchase would be, so the warnings name
+    /// each, in the pass's order.
+    pub same_purchase: Vec<SamePurchaseSale>,
+}
+
+/// A loss sale that met a lot of its own purchase inside its window
+/// ([`WashSales::same_purchase`]): its book, symbol, purchase day and sale
+/// day, so the provider's 1099-B can be checked for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SamePurchaseSale {
+    pub book: String,
+    pub symbol: String,
+    pub acquired: String,
+    pub sold: String,
 }
 
 /// One deferral landing on a lot's shares still open at capture end.
@@ -297,6 +313,24 @@ pub(super) struct LotState {
     /// The kind of account that bought the lot, which decides what a loss
     /// washed against it does.
     pub(super) held: Held,
+    /// The purchase the lot is part of, for a provider that reports one
+    /// purchase as several lots ([`super::LotRef::split_purchase`]). Lots
+    /// of one purchase are never each other's replacement, as a broker's
+    /// single lot is never its own. `None` for a lot that is its own
+    /// purchase.
+    pub(super) purchase: Option<Purchase>,
+}
+
+/// One purchase a provider lists as several lots: its provider, book,
+/// symbol and day. Two purchases of one symbol on one day in one book read
+/// as one, since such a provider's lots do not tell them apart; the pass
+/// counts the losses that rule leaves standing ([`WashSales::same_purchase`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Purchase {
+    pub(super) provider: String,
+    pub(super) book: Option<String>,
+    pub(super) symbol: String,
+    pub(super) day: String,
 }
 
 /// Where a replacement was bought.
@@ -500,6 +534,7 @@ pub(super) fn wash_pass(log: &WashLog, pairs: &mut Vec<Pair>, identity: WashIden
             // pieces sum to exactly that (the whole loss when fully matched).
             let mut matched = 0i64;
             let mut disallowed = Amount::ZERO;
+            let mut met_own_purchase = false;
             let from_day = close.day - WASH_WINDOW_DAYS;
             for at in opens.candidates(security, long, from_day, identity) {
                 let open = opens.sorted[at];
@@ -507,6 +542,21 @@ pub(super) fn wash_pass(log: &WashLog, pairs: &mut Vec<Pair>, identity: WashIden
                     break;
                 }
                 if spent[open.lot] || open.lot == source || open.direction != close.direction {
+                    continue;
+                }
+                let purchase = &log.lots[open.lot].purchase;
+                if purchase.is_some() && *purchase == log.lots[source].purchase {
+                    // Named only when the lot still has shares a separate
+                    // purchase's would replace with: one sold before the
+                    // loss, or wholly claimed, could have replaced nothing.
+                    met_own_purchase |= !held_free(
+                        &log.lots[open.lot],
+                        &book.lot_pairs[open.lot],
+                        &claimed[open.lot],
+                        &book.rank,
+                        r,
+                    )
+                    .is_empty();
                     continue;
                 }
                 let bought = opens.security[at];
@@ -596,6 +646,14 @@ pub(super) fn wash_pass(log: &WashLog, pairs: &mut Vec<Pair>, identity: WashIden
                         _ => {}
                     }
                 }
+            }
+            if met_own_purchase && in_year && matched < sold {
+                wash.same_purchase.push(SamePurchaseSale {
+                    book: pairs[p].provider.clone(),
+                    symbol: close.symbol.clone(),
+                    acquired: pairs[p].opened.clone(),
+                    sold: pairs[p].closed.clone(),
+                });
             }
             if disallowed.is_zero() {
                 continue;
@@ -872,6 +930,59 @@ fn held_free(
         }
     }
     free
+}
+
+/// The year's loss sales whose own purchase, listed by the provider as
+/// another lot, was held inside their window ([`wash::Purchase`]): not
+/// their replacement. A separate purchase of that symbol on that day in
+/// that account would be, and the provider's lots cannot tell the two
+/// apart.
+pub(super) fn push_same_purchase_warning(out: &mut super::RealizedYtd) {
+    /// The sales the message lists; `wash_sales.same_purchase` has them all.
+    const LISTED: usize = 10;
+    let same = &out.wash_sales.same_purchase;
+    if same.is_empty() {
+        return;
+    }
+    let mut books: Vec<String> = same
+        .iter()
+        .map(|s| super::warnings::shown(&out.labels, &s.book))
+        .collect();
+    books.sort();
+    books.dedup();
+    let mut listed = same
+        .iter()
+        .take(LISTED)
+        .map(|s| {
+            format!(
+                "{} sold {} from the lot bought {} ({})",
+                s.symbol,
+                s.sold,
+                s.acquired,
+                super::warnings::shown(&out.labels, &s.book)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    if same.len() > LISTED {
+        listed.push_str(&format!(
+            "; and {} more in `realized.wash_sales.same_purchase`",
+            same.len() - LISTED
+        ));
+    }
+    out.warnings.push(super::Warning {
+        code: "realized_same_purchase_lots".into(),
+        message: format!(
+            "{} loss sale(s) met a lot bought the same day in the same account still held \
+             within 30 days: {listed}. {} lists one purchase as several lots, so the wash pass \
+             reads that lot as the rest of the sold lot's own purchase, not its replacement. \
+             If it was a separate purchase, the loss is washed: check these sales on {}'s \
+             1099-B",
+            same.len(),
+            books.join(", "),
+            books.join(" or "),
+        ),
+    });
 }
 
 #[cfg(test)]

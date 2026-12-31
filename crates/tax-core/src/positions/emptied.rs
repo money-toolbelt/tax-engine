@@ -85,7 +85,7 @@ pub(super) fn attach_trades_after(
             // of a year the run spans: the years are read from the earliest
             // run's start, and an older one holds no trade after this run's.
             let spans = year_of(&run.since).is_some_and(|since| year >= since);
-            if pt.unreadable_sources > 0 && spans {
+            if pt.unreadable_total() > 0 && spans {
                 run.trades_unread = Some(year);
             }
             // A retirement or unstamped account's trades are in `wash_only`.

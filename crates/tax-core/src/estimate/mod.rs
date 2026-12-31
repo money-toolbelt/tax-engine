@@ -607,6 +607,7 @@ mod analyses_tests {
                     transfer: None,
                     split: None,
                     restated: None,
+                    lot: None,
                 },
                 Trade {
                     date: "2026-03-09".into(),
@@ -623,6 +624,7 @@ mod analyses_tests {
                     transfer: None,
                     split: None,
                     restated: None,
+                    lot: None,
                 },
             ],
             ..ProviderTrades::default()
@@ -661,6 +663,7 @@ mod analyses_tests {
             transfer: None,
             split: None,
             restated: None,
+            lot: None,
         };
         // A $20,000 short-term round trip.
         let trades = vec![ProviderTrades {

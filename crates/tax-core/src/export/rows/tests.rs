@@ -21,6 +21,7 @@ pub(crate) fn trade(date: &str, symbol: &str, qty: &str, net: &str, effect: Effe
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     }
 }
 

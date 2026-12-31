@@ -43,6 +43,7 @@ pub(super) fn trade(date: &str, symbol: &str, qty: &str, net: &str, effect: Effe
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     }
 }
 
@@ -140,6 +141,7 @@ fn pairs_always_sum_to_the_figure() {
                     transfer: None,
                     split: None,
                     restated: None,
+                    lot: None,
                 });
             }
             providers.push(ProviderTrades {
@@ -817,6 +819,7 @@ fn shuffled_intraday_order_never_changes_the_result() {
                     transfer: None,
                     split: None,
                     restated: None,
+                    lot: None,
                 };
                 rows.push(row(dir * qty, -dir * open_cash, open_effect));
                 // Closed in one piece or two.
@@ -957,6 +960,7 @@ pub(super) fn option_trade(
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     }
 }
 
@@ -973,6 +977,7 @@ fn effect_is_inferred_from_the_running_position() {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
         ..trade(date, sym, qty, net, Effect::Opening)
     };
     let r = compute(

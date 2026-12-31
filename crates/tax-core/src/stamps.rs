@@ -383,6 +383,85 @@ pub const FPP: AccountStamp = AccountStamp {
     owner: fpp_owner,
 };
 
+/// wfr tags each tax-lot row with its account (`account_id`, the `ACCB-…`
+/// id) and stamps it with the account's `account_type` (wealthfront-cli
+/// docs/api.md §4.1).
+pub const WFR: AccountStamp = AccountStamp {
+    tag: Some(wfr_account),
+    tax: wfr,
+    owner: wfr_owner,
+};
+
+/// wfr's tag: each account keeps its own book, kind the account type
+/// lowercased. A row naming no account carries no tag.
+pub fn wfr_account(row: &Value) -> Option<AccountTag> {
+    let text = |key: &str| {
+        row.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
+    Some(AccountTag {
+        number: Some(text("account_id")?.to_string()),
+        kind: text("account_type").map_or_else(|| "unknown".to_string(), str::to_ascii_lowercase),
+        default: false,
+    })
+}
+
+/// Wealthfront's `accountType`s for an individual or joint registration:
+/// `PERSONAL` / `INDIVIDUAL`, `JOINT`, `TAXABLE_INVESTMENT`, and any
+/// stock-investing `…_STOCK` type.
+fn wfr_household(account_type: &str) -> bool {
+    matches!(
+        account_type,
+        "PERSONAL" | "INDIVIDUAL" | "JOINT" | "TAXABLE_INVESTMENT"
+    ) || account_type.ends_with("_STOCK")
+}
+
+/// Wealthfront's retirement accounts: its IRAs (`IRA_ROTH_NEW` and the
+/// other `IRA_…` forms) and a 401(k) rollover's.
+fn wfr_retirement(account_type: &str) -> bool {
+    account_type.contains("IRA") || account_type.contains("401K")
+}
+
+/// wfr stamps every tax-lot row with `account_type`. A row with none (a
+/// read of one account by an id `all-accounts` did not list) is
+/// `Unstamped`; a 529 is education savings; a trust or any type not
+/// placed above is another registration.
+pub fn wfr(row: &Value) -> AccountTax {
+    let Some(account_type) = row.get("account_type").and_then(Value::as_str) else {
+        return AccountTax::Unstamped;
+    };
+    let registration = if account_type.contains("529") {
+        Registration::Education529
+    } else if wfr_household(account_type) {
+        Registration::Household
+    } else {
+        Registration::Other(account_type.to_string())
+    };
+    account_tax::classify(Some(wfr_retirement(account_type)), registration)
+}
+
+/// Whose acquisition a wfr retirement row's purchases are: an IRA is the
+/// holder's own unless its type names a minor's, a custodial or an
+/// inherited form, which is not placed.
+pub fn wfr_owner(row: &Value) -> WashOwner {
+    let reg = row
+        .get("account_type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let registration = if minors(reg) {
+        RetirementRegistration::Other(reg.to_string())
+    } else if reg.contains("INHERIT") || reg.contains("BENEF") {
+        RetirementRegistration::Unplaced(reg.to_string())
+    } else if wfr_retirement(reg) {
+        RetirementRegistration::Own
+    } else {
+        RetirementRegistration::Unplaced(reg.to_string())
+    };
+    account_tax::wash_owner(registration)
+}
+
 /// rhd's account designations whose income goes on the return's own
 /// 1040 (robinhood-cli docs/api.md §3.2: `individual` and the joint
 /// registrations; `cash`/`margin` is the coarser designation rhd falls back

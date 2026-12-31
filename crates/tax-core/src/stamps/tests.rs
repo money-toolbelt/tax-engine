@@ -233,3 +233,60 @@ fn the_sfi_adapter_stamps_invest_rows_as_etrd_does() {
         WashOwner::Unknown(_)
     ));
 }
+
+/// wfr's account types, one case per branch: whose book a row is, and whose
+/// acquisition a retirement row's purchase is.
+#[test]
+fn the_wfr_adapter_maps_its_account_types() {
+    let row = |kind: Option<&str>| {
+        let mut row = serde_json::json!({ "symbol": "AAA", "account_id": "ACCT-XXXX-0001" });
+        if let Some(kind) = kind {
+            row["account_type"] = serde_json::json!(kind);
+        }
+        row
+    };
+    let tax = |kind: Option<&str>| wfr(&row(kind));
+    for household in [
+        "PERSONAL",
+        "INDIVIDUAL",
+        "JOINT",
+        "TAXABLE_INVESTMENT",
+        "PERSONAL_STOCK",
+    ] {
+        assert_eq!(tax(Some(household)), AccountTax::Household, "{household}");
+    }
+    for retirement in ["IRA_ROTH_NEW", "IRA_TRADITIONAL", "ROLLOVER_401K"] {
+        assert_eq!(
+            tax(Some(retirement)),
+            AccountTax::Retirement,
+            "{retirement}"
+        );
+    }
+    assert_eq!(tax(Some("COLLEGE_529")), AccountTax::Education529);
+    assert_eq!(tax(Some("TRUST")), AccountTax::NotHousehold("TRUST".into()));
+    assert_eq!(tax(None), AccountTax::Unstamped);
+
+    let owner = |kind: &str| wfr_owner(&row(Some(kind)));
+    assert_eq!(owner("IRA_ROTH_NEW"), WashOwner::Household);
+    assert_eq!(owner("ROLLOVER_401K"), WashOwner::Household);
+    assert_eq!(
+        owner("IRA_CUSTODIAL"),
+        WashOwner::Other("IRA_CUSTODIAL".into())
+    );
+    assert_eq!(
+        owner("INHERITED_IRA"),
+        WashOwner::Unknown("INHERITED_IRA".into())
+    );
+    assert_eq!(
+        owner("IRA_BENEFICIARY"),
+        WashOwner::Unknown("IRA_BENEFICIARY".into())
+    );
+
+    // The tag: the account id, kind the type lowercased; none without an id.
+    let tag = wfr_account(&row(Some("JOINT"))).unwrap();
+    assert_eq!(tag.number.as_deref(), Some("ACCT-XXXX-0001"));
+    assert_eq!(tag.kind, "joint");
+    let mut bare = row(Some("JOINT"));
+    bare.as_object_mut().unwrap().remove("account_id");
+    assert!(wfr_account(&bare).is_none());
+}

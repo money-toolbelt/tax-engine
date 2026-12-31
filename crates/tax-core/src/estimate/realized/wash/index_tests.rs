@@ -175,6 +175,7 @@ fn the_claim_sweep_matches_subtracting_claim_by_claim() {
             span: Span::Year,
             pairs: Vec::new(),
             held: Held::Taxable,
+            purchase: None,
         };
         let total = lot_pairs.iter().map(|p| p.1).sum::<i64>() + lot.open_remaining;
         // Disjoint claims, as the pass makes them, in random order.

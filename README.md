@@ -290,6 +290,16 @@ checks none of these, so it can quote a recalculation where tax-core
 warns `trade_replay_unavailable` or keeps the figure. No household here
 has such a capture.
 
+Wealthfront's realized gains come from its two tax-lot exports
+(`wfr lots closed` and `wfr lots open`, wealthfront-cli 0.4.0), which the
+predecessor commit does not read. A sale names the lot it closes, and lots
+of one purchase are never each other's wash replacement; the loss sales
+that met such a lot still held are listed in
+`realized.wash_sales.same_purchase` (`book`, `symbol`, `acquired`,
+`sold`) and named by the warning `realized_same_purchase_lots`. The parity
+test takes `same_purchase` out before it compares. No household here has a
+Wealthfront capture.
+
 Some of the predecessor's messages say "household" where they mean the tax
 return or the people on it, and tax-engine words them for the return. The
 parity test applies these changes to the predecessor's text before it
@@ -350,6 +360,39 @@ which then treats that year's capture as a gap in the trades history.
 Upgrade every reader, the portal's wasm build among them, before the
 collector writes the new feed; rolling a reader back means taking those
 captures again without it.
+
+The same order holds for Wealthfront's tax-lot feeds
+(`closed-tax-lot-list/v1` and `open-tax-lot-list/v1`, a `wfr` trades
+capture): readers first, the portal's wasm build among them, then the
+collector. A reader built before them has no `wfr` trades source and counts
+those payloads unreadable.
+
+The two feeds answer every year at once (`TradeCommand::whole_history`),
+and their rows carry no `id`. The collector reads each once per pull, with
+no month windows and no fold by `id`, and writes two things in the
+envelope: the capture's `year`, which the reader scopes the rows by, and
+`single_read`, the list of whole-history schemas it read once. A fold of
+several reads cannot be seen in the rows, so the collector's word is the
+test. The reader leaves a whole-history feed out when:
+
+- the capture names no `year`: warned `realized_unscoped_capture`, which
+  names the `tax pull --year <year> --only trades --provider wfr --force`
+  that writes it;
+- the capture records two or more windows and its `single_read` does not
+  list the feed: warned `realized_repeated_feed`, whose remedy is a
+  collector that reads each `whole_history` feed once and says so.
+
+Neither is counted in `unreadable_sources`; a consumer gates on
+`ProviderTrades::unreadable_total`. Warning codes are the stable part of a
+warning, these among them: `realized_unscoped_capture`,
+`realized_repeated_feed` and `realized_missing_history`.
+
+Each year's capture keeps the trades dated in that year, so a lot bought in an
+earlier year is read from that year's capture: a first pull of a later
+year needs the earlier years' `wfr` captures too, and
+`realized_missing_history` names the missing year until they are taken.
+`realized.wash_sales.same_purchase` is an added key in `tax-estimate/v1`;
+a consumer ignores it when it does not know it.
 
 One reading differs from the predecessor's. The predecessor's positions
 registry read one mortgage servicer's loan as a rental property's. Here a

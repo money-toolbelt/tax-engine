@@ -157,6 +157,7 @@ impl Book {
             transfer: None,
             split: None,
             restated: None,
+            lot: None,
         }
     }
 
@@ -608,45 +609,48 @@ fn the_heavy_book_is_the_size_and_shape_it_stands_for() {
 /// The engine's result, pinned: `(seed, divisor, reading, digest)`. The
 /// digests pin the engine's result, so a change made for speed provably
 /// moves no figure. A change that means to move the engine's output
-/// records the new digests the failure prints, and says why in its PR. They were last recorded when
-/// tax-engine gave the invented book an even ramp of yearly row counts
-/// ([`YEAR_ROWS`]), which every book here is scaled from.
+/// records the new digests the failure prints, and says why in its PR. They
+/// were last recorded when the result gained the one-purchase sales
+/// (`wash_sales.same_purchase`): these books name no lot, and the only line
+/// their result gained is that empty list (hashed without it, the digests
+/// are the earlier ones, from the even ramp of yearly row counts,
+/// [`YEAR_ROWS`], every book here is scaled from).
 const GOLDEN: [(u64, usize, WashIdentity, &str); 6] = [
     (
         HEAVY_SEED,
         1,
         WashIdentity::Exact,
-        "b04abd49b2f23cc041a519abab94d39cc8f60e9046d9e55eb74b8715fb67e27a",
+        "4eb8a00bc8f2e231fb80620e6340cc2dc34757959c7051c5774215babdd39472",
     ),
     (
         HEAVY_SEED,
         1,
         WashIdentity::Broad,
-        "c93d0be4903506745c649207e35fd7b28cd2ac5049ab4134b6f987addf5653e1",
+        "179b064c207d5a2517e43e717732f043bf0c59ed1b2048b4764efaa08da6c681",
     ),
     (
         0x0001,
         10,
         WashIdentity::Exact,
-        "bd44fc2e4e41fbbf00d62dae0855ebb21540877773f14c74186817cec0233f95",
+        "d74a2efcbadc0463f117ced400a957883912fe1eb9bf48c187dc70d50d2dce25",
     ),
     (
         0x0001,
         10,
         WashIdentity::Broad,
-        "fab2aae140405bc1ce352bcf6722780688b125ad1eb7dd8c9c640399a25c5887",
+        "5e60ee81e038635636bb6c701eec003514780b1d5c0a2bed5f92733fa5e4d377",
     ),
     (
         0x0002,
         10,
         WashIdentity::Exact,
-        "b1db654c6f61ad205d5d673fe4ec6dd63351a85336ec069aae7523dd5897f2d3",
+        "b2fc9b58d3cf082414c6d26f2ec95d2c7858fa0d30ccfcd8d86e51302e152677",
     ),
     (
         0x0003,
         10,
         WashIdentity::Broad,
-        "128fc0bf45c51e263a28078efb4c6af9a7d405c5f53fc5c15ff56a8786dfb641",
+        "9a3d87d67541ff9c53321a2a1e76cb9606d3b9d13c753d4569ab0219f6ded74e",
     ),
 ];
 

@@ -128,6 +128,7 @@ use crate::core::time::{iso_days, iso_from_days};
 mod breakdown;
 mod carried;
 mod compute;
+mod lot;
 mod phantom;
 mod section_1256;
 mod split;
@@ -140,6 +141,8 @@ mod ytd;
 mod events_tests;
 #[cfg(test)]
 mod history_tests;
+#[cfg(test)]
+mod lot_tests;
 #[cfg(test)]
 mod retirement_tests;
 #[cfg(test)]
@@ -157,6 +160,7 @@ pub use breakdown::{
     breakdown, by_month, BookSales, ByTerm, MonthFigure, Sales, Section1256Sales, SymbolSales,
 };
 pub use compute::*;
+pub use lot::LotRef;
 pub use phantom::*;
 pub use section_1256::*;
 pub use split::{OptionAdjustment, SplitRecord};
@@ -406,6 +410,12 @@ pub struct Trade {
     /// instrument's newer shares (the `split` submodule): its `quantity`
     /// is in those shares, and [`Ratio::undo`] gives what it traded.
     pub restated: Option<Ratio>,
+    /// The lot the row opens, or the lot a sale closes, for a provider that
+    /// identifies the lot sold (specific identification, Treas. Reg.
+    /// § 1.1012-1(c)): a close takes that lot's shares before any other, so
+    /// its basis and holding period are the broker's, not FIFO's. `None`
+    /// closes first in, first out.
+    pub lot: Option<LotRef>,
 }
 
 impl Trade {
@@ -557,7 +567,11 @@ pub struct ProviderTrades {
     /// Captured source payloads stored under a schema the reader has no lift
     /// for (a future provider's shape, an old binary reading a newer capture).
     /// Their trades are entirely absent from the figure — a whole-payload gap,
-    /// counted here and NAMED in a warning, never a silent `continue`.
+    /// counted here and NAMED in a warning, never a silent `continue`. Not
+    /// every payload the reader leaves out: whole-history feeds left out for
+    /// want of a year or for repeating are counted in `unscoped_feeds` and
+    /// `repeated_feeds`, so a gate on an unreadable capture reads
+    /// [`ProviderTrades::unreadable_total`].
     pub unreadable_sources: usize,
     /// Transfer fees the provider charged (an outgoing ACATS fee): a cost of
     /// moving the account, not of any lot, so neither basis nor a deduction
@@ -658,4 +672,26 @@ pub struct ProviderTrades {
     /// First required payload absent from this book or its attached history.
     /// An older revision of a present feed is a separate, reported caveat.
     pub absent_feed: Option<&'static str>,
+    /// The whole-history feeds (their schemas) left out because the capture
+    /// names no year to scope them to (`crate::trades`, `whole_history`),
+    /// warned apart with the re-pull that fixes it. Not counted in
+    /// `unreadable_sources`; every gate on an unreadable capture reads both
+    /// through [`ProviderTrades::unreadable_total`].
+    pub unscoped_feeds: Vec<&'static str>,
+    /// The whole-history feeds left out because the capture records several
+    /// windows and does not say it read them once (`single_read`): a
+    /// collector that reads such a feed once per month window and folds the
+    /// answers repeats every lot, which the rows cannot show
+    /// (`crate::trades`, `whole_history`). Counted with the unreadable ones
+    /// in [`ProviderTrades::unreadable_total`].
+    pub repeated_feeds: Vec<&'static str>,
+}
+
+impl ProviderTrades {
+    /// The payloads the reader could not use: those stored under a schema
+    /// this build cannot read, and the whole-history feeds left out, of a
+    /// capture with no year or read once per window.
+    pub fn unreadable_total(&self) -> usize {
+        self.unreadable_sources + self.unscoped_feeds.len() + self.repeated_feeds.len()
+    }
 }

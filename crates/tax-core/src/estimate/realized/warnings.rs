@@ -471,6 +471,8 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
         non_trade,
         malformed,
         unreadable,
+        ref unscoped,
+        ref repeated,
         unknown_state,
         ref leg_estimates,
         ref unidentified,
@@ -809,6 +811,44 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
             ),
         );
     }
+    if !unscoped.is_empty() {
+        let feeds = unscoped
+            .iter()
+            .map(|(provider, label, schema)| {
+                format!(
+                    "{label}'s {schema} (`tax pull --year <year> --only trades --provider \
+                     {provider} --force`)"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        push(
+            "realized_unscoped_capture",
+            format!(
+                "a capture names no tax year, so feeds that list every year's lots cannot be \
+                 scoped to one and their trades are ABSENT from the realized figure: {feeds}. \
+                 Re-pulling writes the year"
+            ),
+        );
+    }
+    if !repeated.is_empty() {
+        let feeds = repeated
+            .iter()
+            .map(|(_, label, schema)| format!("{label}'s {schema}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        push(
+            "realized_repeated_feed",
+            format!(
+                "a capture of several month windows does not say it read a feed that lists every \
+                 year's lots once (`single_read`), so its lots may repeat, once per window read, \
+                 and its trades are \
+                 ABSENT from the realized figure rather than counted several times: {feeds}. \
+                 Re-pull with a collector that reads each `whole_history` feed once per pull \
+                 (tax-engine README, data contract)"
+            ),
+        );
+    }
     if unknown_state > 0 {
         push(
             "realized_unknown_state",
@@ -918,6 +958,7 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
     }
     transfer::push_warnings(out);
     push_account_warnings(out, unstated_buys);
+    wash::push_same_purchase_warning(out);
 }
 
 /// The rows left out because of their account: the purchases kept off the

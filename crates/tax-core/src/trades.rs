@@ -49,6 +49,7 @@ use crate::store::Store;
 // FETCHED and how a provider's JSON is DECODED change for different reasons,
 // and the queued work (rhd events, m1f lots) all lands on the decoding side.
 mod lift;
+mod wfr_lots;
 pub use lift::Lifted;
 use lift::{
     legacy_lift, lift_alp_activity_row, lift_brokerage_row, lift_rhd_acats_row,
@@ -104,7 +105,10 @@ pub struct WindowSpan {
 /// de-registered provider's stored history falls back to
 /// [`lift::legacy_lift`]'s provider-qualified pairs). A payload with no
 /// reader reads back LOUD (`unreadable_sources` → a
-/// `realized_unreadable_capture` warning), never as a silently-empty figure.
+/// `realized_unreadable_capture` warning; a whole-history feed left out
+/// for want of a year or for repeating counts in `unscoped_feeds` or
+/// `repeated_feeds` instead, and `ProviderTrades::unreadable_total` sums
+/// all three), never as a silently-empty figure.
 pub struct TradeSource {
     pub source_cli: &'static str,
     /// The data command(s) the capture runs over each fetched span — a
@@ -167,6 +171,17 @@ pub struct TradeCommand {
     /// month taken at another revision, so a store from before the change is
     /// pulled fresh once instead of keeping the old rows.
     pub revision: u32,
+    /// The command answers the provider's whole history whatever the span
+    /// (a tax-lot export, not a dated feed): each capture keeps only the
+    /// trades dated in its own year ([`provider_trades`]), so a purchase or
+    /// a sale is read from one year's capture however many years' captures
+    /// hold its row. Such a feed declares no `day_keys`, so the collector
+    /// never reuses its stored months: every pull reads it whole, once. Its
+    /// rows carry no `id` a fold could drop repeats by, so the collector
+    /// records the feed in the capture's `single_read` list; a capture of
+    /// two or more windows without that word is left out
+    /// (`ProviderTrades::repeated_feeds`).
+    pub whole_history: bool,
     /// The reader's sentence on how it apportions a multi-leg order its
     /// fills cannot price, and the remedy — for the engine's estimate
     /// warning, declared beside the reader whose rule it names (like
@@ -197,6 +212,7 @@ const BROKERAGE_COMMANDS: &[TradeCommand] = &[TradeCommand {
     // response, a lie about a twelve-window union.
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     // The profile reports expirations and assignments as RECEIVE_AND_DELIVER
@@ -234,6 +250,7 @@ const DELIVERY_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 1,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -261,6 +278,7 @@ const EVERY_ROW_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -298,6 +316,7 @@ const SFI_INVEST_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["total"],
     revision: 0,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -386,6 +405,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_equity_row,
                 caveat: None,
@@ -411,6 +431,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 2,
+                whole_history: false,
                 leg_estimate_note: Some(lift::RHD_LEG_ESTIMATE_NOTE),
                 lift: lift_rhd_option_row,
                 caveat: None,
@@ -440,6 +461,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_option_event_row,
                 caveat: None,
@@ -471,6 +493,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_acats_row,
                 caveat: None,
@@ -498,6 +521,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_split_row,
                 caveat: None,
@@ -540,6 +564,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
             day_keys: &["transaction_time", "date"],
             per_response_fields: &["count"],
             revision: 1,
+            whole_history: false,
             leg_estimate_note: None,
             lift: lift_alp_activity_row,
             caveat: Some(
@@ -548,6 +573,47 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
             ),
         }],
         account: None,
+        account_list: None,
+    },
+    // Wealthfront (wfr): no trade feed, so its two tax-lot exports, every
+    // account's but the cash accounts' (wealthfront-cli docs/api.md §4.1).
+    // A closed lot is its purchase and its sale, an open lot its purchase,
+    // each naming its lot ([`wfr_lots`]).
+    TradeSource {
+        source_cli: "wfr",
+        commands: &[
+            TradeCommand {
+                command: |_, _| {
+                    ["lots", "closed", "--all-accounts", "--json"]
+                        .map(String::from)
+                        .to_vec()
+                },
+                schema: wfr_lots::CLOSED_SCHEMA,
+                day_keys: &[],
+                per_response_fields: &[],
+                revision: 0,
+                whole_history: true,
+                leg_estimate_note: None,
+                lift: wfr_lots::lift_closed_lot,
+                caveat: None,
+            },
+            TradeCommand {
+                command: |_, _| {
+                    ["lots", "open", "--all-accounts", "--json"]
+                        .map(String::from)
+                        .to_vec()
+                },
+                schema: wfr_lots::OPEN_SCHEMA,
+                day_keys: &[],
+                per_response_fields: &[],
+                revision: 0,
+                whole_history: true,
+                leg_estimate_note: None,
+                lift: wfr_lots::lift_open_lot,
+                caveat: None,
+            },
+        ],
+        account: Some(crate::stamps::WFR),
         account_list: None,
     },
 ];
@@ -584,7 +650,9 @@ pub fn write(store: &Store, rel: &str, capture: &Value) -> Result<String, CliErr
 /// the self-describing envelope. The rows are the provider's
 /// verbatim (never reshaped, Money never parsed); since the month-sharded
 /// capture, the `items` list is the **union of the year's month windows**
-/// (newest-first, deduplicated by id) rather than one wire response, and the
+/// (newest-first, deduplicated by id; a [`TradeCommand::whole_history`]
+/// feed is read once per pull and never folded) rather than one wire
+/// response, and the
 /// envelope records the `windows` the union was assembled from — each as
 /// `[since, until, fetched]`, where `fetched` is the date that window's rows
 /// were actually read from the provider (a reused month keeps its original
@@ -746,7 +814,9 @@ pub(crate) fn valid_envelope(snap: &Value, year: Option<u16>, provider: &str) ->
 /// divergence rail cannot catch (it compares against the same number). So it
 /// reads back LOUD: the filename names the provider, and a torn file becomes
 /// a `ProviderTrades` whose `unreadable_sources` count fires the engine's
-/// `realized_unreadable_capture` warning.
+/// `realized_unreadable_capture` warning (gate on
+/// `ProviderTrades::unreadable_total`, which also counts the whole-history
+/// feeds left out).
 pub fn read_trades(store: &Store, year: u16) -> Result<Vec<ProviderTrades>, CliError> {
     Ok(lift_files(capture_files(store, year)?))
 }
@@ -920,7 +990,7 @@ fn attach_history_from(
         walking.retain(|&i| {
             let found = prior.iter().position(|p| p.provider == current[i].provider);
             match found.map(|at| prior.swap_remove(at)) {
-                Some(p) if p.unreadable_sources == 0 => {
+                Some(p) if p.unreadable_total() == 0 => {
                     current[i].absent_feed = current[i].absent_feed.or(p.absent_feed);
                     if read_short(&p) {
                         current[i].short_history.push(y);
@@ -958,7 +1028,7 @@ fn attach_history_from(
             let next_as_of = next
                 .iter()
                 .find(|n| n.provider == pt.provider)
-                .filter(|n| n.unreadable_sources == 0)
+                .filter(|n| n.unreadable_total() == 0)
                 .and_then(|n| n.as_of.as_deref());
             // The walk always ends at a gap; year 0 only at the very worst.
             let gap_year = gaps[i].map_or(0, |g| g.year);
@@ -980,7 +1050,7 @@ fn attach_history_from(
             match next.iter().position(|n| n.provider == pt.provider) {
                 Some(at) => {
                     let n = next.swap_remove(at);
-                    if n.unreadable_sources == 0 {
+                    if n.unreadable_total() == 0 {
                         pt.absent_feed = pt.absent_feed.or(n.absent_feed);
                         if read_short(&n) {
                             pt.short_history.push(year.saturating_add(1));
@@ -1233,7 +1303,7 @@ pub(crate) fn check_replay(
         if let Some(feed) = book.absent_feed {
             return Err(CliError::Other(format!("missing {feed} in stored trades or lot history for {}. Restore the complete capture before replaying",book.provider)));
         }
-        if book.unreadable_sources > 0
+        if book.unreadable_total() > 0
             || book
                 .history
                 .as_ref()
@@ -1343,6 +1413,35 @@ fn stored_revision(stored: &Value, schema: &str) -> u32 {
         .unwrap_or(0)
 }
 
+/// The year a feed's trades are scoped to: `Ok(None)` for a dated feed,
+/// read as it stands; the capture's `year` for a whole-history feed
+/// ([`TradeCommand::whole_history`]), which keeps the trades dated in it;
+/// and `Err(schema)` when such a capture names no year, so the feed is
+/// left out (`ProviderTrades::unscoped_feeds`), never read as having no
+/// trades.
+fn capture_year(
+    command: Option<&TradeCommand>,
+    snapshot: &Value,
+) -> Result<Option<u64>, &'static str> {
+    match command.filter(|c| c.whole_history) {
+        None => Ok(None),
+        Some(whole) => snapshot["year"].as_u64().map(Some).ok_or(whole.schema),
+    }
+}
+
+/// Whether a capture holds a whole-history feed from one read: its
+/// envelope lists the schema in `single_read`, or it records at most one
+/// window (a hand-assembled capture, or one span). A feed answering every
+/// year at once whose rows carry no `id` cannot show a fold of several
+/// reads in its rows, so the collector's word is the test.
+fn read_once(snapshot: &Value, schema: &str) -> bool {
+    let windows = snapshot["windows"].as_array().map_or(0, Vec::len);
+    windows < 2
+        || snapshot["single_read"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|s| s.as_str() == Some(schema)))
+}
+
 /// Lift a stored `tax-trades/v1` capture into the engine's typed rows.
 /// `None` only when the JSON is not a correctly-tagged capture at all (an
 /// impostor file). A *tagged* capture always lifts to a `ProviderTrades`: the
@@ -1350,7 +1449,10 @@ fn stored_revision(stored: &Value, schema: &str) -> u32 {
 /// is self-describing, so this works even for a provider no longer in the
 /// registry), and a payload under a schema it has no lift for is COUNTED in
 /// `unreadable_sources` — which the engine turns into a
-/// `realized_unreadable_capture` warning — never a silent skip that would let
+/// `realized_unreadable_capture` warning; a whole-history feed left out as
+/// unscoped or repeated is counted in `unscoped_feeds` or `repeated_feeds`
+/// instead (`realized_unscoped_capture`, `realized_repeated_feed`), and
+/// `ProviderTrades::unreadable_total` sums all three — never a silent skip that would let
 /// a new registry row's captures quietly vanish from the figure. Row lifting
 /// is mechanical: a row that can't be lifted is counted
 /// (`malformed_rows`/`non_trade_rows`) for the engine to name. The provider
@@ -1492,6 +1594,25 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
         if let Some(c) = command.and_then(|c| c.caveat) {
             caveats.push(c.to_string());
         }
+        let year = match capture_year(command, snapshot) {
+            Ok(year) => year,
+            Err(schema) => {
+                pt.unscoped_feeds.push(schema);
+                continue;
+            }
+        };
+        if let Some(whole) = command.filter(|_| year.is_some()) {
+            if !read_once(snapshot, whole.schema) {
+                pt.repeated_feeds.push(whole.schema);
+                continue;
+            }
+        }
+        // `None`: a row of another year's purchase or sale, left to that
+        // year's capture.
+        let lift_scoped = |row: &Value| match year {
+            Some(y) => lift(row).dated_in(y),
+            None => Some(lift(row)),
+        };
         for row in rows.iter().rev() {
             // The row's account, by its tag, and the account's tax status,
             // by the provider's stamp: a tax-advantaged, unstamped or
@@ -1549,7 +1670,10 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                     retirement,
                     owner: owner.clone(),
                 };
-                match lift(row) {
+                let Some(lifted) = lift_scoped(row) else {
+                    continue; // another year's purchase or sale
+                };
+                match lifted {
                     Lifted::Trade(t) | Lifted::OptionEvent(t) | Lifted::ShareLeg(t) => {
                         pt.wash_only.push(kept(t))
                     }
@@ -1570,7 +1694,10 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 }
                 continue;
             }
-            match lift(row) {
+            let Some(lifted) = lift_scoped(row) else {
+                continue; // another year's purchase or sale
+            };
+            match lifted {
                 Lifted::Trade(t) => pt.trades.push(tagged(t)),
                 Lifted::OptionEvent(t) => {
                     events.push(pt.trades.len());

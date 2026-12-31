@@ -202,22 +202,23 @@ fn investment_coverage_checks_each_kind_of_income_independently() {
     assert_eq!(missing("rhd"), None);
 }
 
-/// A provider read for balances only is short of every figure its forms
-/// carry, and says harvested amounts alone prove no loss. A property
-/// manager's 1099 is no brokerage's, and a closed entity is not checked.
+/// A provider with no trade or income feed (`brk`, registered nowhere) is
+/// short of every figure its forms carry, and says harvested amounts alone
+/// prove no loss. A property manager's 1099 is no brokerage's, and a
+/// closed entity is not checked.
 #[test]
-fn a_balance_only_provider_is_short_of_its_tax_figures() {
+fn a_provider_with_no_feed_is_short_of_its_tax_figures() {
     let mut closed = registered("schw", "brokerage", &["1099-B"]);
     closed.status = "closed".into();
     let entities = [
         registered("rpmfl", "property", &["1099"]),
-        registered("wfr", "brokerage", &["1099-B", "1099-INT", "1099-DIV"]),
+        registered("brk", "brokerage", &["1099-B", "1099-INT", "1099-DIV"]),
         closed,
     ];
     let warnings = investment_coverage(&entities);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     let w = &warnings[0];
-    assert_eq!(w["provider"], "wfr");
+    assert_eq!(w["provider"], "brk");
     assert_eq!(
         w["missing"],
         json!([
@@ -230,6 +231,20 @@ fn a_balance_only_provider_is_short_of_its_tax_figures() {
         .as_str()
         .unwrap()
         .ends_with("Harvest activity amounts alone do not establish losses."));
+}
+
+/// wfr's tax lots are its realized gains, so only its income is short, and
+/// the harvest sentence is left out.
+#[test]
+fn wealthfronts_lots_are_its_gains() {
+    let warnings = investment_coverage(&[registered(
+        "wfr",
+        "brokerage",
+        &["1099-B", "1099-INT", "1099-DIV"],
+    )]);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(warnings[0]["missing"], json!(["dividends", "interest"]));
+    assert!(!warnings[0]["message"].as_str().unwrap().contains("Harvest"));
 }
 
 /// The split names a rental ledger the reader left out in its caveats, as
@@ -481,7 +496,7 @@ fn the_estimate_reprices_a_stamped_gain_only_from_a_whole_capture() {
 /// dividends and interest.
 #[test]
 fn a_brokerages_plain_1099_expects_every_figure() {
-    let warnings = investment_coverage(&[registered("wfr", "brokerage", &["1099"])]);
+    let warnings = investment_coverage(&[registered("brk", "brokerage", &["1099"])]);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert_eq!(
         warnings[0]["missing"],

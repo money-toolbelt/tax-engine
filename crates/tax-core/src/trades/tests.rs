@@ -138,8 +138,32 @@ fn schwab_is_registered_with_a_window_pinned_command() {
     // The trades and positions registries read a provider's accounts the
     // same way: a provider tagging one feed and not the other would
     // check every account's lots against the default account's holdings.
+    // A whole-history feed reads every year at once, so a stored month
+    // of it can never be verified and reused: it declares no day keys.
+    for source in TRADE_SOURCES {
+        for c in source.commands.iter().filter(|c| c.whole_history) {
+            assert!(c.day_keys.is_empty(), "{}: {}", source.source_cli, c.schema);
+        }
+    }
+    // A provider whose positions are account balances only (wfr's
+    // `net-worth/v1`) has no per-symbol holding to check a lot against.
+    let per_symbol = |p: &crate::positions::PositionSource| {
+        p.commands.iter().any(|c| {
+            [
+                "position-list/v1",
+                crate::positions::OPTION_POSITIONS_SCHEMA,
+            ]
+            .contains(&c.schema)
+        })
+    };
     for trade in TRADE_SOURCES {
-        let position = crate::positions::source_for(trade.source_cli).and_then(|p| p.account);
+        let Some(position) = crate::positions::source_for(trade.source_cli) else {
+            continue;
+        };
+        if !per_symbol(position) {
+            continue;
+        }
+        let position = position.account;
         let tagging = |s: Option<crate::stamps::AccountStamp>| s.and_then(|s| s.tag);
         assert_eq!(
             tagging(trade.account).is_some(),
@@ -1183,6 +1207,7 @@ fn joins_by_direction_and_strike(symbol: &str) {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     };
     let event = || {
         let mut t = trade("2026-03-20", symbol, "1", "0", Effect::Closing);
@@ -1870,4 +1895,34 @@ fn sfi_reads_invest_trades_and_deliveries() {
         sfi.account_list,
         Some(&["invest", "accounts", "list", "--json"][..])
     );
+}
+
+/// A dated feed reads as it stands; a whole-history feed keeps the
+/// capture's year, and a capture naming none leaves the feed out by name.
+#[test]
+fn a_whole_history_feed_is_scoped_to_its_captures_year() {
+    let wfr = source_for("wfr").unwrap();
+    let rhd = source_for("rhd").unwrap();
+    let dated = Some(&rhd.commands[0]);
+    let whole = Some(&wfr.commands[0]);
+    let with_year = serde_json::json!({ "year": 2026 });
+    let yearless = serde_json::json!({});
+    assert_eq!(capture_year(dated, &with_year), Ok(None));
+    assert_eq!(capture_year(dated, &yearless), Ok(None));
+    assert_eq!(capture_year(None, &yearless), Ok(None));
+    assert_eq!(capture_year(whole, &with_year), Ok(Some(2026)));
+    assert_eq!(capture_year(whole, &yearless), Err(wfr.commands[0].schema));
+}
+
+/// wfr's two tax-lot feeds are whole-history: the collector reads each once
+/// per pull (README, data contract), and the reader leaves a feed read once
+/// per window out (`realized_repeated_feed`).
+#[test]
+fn wealthfronts_lot_feeds_answer_every_year_at_once() {
+    let wfr = source_for("wfr").unwrap();
+    assert_eq!(wfr.commands.len(), 2);
+    for c in wfr.commands {
+        assert!(c.whole_history, "{}", c.schema);
+        assert!(c.day_keys.is_empty(), "{}", c.schema);
+    }
 }
