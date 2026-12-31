@@ -141,6 +141,8 @@ mod events_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]
+mod lot_tests;
+#[cfg(test)]
 mod retirement_tests;
 #[cfg(test)]
 mod scale_tests;
@@ -406,6 +408,33 @@ pub struct Trade {
     /// instrument's newer shares (the `split` submodule): its `quantity`
     /// is in those shares, and [`Ratio::undo`] gives what it traded.
     pub restated: Option<Ratio>,
+    /// The lot the row opens, or the lot a sale closes, for a provider that
+    /// identifies the lot sold (specific identification, Treas. Reg.
+    /// § 1.1012-1(c)): a close takes that lot's shares before any other, so
+    /// its basis and holding period are the broker's, not FIFO's. `None`
+    /// closes first in, first out.
+    pub lot: Option<LotRef>,
+}
+
+/// A lot as the provider identifies it: the key its opening and its sales
+/// share, the day the shares were acquired, and on a sale the basis of the
+/// shares it closes. A sale whose key no open lot carries (part of a lot an
+/// earlier year's capture read whole) closes a lot acquired that day whose
+/// basis for those shares is the one it names, then any lot acquired that
+/// day, then first in, first out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LotRef {
+    pub key: String,
+    pub acquired: String,
+    /// On a sale, the basis of the shares it closes, as the provider states
+    /// it (positive); `None` on an opening.
+    pub cost: Option<Amount>,
+    /// The provider lists one purchase as several lots (Wealthfront's
+    /// exports list the part of a purchase it sold apart from the part it
+    /// holds), so its lots of one book, symbol and day are one purchase
+    /// (`wash::Purchase`) and never each other's wash replacement. A
+    /// provider whose lots are each their own purchase leaves it `false`.
+    pub split_purchase: bool,
 }
 
 impl Trade {
@@ -658,4 +687,9 @@ pub struct ProviderTrades {
     /// First required payload absent from this book or its attached history.
     /// An older revision of a present feed is a separate, reported caveat.
     pub absent_feed: Option<&'static str>,
+    /// The whole-history feeds (their schemas) left out because the capture
+    /// names no year to scope them to (`crate::trades`, `whole_history`).
+    /// Each is counted in `unreadable_sources` too, and warned apart, with
+    /// the re-pull that fixes it.
+    pub unscoped_feeds: Vec<&'static str>,
 }

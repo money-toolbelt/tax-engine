@@ -49,6 +49,7 @@ use crate::store::Store;
 // FETCHED and how a provider's JSON is DECODED change for different reasons,
 // and the queued work (rhd events, m1f lots) all lands on the decoding side.
 mod lift;
+mod wfr_lots;
 pub use lift::Lifted;
 use lift::{
     legacy_lift, lift_alp_activity_row, lift_brokerage_row, lift_rhd_acats_row,
@@ -167,6 +168,13 @@ pub struct TradeCommand {
     /// month taken at another revision, so a store from before the change is
     /// pulled fresh once instead of keeping the old rows.
     pub revision: u32,
+    /// The command answers the provider's whole history whatever the span
+    /// (a tax-lot export, not a dated feed): each capture keeps only the
+    /// trades dated in its own year ([`provider_trades`]), so a purchase or
+    /// a sale is read from one year's capture however many years' captures
+    /// hold its row. Such a feed declares no `day_keys`, so the collector
+    /// never reuses its stored months: every pull reads it whole.
+    pub whole_history: bool,
     /// The reader's sentence on how it apportions a multi-leg order its
     /// fills cannot price, and the remedy — for the engine's estimate
     /// warning, declared beside the reader whose rule it names (like
@@ -197,6 +205,7 @@ const BROKERAGE_COMMANDS: &[TradeCommand] = &[TradeCommand {
     // response, a lie about a twelve-window union.
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     // The profile reports expirations and assignments as RECEIVE_AND_DELIVER
@@ -234,6 +243,7 @@ const DELIVERY_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 1,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -261,6 +271,7 @@ const EVERY_ROW_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -298,6 +309,7 @@ const SFI_INVEST_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["total"],
     revision: 0,
+    whole_history: false,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -386,6 +398,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_equity_row,
                 caveat: None,
@@ -411,6 +424,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 2,
+                whole_history: false,
                 leg_estimate_note: Some(lift::RHD_LEG_ESTIMATE_NOTE),
                 lift: lift_rhd_option_row,
                 caveat: None,
@@ -440,6 +454,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_option_event_row,
                 caveat: None,
@@ -471,6 +486,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_acats_row,
                 caveat: None,
@@ -498,6 +514,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
+                whole_history: false,
                 leg_estimate_note: None,
                 lift: lift_rhd_split_row,
                 caveat: None,
@@ -540,6 +557,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
             day_keys: &["transaction_time", "date"],
             per_response_fields: &["count"],
             revision: 1,
+            whole_history: false,
             leg_estimate_note: None,
             lift: lift_alp_activity_row,
             caveat: Some(
@@ -548,6 +566,47 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
             ),
         }],
         account: None,
+        account_list: None,
+    },
+    // Wealthfront (wfr): no trade feed, so its two tax-lot exports, every
+    // account's but the cash accounts' (wealthfront-cli docs/api.md §4.1).
+    // A closed lot is its purchase and its sale, an open lot its purchase,
+    // each naming its lot ([`wfr_lots`]).
+    TradeSource {
+        source_cli: "wfr",
+        commands: &[
+            TradeCommand {
+                command: |_, _| {
+                    ["lots", "closed", "--all-accounts", "--json"]
+                        .map(String::from)
+                        .to_vec()
+                },
+                schema: wfr_lots::CLOSED_SCHEMA,
+                day_keys: &[],
+                per_response_fields: &[],
+                revision: 0,
+                whole_history: true,
+                leg_estimate_note: None,
+                lift: wfr_lots::lift_closed_lot,
+                caveat: None,
+            },
+            TradeCommand {
+                command: |_, _| {
+                    ["lots", "open", "--all-accounts", "--json"]
+                        .map(String::from)
+                        .to_vec()
+                },
+                schema: wfr_lots::OPEN_SCHEMA,
+                day_keys: &[],
+                per_response_fields: &[],
+                revision: 0,
+                whole_history: true,
+                leg_estimate_note: None,
+                lift: wfr_lots::lift_open_lot,
+                caveat: None,
+            },
+        ],
+        account: Some(crate::stamps::WFR),
         account_list: None,
     },
 ];
@@ -1492,6 +1551,25 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
         if let Some(c) = command.and_then(|c| c.caveat) {
             caveats.push(c.to_string());
         }
+        // A whole-history feed keeps the trades dated in the capture's year
+        // (the collector's `assemble` writes it). A capture naming no year
+        // cannot be scoped: its feed is unreadable, never read as having no
+        // trades.
+        let year = match command.filter(|c| c.whole_history) {
+            None => None,
+            Some(whole) => match snapshot["year"].as_u64() {
+                Some(y) => Some(y),
+                None => {
+                    pt.unreadable_sources += 1;
+                    pt.unscoped_feeds.push(whole.schema);
+                    continue;
+                }
+            },
+        };
+        let lift = |row: &Value| match year {
+            Some(y) => lift(row).dated_in(y),
+            None => Some(lift(row)),
+        };
         for row in rows.iter().rev() {
             // The row's account, by its tag, and the account's tax status,
             // by the provider's stamp: a tax-advantaged, unstamped or
@@ -1549,7 +1627,10 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                     retirement,
                     owner: owner.clone(),
                 };
-                match lift(row) {
+                let Some(lifted) = lift(row) else {
+                    continue; // another year's purchase or sale
+                };
+                match lifted {
                     Lifted::Trade(t) | Lifted::OptionEvent(t) | Lifted::ShareLeg(t) => {
                         pt.wash_only.push(kept(t))
                     }
@@ -1570,7 +1651,10 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 }
                 continue;
             }
-            match lift(row) {
+            let Some(lifted) = lift(row) else {
+                continue; // another year's purchase or sale
+            };
+            match lifted {
                 Lifted::Trade(t) => pt.trades.push(tagged(t)),
                 Lifted::OptionEvent(t) => {
                     events.push(pt.trades.len());

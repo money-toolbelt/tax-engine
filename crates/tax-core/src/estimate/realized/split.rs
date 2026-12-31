@@ -715,6 +715,7 @@ fn apply(
             ..super::SplitLeg::default()
         }),
         restated: None,
+        lot: None,
     };
     (record, Some(sale), done)
 }

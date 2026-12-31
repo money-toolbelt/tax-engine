@@ -290,6 +290,16 @@ checks none of these, so it can quote a recalculation where tax-core
 warns `trade_replay_unavailable` or keeps the figure. No household here
 has such a capture.
 
+Wealthfront's realized gains come from its two tax-lot exports
+(`wfr lots closed` and `wfr lots open`, wealthfront-cli 0.4.0), which the
+predecessor commit does not read. A sale names the lot it closes, and lots
+of one purchase are never each other's wash replacement; the loss sales
+that met such a lot still held are listed in
+`realized.wash_sales.same_purchase` (`book`, `symbol`, `acquired`,
+`sold`) and named by the warning `realized_same_purchase_lots`. The parity
+test takes `same_purchase` out before it compares. No household here has a
+Wealthfront capture.
+
 Some of the predecessor's messages say "household" where they mean the tax
 return or the people on it, and tax-engine words them for the return. The
 parity test applies these changes to the predecessor's text before it

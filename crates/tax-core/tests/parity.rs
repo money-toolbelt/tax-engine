@@ -50,9 +50,9 @@ fn store_of(root: &Path) -> Store {
 }
 
 /// The fields tax-engine adds to `tax-estimate/v1` that the predecessor
-/// never printed (the README lists them), as `(block, key)`; an empty block
-/// is the top level.
-const ADDED: [(&str, &str); 10] = [
+/// never printed (the README lists them), as `(block, key)`: the block a
+/// `/`-separated path from the top level, which an empty block is.
+const ADDED: [(&str, &str); 11] = [
     ("realized", "by_month"),
     ("realized", "breakdown"),
     ("income", "wages_by_source"),
@@ -63,6 +63,7 @@ const ADDED: [(&str, &str); 10] = [
     ("", "schedule_se"),
     ("", "qbi"),
     ("adjustments", "self_employment_tax"),
+    ("realized/wash_sales", "same_purchase"),
 ];
 
 /// Wording tax-engine changed in the predecessor's messages, as
@@ -91,7 +92,9 @@ fn without_additions(mut estimate: Value) -> Value {
         let b = if block.is_empty() {
             estimate.as_object_mut()
         } else {
-            estimate.get_mut(block).and_then(Value::as_object_mut)
+            estimate
+                .pointer_mut(&format!("/{block}"))
+                .and_then(Value::as_object_mut)
         };
         if let Some(b) = b {
             b.shift_remove(key);

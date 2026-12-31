@@ -516,6 +516,7 @@ fn the_history_replay_always_reconciles() {
                     transfer: None,
                     split: None,
                     restated: None,
+                    lot: None,
                 };
                 match y {
                     2025 => earlier.push(t),

@@ -31,6 +31,42 @@ pub(super) struct Lot {
     /// carried in by the transfer, not by the book's own trades or its
     /// earlier years (the cash check counts it apart).
     pub(super) received: bool,
+    /// The provider's key for the lot ([`Trade::lot`]), when it names one.
+    pub(super) key: Option<String>,
+}
+
+/// The queue position of the next lot a close of `direction` takes for
+/// `wanted` shares: the lot the sale names ([`LotRef::key`]); else one
+/// acquired on the day it names whose basis for those shares is the cost it
+/// names (within a cent), so same-day lots of different basis are told
+/// apart; else any lot acquired that day; else the oldest.
+fn next_lot(
+    queue: &VecDeque<Lot>,
+    direction: i8,
+    named: Option<&LotRef>,
+    wanted: i64,
+) -> Option<usize> {
+    let open = |lot: &Lot| lot.direction == direction;
+    let that_day = |lot: &Lot, r: &LotRef| open(lot) && lot.date == r.acquired;
+    let fits = |lot: &Lot, cost: Amount| {
+        lot.qty_remaining >= wanted
+            && (prorate(lot.net_total, wanted, lot.qty_total).abs() - cost).abs()
+                <= Amount::from_cents(1)
+    };
+    named
+        .and_then(|r| {
+            queue
+                .iter()
+                .position(|lot| open(lot) && lot.key.as_deref() == Some(r.key.as_str()))
+                .or_else(|| {
+                    let cost = r.cost?;
+                    queue
+                        .iter()
+                        .position(|lot| that_day(lot, r) && fits(lot, cost))
+                })
+                .or_else(|| queue.iter().position(|lot| that_day(lot, r)))
+        })
+        .or_else(|| queue.iter().position(open))
 }
 
 /// A lot open at the end of the year, as the FIFO book left it — the cash
@@ -189,7 +225,16 @@ pub fn compute_with(
         }
         skips.non_trade += source.non_trade_rows;
         skips.malformed += source.malformed_rows;
-        skips.unreadable += source.unreadable_sources;
+        skips.unreadable += source
+            .unreadable_sources
+            .saturating_sub(source.unscoped_feeds.len());
+        skips.unscoped.extend(
+            source
+                .unscoped_feeds
+                .iter()
+                .map(|schema| (source.provider.clone(), book_name(source), *schema)),
+        );
+
         skips.unknown_state += source.unknown_state_rows;
         if let Some(line) = leg_estimate_line(source) {
             skips.leg_estimates.push(line);
@@ -372,6 +417,7 @@ pub(super) fn wash_only_opens(
                     span,
                     pairs: Vec::new(),
                     held,
+                    purchase: None,
                 });
                 log.opens.push(OpenEvent {
                     symbol: symbol.to_string(),
@@ -670,6 +716,7 @@ pub(super) fn share_leg(trade: &Trade, delivery: &Delivery, premium: Amount) -> 
         transfer: None,
         split: None,
         restated: trade.restated,
+        lot: None,
     }
 }
 
@@ -884,6 +931,14 @@ pub(super) fn compute_provider(
                     span,
                     pairs: Vec::new(),
                     held: Held::Taxable,
+                    purchase: trade.lot.as_ref().filter(|r| r.split_purchase).map(|_| {
+                        wash::Purchase {
+                            provider: source.provider.clone(),
+                            book: trade.account.clone(),
+                            symbol: trade.symbol.clone(),
+                            day: trade.date.clone(),
+                        }
+                    }),
                 });
                 history.later_openings += usize::from(span == Span::Later);
                 // Nor is a § 1256 opening a replacement: the identity rules
@@ -912,6 +967,7 @@ pub(super) fn compute_provider(
                     date: trade.date.clone(),
                     span,
                     received: false,
+                    key: trade.lot.as_ref().map(|r| r.key.clone()),
                 });
             }
             Effect::Closing => {
@@ -973,9 +1029,7 @@ pub(super) fn compute_provider(
                     }
                 }
                 while remaining > 0 {
-                    let Some(at) = queue
-                        .iter()
-                        .position(|lot| lot.direction == closes_direction)
+                    let Some(at) = next_lot(queue, closes_direction, trade.lot.as_ref(), remaining)
                     else {
                         break; // no lot left to close — the rest is unmatched
                     };
@@ -1501,6 +1555,9 @@ pub(super) struct SkipCounts {
     pub(super) malformed: usize,
     /// Captured payloads under a schema this build cannot read.
     pub(super) unreadable: usize,
+    /// Whole-history feeds of a capture naming no year: provider, label,
+    /// schema.
+    pub(super) unscoped: Vec<(String, String, &'static str)>,
     /// Order rows that carried no state at all.
     pub(super) unknown_state: usize,
     /// Per provider, its multi-leg option orders apportioned by rule

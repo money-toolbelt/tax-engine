@@ -2,6 +2,56 @@ use super::*;
 use crate::estimate::realized::ProviderTrades;
 use serde_json::json;
 
+/// A whole-history feed's row keeps only the trades dated in the
+/// capture's year: one leg of a lot sold the next year, none of another
+/// year's, and a row that lifted to no trade as it is, to be counted.
+#[test]
+fn dated_in_keeps_the_years_trades_and_passes_the_rest() {
+    let t = |date: &str| Trade {
+        date: date.into(),
+        time: None,
+        symbol: "AAA".into(),
+        quantity: 1_000_000,
+        net_amount: Amount::ZERO,
+        effect: Effect::Opening,
+        valid: true,
+        expires: None,
+        signing: CashSigning::Raw,
+        delivery: None,
+        account: None,
+        transfer: None,
+        split: None,
+        restated: None,
+        lot: None,
+    };
+    let legs = |a: &str, b: &str| Lifted::Legs {
+        trades: vec![t(a), t(b)],
+        estimated: None,
+    };
+    let Some(Lifted::Legs { trades, .. }) = legs("2025-11-03", "2026-01-20").dated_in(2026) else {
+        panic!("the sale leg stays");
+    };
+    assert_eq!(trades.len(), 1);
+    assert_eq!(trades[0].date, "2026-01-20");
+    assert!(legs("2025-11-03", "2025-12-01").dated_in(2026).is_none());
+    assert!(Lifted::Trade(t("2025-11-03")).dated_in(2026).is_none());
+    assert!(Lifted::OptionEvent(t("2027-01-04"))
+        .dated_in(2026)
+        .is_none());
+    assert!(matches!(
+        Lifted::ShareLeg(t("2026-05-05")).dated_in(2026),
+        Some(Lifted::ShareLeg(_))
+    ));
+    assert!(matches!(
+        Lifted::Malformed.dated_in(2026),
+        Some(Lifted::Malformed)
+    ));
+    assert!(matches!(
+        Lifted::NonTrade.dated_in(2026),
+        Some(Lifted::NonTrade)
+    ));
+}
+
 /// An rhd split payment lifts to two legs of one action carrying the
 /// row's ratio: the old shares out, the new in. A split onto another
 /// instrument takes the old one's symbol, or its id when the ticker

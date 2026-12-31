@@ -79,6 +79,24 @@ pub enum Lifted {
     },
 }
 
+impl Lifted {
+    /// The row's trades dated in `year`, for a feed that answers every year
+    /// at once ([`super::TradeCommand::whole_history`]); `None` when none
+    /// is. A row that lifted to no trade stays as it is, to be counted.
+    pub(super) fn dated_in(self, year: u64) -> Option<Lifted> {
+        let prefix = format!("{year}-");
+        let dated = |t: &Trade| t.date.starts_with(&prefix);
+        match self {
+            Lifted::Trade(t) | Lifted::OptionEvent(t) | Lifted::ShareLeg(t) if !dated(&t) => None,
+            Lifted::Legs { trades, estimated } => {
+                let trades: Vec<Trade> = trades.into_iter().filter(dated).collect();
+                (!trades.is_empty()).then_some(Lifted::Legs { trades, estimated })
+            }
+            other => Some(other),
+        }
+    }
+}
+
 /// A multi-leg order apportioned by rule: its net premium, and why its
 /// fills could not price the legs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,6 +247,7 @@ pub(super) fn lift_rhd_equity_row(row: &Value) -> Lifted {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     })
 }
 
@@ -312,6 +331,7 @@ pub(super) fn lift_rhd_option_row(row: &Value) -> Lifted {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     };
     if let [leg] = legs.as_slice() {
         return Lifted::Trade(trade(leg, premium));
@@ -590,6 +610,7 @@ pub(super) fn lift_rhd_option_event_row(row: &Value) -> Lifted {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     };
     // Closing a long is a sell (negative), closing a short a buy.
     let closing = match str_of("event_type") {
@@ -712,6 +733,7 @@ pub(super) fn lift_brokerage_row(row: &Value) -> Lifted {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     };
     // The shares an exercise or assignment moved (fid's `YOU SOLD ASSIGNED
     // CALLS …`): joined to the option leg by the reader.
@@ -753,6 +775,7 @@ fn lift_brokerage_delivery(row: &Value) -> Lifted {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     };
     let quantity = str_of("quantity").and_then(realized::parse_qty);
     let cash = row
@@ -910,6 +933,7 @@ pub(super) fn lift_alp_fill_row(row: &Value) -> Lifted {
         transfer: None,
         split: None,
         restated: None,
+        lot: None,
     })
 }
 
@@ -991,6 +1015,7 @@ fn transfer_trade(
         }),
         split: None,
         restated: None,
+        lot: None,
     }
 }
 
@@ -1122,6 +1147,7 @@ pub(super) fn lift_rhd_split_row(row: &Value) -> Lifted {
             transfer: None,
             split: None,
             restated: None,
+            lot: None,
         };
         t.split = Some(realized::SplitLeg {
             action: action.clone(),

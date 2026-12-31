@@ -374,6 +374,7 @@ pub(super) fn link(books: &mut [ProviderTrades]) -> usize {
             }),
             split: None,
             restated: None,
+            lot: None,
         };
         let year_start = book.history.as_ref().map(|h| format!("{}-01-01", h.year));
         let span = match year_start {

@@ -15,6 +15,18 @@ pub(crate) fn wash_json(wash: &WashSales) -> Value {
     v["carried_in"] = json!(wash.carried_in.money());
     v["carried_into_open_basis"] = json!(wash.carried_into_open_basis.money());
     v["broad"] = totals_json(&wash.broad);
+    v["same_purchase"] = wash
+        .same_purchase
+        .iter()
+        .map(|s| {
+            json!({
+                "book": s.book,
+                "symbol": s.symbol,
+                "acquired": s.acquired,
+                "sold": s.sold,
+            })
+        })
+        .collect();
     v
 }
 
