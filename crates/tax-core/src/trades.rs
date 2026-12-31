@@ -105,7 +105,10 @@ pub struct WindowSpan {
 /// de-registered provider's stored history falls back to
 /// [`lift::legacy_lift`]'s provider-qualified pairs). A payload with no
 /// reader reads back LOUD (`unreadable_sources` → a
-/// `realized_unreadable_capture` warning), never as a silently-empty figure.
+/// `realized_unreadable_capture` warning; a whole-history feed left out
+/// for want of a year or for repeating counts in `unscoped_feeds` or
+/// `repeated_feeds` instead, and `ProviderTrades::unreadable_total` sums
+/// all three), never as a silently-empty figure.
 pub struct TradeSource {
     pub source_cli: &'static str,
     /// The data command(s) the capture runs over each fetched span — a
@@ -173,8 +176,12 @@ pub struct TradeCommand {
     /// trades dated in its own year ([`provider_trades`]), so a purchase or
     /// a sale is read from one year's capture however many years' captures
     /// hold its row. Such a feed declares no `day_keys`, so the collector
-    /// never reuses its stored months: every pull reads it whole.
-    pub whole_history: bool,
+    /// never reuses its stored months: every pull reads it whole. `Some`
+    /// carries the feed's row identity: the fields that name one row, never
+    /// a valuation that moves between reads, by which the reader tells a
+    /// feed folded from several reads (`read_per_window`). `None` for a
+    /// dated feed.
+    pub whole_history: Option<fn(&Value) -> String>,
     /// The reader's sentence on how it apportions a multi-leg order its
     /// fills cannot price, and the remedy — for the engine's estimate
     /// warning, declared beside the reader whose rule it names (like
@@ -205,7 +212,7 @@ const BROKERAGE_COMMANDS: &[TradeCommand] = &[TradeCommand {
     // response, a lie about a twelve-window union.
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
-    whole_history: false,
+    whole_history: None,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     // The profile reports expirations and assignments as RECEIVE_AND_DELIVER
@@ -243,7 +250,7 @@ const DELIVERY_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 1,
-    whole_history: false,
+    whole_history: None,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -271,7 +278,7 @@ const EVERY_ROW_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["next_cursor", "total"],
     revision: 0,
-    whole_history: false,
+    whole_history: None,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -309,7 +316,7 @@ const SFI_INVEST_COMMANDS: &[TradeCommand] = &[TradeCommand {
     day_keys: &["date"],
     per_response_fields: &["total"],
     revision: 0,
-    whole_history: false,
+    whole_history: None,
     leg_estimate_note: None,
     lift: lift_brokerage_row,
     caveat: None,
@@ -398,7 +405,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: false,
+                whole_history: None,
                 leg_estimate_note: None,
                 lift: lift_rhd_equity_row,
                 caveat: None,
@@ -424,7 +431,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 2,
-                whole_history: false,
+                whole_history: None,
                 leg_estimate_note: Some(lift::RHD_LEG_ESTIMATE_NOTE),
                 lift: lift_rhd_option_row,
                 caveat: None,
@@ -454,7 +461,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: false,
+                whole_history: None,
                 leg_estimate_note: None,
                 lift: lift_rhd_option_event_row,
                 caveat: None,
@@ -486,7 +493,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: false,
+                whole_history: None,
                 leg_estimate_note: None,
                 lift: lift_rhd_acats_row,
                 caveat: None,
@@ -514,7 +521,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &["date"],
                 per_response_fields: &["next_cursor", "total"],
                 revision: 1,
-                whole_history: false,
+                whole_history: None,
                 leg_estimate_note: None,
                 lift: lift_rhd_split_row,
                 caveat: None,
@@ -557,7 +564,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
             day_keys: &["transaction_time", "date"],
             per_response_fields: &["count"],
             revision: 1,
-            whole_history: false,
+            whole_history: None,
             leg_estimate_note: None,
             lift: lift_alp_activity_row,
             caveat: Some(
@@ -585,7 +592,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &[],
                 per_response_fields: &[],
                 revision: 0,
-                whole_history: true,
+                whole_history: Some(wfr_lots::lot_key),
                 leg_estimate_note: None,
                 lift: wfr_lots::lift_closed_lot,
                 caveat: None,
@@ -600,7 +607,7 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
                 day_keys: &[],
                 per_response_fields: &[],
                 revision: 0,
-                whole_history: true,
+                whole_history: Some(wfr_lots::lot_key),
                 leg_estimate_note: None,
                 lift: wfr_lots::lift_open_lot,
                 caveat: None,
@@ -807,7 +814,9 @@ pub(crate) fn valid_envelope(snap: &Value, year: Option<u16>, provider: &str) ->
 /// divergence rail cannot catch (it compares against the same number). So it
 /// reads back LOUD: the filename names the provider, and a torn file becomes
 /// a `ProviderTrades` whose `unreadable_sources` count fires the engine's
-/// `realized_unreadable_capture` warning.
+/// `realized_unreadable_capture` warning (gate on
+/// `ProviderTrades::unreadable_total`, which also counts the whole-history
+/// feeds left out).
 pub fn read_trades(store: &Store, year: u16) -> Result<Vec<ProviderTrades>, CliError> {
     Ok(lift_files(capture_files(store, year)?))
 }
@@ -1414,7 +1423,7 @@ fn capture_year(
     command: Option<&TradeCommand>,
     snapshot: &Value,
 ) -> Result<Option<u64>, &'static str> {
-    match command.filter(|c| c.whole_history) {
+    match command.filter(|c| c.whole_history.is_some()) {
         None => Ok(None),
         Some(whole) => snapshot["year"].as_u64().map(Some).ok_or(whole.schema),
     }
@@ -1422,21 +1431,23 @@ fn capture_year(
 
 /// Whether a whole-history feed's rows were read more than once and
 /// folded: with two or more recorded windows, more than half of the lots
-/// appear more than once. Each read answers every year and the rows carry
-/// no `id` a fold could drop repeats by. Rows are compared on what names
-/// the lot (`lot_key`), never a valuation that moves between reads, and a
-/// lot posted between two reads still leaves most lots repeated. A single
-/// read records a window per month too, but holds each lot once; two
-/// identical lots in it are a few among many.
-fn read_per_window(rows: &[Value], windows: usize, lot_key: fn(&Value) -> String) -> bool {
+/// (rows told apart by the feed's `row_key`, never a valuation that moves
+/// between reads) appear at least `min(windows, 3)` times. Each read
+/// answers every year and the rows carry no `id` a fold could drop repeats
+/// by; a lot posted between two reads still leaves most lots repeated. A
+/// single read holds each lot once, and two identical lots in it are two
+/// copies, short of three; only a capture of two windows whose every lot
+/// is listed twice reads as folded, and is warned, never counted twice.
+fn read_per_window(rows: &[Value], windows: usize, row_key: fn(&Value) -> String) -> bool {
     if windows < 2 || rows.is_empty() {
         return false;
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for row in rows {
-        *counts.entry(lot_key(row)).or_default() += 1;
+        *counts.entry(row_key(row)).or_default() += 1;
     }
-    let repeated = counts.values().filter(|n| **n > 1).count();
+    let least = windows.min(3);
+    let repeated = counts.values().filter(|n| **n >= least).count();
     repeated * 2 > counts.len()
 }
 
@@ -1447,7 +1458,10 @@ fn read_per_window(rows: &[Value], windows: usize, lot_key: fn(&Value) -> String
 /// is self-describing, so this works even for a provider no longer in the
 /// registry), and a payload under a schema it has no lift for is COUNTED in
 /// `unreadable_sources` — which the engine turns into a
-/// `realized_unreadable_capture` warning — never a silent skip that would let
+/// `realized_unreadable_capture` warning; a whole-history feed left out as
+/// unscoped or repeated is counted in `unscoped_feeds` or `repeated_feeds`
+/// instead (`realized_unscoped_capture`, `realized_repeated_feed`), and
+/// `ProviderTrades::unreadable_total` sums all three — never a silent skip that would let
 /// a new registry row's captures quietly vanish from the figure. Row lifting
 /// is mechanical: a row that can't be lifted is counted
 /// (`malformed_rows`/`non_trade_rows`) for the engine to name. The provider
@@ -1596,9 +1610,12 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 continue;
             }
         };
-        if let Some(whole) = command.filter(|_| year.is_some()) {
+        if let Some((whole, row_key)) = command
+            .filter(|_| year.is_some())
+            .and_then(|c| c.whole_history.map(|key| (c, key)))
+        {
             let windows = snapshot["windows"].as_array().map_or(0, Vec::len);
-            if read_per_window(rows, windows, wfr_lots::lot_key) {
+            if read_per_window(rows, windows, row_key) {
                 pt.repeated_feeds.push(whole.schema);
                 continue;
             }

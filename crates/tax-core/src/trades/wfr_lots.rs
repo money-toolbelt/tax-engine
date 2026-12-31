@@ -638,13 +638,13 @@ mod tests {
     #[test]
     fn a_feed_read_once_per_window_is_left_out() {
         use super::super::WindowSpan;
-        let months = ["01", "02", "03"];
+        let months = ["01", "02", "03", "04"];
         let windows: Vec<WindowSpan> = months
             .iter()
             .map(|m| WindowSpan {
                 since: format!("2026-{m}-01"),
                 until: format!("2026-{m}-28"),
-                fetched: "2026-03-30".into(),
+                fetched: "2026-04-30".into(),
                 warnings: Vec::new(),
             })
             .collect();
@@ -654,7 +654,7 @@ mod tests {
             super::super::assemble(
                 "wfr",
                 2026,
-                "2026-03-30",
+                "2026-04-30",
                 &[
                     (
                         CLOSED_SCHEMA,
@@ -670,15 +670,15 @@ mod tests {
         assert!(once.repeated_feeds.is_empty());
         assert_eq!(once.trades.len(), 2);
 
-        // Two reads of three folded (one month's read left out) repeat
+        // Three reads of four folded (one month's read left out) repeat
         // every lot too.
-        let partial = super::super::provider_trades(&capture(2)).unwrap();
+        let partial = super::super::provider_trades(&capture(3)).unwrap();
         assert_eq!(partial.repeated_feeds, [CLOSED_SCHEMA]);
         assert!(partial.trades.is_empty());
 
-        // Three reads whose valuations moved between them repeat every lot
+        // Four reads whose valuations moved between them repeat every lot
         // too: the key ignores `market_value`.
-        let mut moved = capture(3);
+        let mut moved = capture(4);
         let items = moved["sources"][CLOSED_SCHEMA]["items"]
             .as_array_mut()
             .unwrap();
@@ -688,11 +688,11 @@ mod tests {
         let moved = super::super::provider_trades(&moved).unwrap();
         assert_eq!(moved.repeated_feeds, [CLOSED_SCHEMA]);
 
-        let folded = super::super::provider_trades(&capture(3)).unwrap();
+        let folded = super::super::provider_trades(&capture(4)).unwrap();
         assert_eq!(folded.repeated_feeds, [CLOSED_SCHEMA]);
         assert!(folded.trades.is_empty());
         assert_eq!(folded.unreadable_total(), 1);
-        let ytd = realized::compute(&[folded], "2026-03-30");
+        let ytd = realized::compute(&[folded], "2026-04-30");
         assert!(ytd
             .warnings
             .iter()
@@ -733,5 +733,38 @@ mod tests {
         let pt = super::super::provider_trades(&capture).unwrap();
         assert!(pt.repeated_feeds.is_empty());
         assert_eq!(pt.trades.len(), 6);
+    }
+
+    /// One lot listed twice in a single read of three months is read: two
+    /// copies are short of the three a fold of three reads leaves.
+    #[test]
+    fn one_lot_listed_twice_in_a_single_read_is_read() {
+        let windows: Vec<super::super::WindowSpan> = ["01", "02", "03"]
+            .iter()
+            .map(|m| super::super::WindowSpan {
+                since: format!("2026-{m}-01"),
+                until: format!("2026-{m}-28"),
+                fetched: "2026-03-30".into(),
+                warnings: Vec::new(),
+            })
+            .collect();
+        let mut a = closed();
+        a["closed"] = json!("2026-03-20");
+        let capture = super::super::assemble(
+            "wfr",
+            2026,
+            "2026-03-30",
+            &[
+                (
+                    CLOSED_SCHEMA,
+                    json!({ "schema": CLOSED_SCHEMA, "items": [a.clone(), a] }),
+                ),
+                (OPEN_SCHEMA, json!({ "schema": OPEN_SCHEMA, "items": [] })),
+            ],
+            &windows,
+        );
+        let pt = super::super::provider_trades(&capture).unwrap();
+        assert!(pt.repeated_feeds.is_empty());
+        assert_eq!(pt.trades.len(), 4);
     }
 }

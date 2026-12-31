@@ -371,12 +371,14 @@ with no month windows and no fold by row `id` (the rows carry none), and
 writes the capture's `year`, which the reader scopes the rows by. A
 collector that reads them once per month window and folds the answers
 repeats every lot (the rows carry no `id`); the reader detects it (each
-row the same number of times, from twice to once per recorded window),
-leaves the feed out and warns `realized_repeated_feed`, so the lots are
+more than half of the lots repeated, by the fields that name a lot, with
+two or more recorded windows), leaves the feed out and warns
+`realized_repeated_feed`, so the lots are
 never counted several times; the remedy is a collector that reads each
 `whole_history` feed once. `unreadable_sources` does not count either kind
 of left-out feed: a consumer gates on `ProviderTrades::unreadable_total`.
-Warning codes are the stable part of a warning, these two included. A capture with no `year` cannot be scoped:
+Warning codes are the stable part of a warning: `realized_repeated_feed`,
+`realized_unscoped_capture` and `realized_missing_history` among them. A capture with no `year` cannot be scoped:
 its tax-lot feeds are left out and warned `realized_unscoped_capture`,
 which names the `tax pull --year <year> --only trades --provider wfr
 --force` that writes the year. Each
