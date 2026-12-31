@@ -1,5 +1,5 @@
 //! The **next-dollar** analysis: what another dollar of each investment-income
-//! character actually costs, at the household's current figures.
+//! character actually costs, at the return's current figures.
 //!
 //! This is the number an asset-location decision runs on. The same dollar of
 //! yield is taxed completely differently by CHARACTER — taxable interest and

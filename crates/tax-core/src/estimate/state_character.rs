@@ -164,7 +164,7 @@ pub struct Move<'a> {
     pub to: Option<&'a str>,
 }
 
-/// The state a household lives in on `today`, read from its moves: the
+/// The state the taxpayers live in on `today`, read from its moves: the
 /// destination of the newest move dated on or before `today`, else the
 /// origin of the first move after it. Returns the state and the id of the
 /// move that says so; `None` when the moves do not say.

@@ -76,7 +76,7 @@ impl End {
     }
 }
 
-/// The household's projection window: the tax year and the last day a
+/// The return's projection window: the tax year and the last day a
 /// projected item may fall on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Horizon {
@@ -1022,7 +1022,7 @@ enum Fallback<'a> {
     PaidOutside,
 }
 
-/// The span an escrow line projects over: the household's horizon, the
+/// The span an escrow line projects over: the return's horizon, the
 /// loan capture's date, the property's last projected day and whether
 /// that day is a sale's close.
 struct Span<'a> {
@@ -1952,7 +1952,7 @@ impl Landing {
 }
 
 /// The split-only reading `Scenario::effective_figures` makes: the top-level
-/// figures are empty and the spouse blocks are the household.
+/// figures are empty and the spouse blocks are the return.
 fn split_only(s: &Scenario) -> bool {
     s.filing_split.is_some() && s.figures.is_empty()
 }
@@ -2003,7 +2003,7 @@ fn effective_index(s: &Scenario, side: Option<Side>, index: usize) -> Option<usi
 }
 
 /// The fact among `facts` naming this property — by a worksheet label,
-/// its ledger label or its key. With `fallback` (a household with one
+/// its ledger label or its key. With `fallback` (a return with one
 /// rental, and a kind only a rental has — a lease end), the first fact
 /// whatever it names, with a note. A `property-sold` fact never falls back:
 /// it may be the household's own home.
@@ -2028,7 +2028,7 @@ fn fact_for(
         if let Some(f) = first {
             notes.push(format!(
                 "the {} fact `{}` names `{}`, which no worksheet label matches — applied to \
-                 the household's one rental",
+                 the return's one Schedule E property",
                 f.kind,
                 f.id,
                 f.subject.as_deref().unwrap_or("")

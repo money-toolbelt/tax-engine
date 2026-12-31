@@ -258,7 +258,7 @@ pub struct HoldingsAnalysis {
     pub attributed_distributions: Amount,
     /// Dividends the income feeds could not attribute to any symbol (a
     /// combined feed naming only the fund's description) — counted in the
-    /// household figure, named here so the per-symbol table never claims
+    /// return's figure, named here so the per-symbol table never claims
     /// completeness it doesn't have.
     pub unattributed_dividends: Amount,
     /// The engine-owned caveats (uncovered providers, valueless feeds…).
@@ -491,12 +491,12 @@ pub fn analyze(
     }
     for ((provider, reason), count) in &excluded {
         notes.push(format!(
-            "{count} position(s) from {provider} are left out of this household view: {reason}"
+            "{count} position(s) from {provider} are left out of this view of the return: {reason}"
         ));
     }
     for ((provider, reason), count) in &excluded_income {
         notes.push(format!(
-            "{count} income row(s) from {provider} are left out of this household view: {reason}"
+            "{count} income row(s) from {provider} are left out of this view of the return: {reason}"
         ));
     }
     if !capped.is_empty() {
@@ -523,7 +523,7 @@ pub fn analyze(
     if unattributed.is_positive() {
         notes.push(format!(
             "{} of this year's dividends could not be attributed to a symbol (a combined \
-             feed naming only the fund's description) — counted in the household figure, \
+             feed naming only the fund's description) — counted in the return's figure, \
              absent from the per-symbol rows",
             unattributed.money()
         ));
@@ -601,7 +601,7 @@ mod tests {
             account_tax::RefuseReason::Unstamped,
         ] {
             let expected =
-                format!("1 position(s) from m1f are left out of this household view: {reason}");
+                format!("1 position(s) from m1f are left out of this view of the return: {reason}");
             assert!(a.notes.contains(&expected), "{:?}", a.notes);
         }
         assert!(a.notes.iter().any(|n| n.contains("page-capped")));
@@ -629,8 +629,8 @@ mod tests {
         assert_eq!(a.total_value, Amount::from_cents(100_000));
         let reason = account_tax::RefuseReason::NotHousehold("CUSTODIAL".into());
         for expected in [
-            format!("1 position(s) from m1f are left out of this household view: {reason}"),
-            format!("1 income row(s) from m1f are left out of this household view: {reason}"),
+            format!("1 position(s) from m1f are left out of this view of the return: {reason}"),
+            format!("1 income row(s) from m1f are left out of this view of the return: {reason}"),
         ] {
             assert!(a.notes.contains(&expected), "{:?}", a.notes);
         }

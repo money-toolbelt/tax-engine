@@ -53,7 +53,7 @@ pub struct Scenario {
     pub tax_year: Option<u16>,
     pub filing_status: FilingStatus,
 
-    /// The household's income and deduction figures. Flattened, so the wire
+    /// The return's income and deduction figures. Flattened, so the wire
     /// format stays flat (`wages`, `interest`, … at the top level) while the
     /// field *vocabulary* has a single owner shared with each `filing_split`
     /// spouse. `deny_unknown_fields` still rejects a typo'd key through the
@@ -109,7 +109,7 @@ pub struct Scenario {
 
     /// Massachusetts part-year residency (Form 1-NR/PY) — the state layer for a
     /// mid-year move between MA and a no-income-tax state. Absent = no MA filing
-    /// modeled. Household-level (like `filing_split`), not per-spouse. See
+    /// modeled. Return-level (like `filing_split`), not per-spouse. See
     /// `estimate::state_ma` for exactly what v0 covers and warns about.
     #[serde(default)]
     pub ma: Option<MaPartYear>,
@@ -315,7 +315,7 @@ impl Savings {
 /// remain and what each will withhold, split between the federal income tax the
 /// employer computes on its own (`per_check_regular`) and the deliberately
 /// elected extra amount on top of it (`per_check_extra`, the W-4 step-4(c)
-/// line — the household's safe-harbor lever). The engine projects
+/// line — the return's safe-harbor lever). The engine projects
 /// `remaining_checks × (regular + extra)` as the remaining withholding.
 ///
 /// This block describes the **future only** — `federal_withholding_ytd` stays
@@ -612,7 +612,7 @@ impl RentalSale {
     }
 }
 
-/// The Massachusetts part-year inputs: how long the household was resident, and
+/// The Massachusetts part-year inputs: how long the taxpayers were resident, and
 /// the income **received during that period** by MA rate class. MA taxes what
 /// was received while resident, not a day-prorated slice of the federal totals
 /// (a February bonus counts in full if resident in February), so the engine
@@ -1077,7 +1077,7 @@ pub fn is_decision_id(id: &str) -> bool {
         && !id.contains("--")
 }
 
-/// The household's income and deductions split between the two spouses, so a
+/// The return's income and deductions split between the two spouses, so a
 /// real MFJ-vs-(MFS+MFS) comparison can be run. Each side is a full figure set;
 /// MFJ is computed from their sum, each MFS return from one side alone.
 #[derive(Debug, Clone, Deserialize)]
@@ -1385,7 +1385,7 @@ pub struct HouseholdFigures {
     pub hsa_catch_up_holders: u32,
     /// Traditional IRA contributions and the facts that decide their
     /// deductibility (§ 219): who is an active participant in a workplace
-    /// plan, who is 50 or older. Absent → the household reports no IRA, and
+    /// plan, who is 50 or older. Absent → the return reports no IRA, and
     /// the headroom nudge shows no IRA room. See [`IraFigures`].
     #[serde(default)]
     pub ira: Option<IraFigures>,
@@ -1536,7 +1536,7 @@ pub struct PeriodSeries {
     pub cumulative: [Amount; 4],
 }
 
-/// The household's traditional IRAs. `taxpayer` is the filer (on a
+/// The taxpayers' traditional IRAs. `taxpayer` is the filer (on a
 /// `filing_split` spouse block, that spouse); `spouse` is the other spouse.
 /// On a joint return both IRAs are deducted on the one return; on a separate
 /// return only `taxpayer`'s is, and `spouse` matters only through its
@@ -1862,7 +1862,7 @@ pub struct CreditExpenses {
     #[serde(default)]
     pub dependent_care_fsa_forfeited: Amount,
     /// Married filing jointly: the spouse's earned income (Form 2441 line 5
-    /// and Part III line 19) — the other spouse's is the household's wages
+    /// and Part III line 19) — the other spouse's is the return's wages
     /// less this. Both the credit and the exclusion are limited by the LOWER
     /// of the two (§ 21(d)(1)(B), § 129(b)(1)(B)). Absent, that limit is not
     /// applied and the estimate says so. A `filing_split` derives it from
@@ -2773,7 +2773,7 @@ impl FilingSplit {
             has_401k: a.has_401k || b.has_401k,
             retirement_401k_contributed: a.retirement_401k_contributed
                 + b.retirement_401k_contributed,
-            // HDHP coverage is a household attribute — take the broader of the two.
+            // HDHP coverage is a return-level attribute — take the broader of the two.
             hsa_coverage: a.hsa_coverage.max(b.hsa_coverage),
             hsa_contributed: a.hsa_contributed + b.hsa_contributed,
             hsa_contributed_direct: a.hsa_contributed_direct + b.hsa_contributed_direct,
@@ -3049,10 +3049,10 @@ impl Scenario {
     }
 
     /// The figures the plain (`tax estimate`, no `--split`) computation should
-    /// use. When a `filing_split` is present it is the household's single source
+    /// use. When a `filing_split` is present it is the couple's single source
     /// of truth: if the top-level figures were left empty, the estimate is over
-    /// the two spouses **combined** (so a split-only scenario reports the real
-    /// household, not $0). If the top-level figures were also filled in, they win
+    /// the two spouses **combined** (so a split-only scenario reports the couple's
+    /// real figures, not $0). If the top-level figures were also filled in, they win
     /// here and `--split` will flag any disagreement. Returns a borrow in the
     /// common case, an owned sum only when deriving from the split.
     pub fn effective_figures(&self) -> Cow<'_, HouseholdFigures> {
@@ -3117,14 +3117,14 @@ impl Scenario {
         if let Some(ma) = &self.ma {
             ma.validate(shown)?;
             // A cheap consistency guard: MA-period wages can't exceed the
-            // household's year. Only checked when the top-level figures carry
+            // return's full-year wages. Only checked when the top-level figures carry
             // wages (a split-only file leaves them empty).
-            let household_wages = self.figures.wages + self.figures.unlinked_wages;
-            if household_wages.is_positive() && ma.wages > household_wages {
+            let return_wages = self.figures.wages + self.figures.unlinked_wages;
+            if return_wages.is_positive() && ma.wages > return_wages {
                 return Err(CliError::Usage(format!(
-                    "`{shown}`: ma.wages ({}) exceeds household wages ({})",
+                    "`{shown}`: ma.wages ({}) exceeds the return's wages ({})",
                     ma.wages.money(),
-                    household_wages.money()
+                    return_wages.money()
                 )));
             }
         }
@@ -3980,7 +3980,7 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("unlinked_qualified_dividends"));
-        // The MA wage guard sees the FULL household: base + unlinked wages.
+        // The MA wage guard sees the FULL return: base + unlinked wages.
         let mut ma_vs_unlinked = s.clone();
         ma_vs_unlinked.figures.wages = Amount::from_dollars(10_000);
         ma_vs_unlinked.figures.unlinked_wages = Amount::from_dollars(90_000);

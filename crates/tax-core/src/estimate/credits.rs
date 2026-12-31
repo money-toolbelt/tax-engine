@@ -84,7 +84,7 @@ pub struct DependentCare {
     /// Line 5: the spouse's earned income on a joint return, else line 4.
     pub spouse_earned_income: Amount,
     /// False when a joint return carried no `spouse_earned_income`: lines 4
-    /// and 5 are then both the household's, and the lower-earner limit is
+    /// and 5 are then both the return's, and the lower-earner limit is
     /// not applied.
     pub spouse_earned_income_given: bool,
     /// Line 6: the smallest of 3, 4 and 5.
@@ -160,15 +160,15 @@ pub struct Education {
 }
 
 /// Lines 18/19 and 4/5: the taxpayer's and the spouse's share of the
-/// household's earned income. On a joint return the spouse's figure comes
+/// return's earned income. On a joint return the spouse's figure comes
 /// from the scenario and the taxpayer's is the rest; absent, both are the
-/// household's (the lower-earner limit not applied). A separate return
+/// return's (the lower-earner limit not applied). A separate return
 /// enters the spouse's own figure on line 19 when known, else its own.
-fn earners(status: FilingStatus, household: Amount, spouse: Option<Amount>) -> (Amount, Amount) {
+fn earners(status: FilingStatus, combined: Amount, spouse: Option<Amount>) -> (Amount, Amount) {
     match (status, spouse) {
-        (FilingStatus::Mfj, Some(s)) => ((household - s).clamp_low(), s),
-        (FilingStatus::Mfs, Some(s)) => (household, s),
-        _ => (household, household),
+        (FilingStatus::Mfj, Some(s)) => ((combined - s).clamp_low(), s),
+        (FilingStatus::Mfs, Some(s)) => (combined, s),
+        _ => (combined, combined),
     }
 }
 

@@ -18,13 +18,13 @@
 //! The rates are the FICA block's employee rates doubled (§ 3101 against
 //! § 1401), so a year's parameters carry them once.
 //!
-//! Form 8959 Part II: 0.9% on the household's self-employment income (each
+//! Form 8959 Part II: 0.9% on the return's self-employment income (each
 //! person's line 4a, a loss as zero) over the filing status's threshold,
 //! the threshold first reduced by the Medicare wages (lines 9 to 11;
 //! § 1401(b)(2)(B)).
 //!
 //! Not modeled: the farm and nonfarm optional methods, church employee
-//! income, and Social Security wages above the household's box-1 wages.
+//! income, and Social Security wages above the return's box-1 wages.
 //!
 //! Pure: no clock, no I/O.
 
@@ -99,7 +99,7 @@ pub struct Inputs<'a> {
     /// The default for a person whose Social Security wages are not
     /// recorded.
     pub default_wages: [(BusinessOwner, Amount); 2],
-    /// Form 8959: the filing status's threshold, the household's Medicare
+    /// Form 8959: the filing status's threshold, the return's Medicare
     /// wages and the rate.
     pub additional_medicare_threshold: Amount,
     pub medicare_wages: Amount,

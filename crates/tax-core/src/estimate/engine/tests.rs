@@ -942,7 +942,7 @@ fn actc_is_capped_per_child_and_by_earned_income() {
 
 /// The phaseout reduces the credit BEFORE the split (Schedule 8812 line 12
 /// feeds both line 14 and line 16a), so it shrinks the refundable side too.
-/// No real household both clears the $400,000 MFJ threshold and owes less
+/// No real return both clears the $400,000 MFJ threshold and owes less
 /// tax than its credit, so the threshold is lowered to make the interaction
 /// observable.
 ///
@@ -2577,7 +2577,7 @@ fn mid_month_proration_runs_through_the_middle_of_the_closing_month() {
 
 #[test]
 fn additional_income_folds_into_every_base_figure() {
-    // The spouse's hand-entered side joins the household everywhere at once:
+    // The spouse's hand-entered side joins the return everywhere at once:
     // wages 200k + 150k = 350k reach AGI; her 30k ST gain nets against the
     // base 10k ST loss (net +20k ordinary-taxed); her withholding credits.
     let s = scenario(
@@ -2958,7 +2958,7 @@ fn a_negative_prior_year_agi_takes_the_100_percent_prior_year_target() {
 }
 
 /// Two rental worksheets share ONE § 469(i) allowance (Form 8582 Part I),
-/// and the household's unallowed loss spreads over the loss activities by
+/// and the return's unallowed loss spreads over the loss activities by
 /// their losses (Worksheet 5). Wages 120,000: the 25,000 allowance phases
 /// down by half of the 20,000 over 100,000 → 15,000. Losses 30,000 and
 /// 10,000 (40,000) → 25,000 suspended: 25,000 × 30/40 = 18,750 on A and
@@ -3004,7 +3004,7 @@ fn two_rentals_share_the_allowance_and_split_the_suspended_loss() {
 }
 
 /// A gain activity is income in full and absorbs the others' losses through
-/// the aggregate; the carried-in balance (one household figure) is its own
+/// the aggregate; the carried-in balance (one figure for the return) is its own
 /// `unattributed` row. A −10,000, B +4,000, prior 2,000, no allowance
 /// (wages 200,000): 8,000 suspends over the losses 10,000 and 2,000 —
 /// 6,666.67 on A, the 1,333.33 remainder on the prior row — to the cent.

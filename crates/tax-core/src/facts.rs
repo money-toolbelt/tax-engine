@@ -780,7 +780,7 @@ fn beneficiary(fact: &Fact, all: &[&Fact], ctx: &Context, out: &mut Vec<Implicat
             "beneficiary-change-generation",
             format!(
                 "{plan}'s beneficiary changed from {from} to {to}, and tax-cli cannot place \
-                their generations (it knows the household's adults and its children's birth \
+                their generations (it knows the taxpayer, the spouse and their children's birth \
                 facts). If {to} is a generation below {from} (§ 2651), the change is a gift of \
                 the account's value: record it with `tax gifts add --fact {} --amount <value> \
                 --source <kind>:<ref>`",
@@ -905,7 +905,7 @@ fn births(facts: &[&Fact], ctx: &Context, out: &mut Vec<Implication>) {
     };
     let n = qualifying.len();
     let ids: Vec<&str> = qualifying.iter().map(|f| f.id.as_str()).collect();
-    // On a split-only scenario the household's count is the two spouses'
+    // On a split-only scenario the joint count is the two spouses'
     // sum, and the child is claimed on one side: name that path.
     let (path, current) = match ctx.scenario {
         Some(s) => {

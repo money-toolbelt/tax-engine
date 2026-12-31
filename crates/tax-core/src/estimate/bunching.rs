@@ -1,5 +1,5 @@
 //! Itemize-vs-standard **bunching** analysis — the pure side (no I/O; the engine
-//! house rule). When a household takes the standard deduction because its itemized
+//! house rule). When a return takes the standard deduction because its itemized
 //! total falls just short, concentrating two years of *discretionary* charitable
 //! giving into one year (itemize that year, take the standard the next) can beat
 //! taking the standard both years. This module quantifies that; the estimate
@@ -41,7 +41,7 @@ pub fn analyze(deduction: &Deduction, marginal: Rate) -> Bunching {
     let charitable = deduction.itemized.charitable_deductible;
     let headroom = (standard - itemized).clamp_low();
     let bunched_itemized = itemized + charitable;
-    // Only worth suggesting when the household is actually taking the standard, has
+    // Only worth suggesting when the return is actually taking the standard, has
     // charitable giving to move, and doubling it would clear the standard.
     let suggested = deduction.chosen == DeductionKind::Standard
         && charitable.is_positive()

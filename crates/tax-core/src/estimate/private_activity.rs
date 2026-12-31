@@ -38,7 +38,7 @@ pub struct FundPreference {
     pub source: Option<&'static str>,
 }
 
-/// The household's private activity bond interest as far as the catalog
+/// The return's private activity bond interest as far as the catalog
 /// can price it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrivateActivity {

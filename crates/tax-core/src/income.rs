@@ -15,7 +15,7 @@
 //! - **All-or-nothing per provider.** A split-feed provider (Robinhood:
 //!   dividends and interest are separate endpoints) is stored only when
 //!   EVERY feed answered — a capture holding dividends but silently missing
-//!   interest would understate the household figure behind a fresh-looking
+//!   interest would understate the return's figure behind a fresh-looking
 //!   file. A provider's own YTD total ([`FeedRead::InterestYtd`]) is the
 //!   exception: it only cross-checks the rows, so a capture may hold the
 //!   rows without it.
@@ -83,7 +83,7 @@ pub enum FeedRead {
 /// guesses. m1f (m1-cli `dividends list`, live-verified
 /// 2026-09-23) serves typed dividend rows across every account, each stamped
 /// with the account's `registration` and `is_retirement`; its reader decides
-/// which of those are the household's taxable income. alp serves
+/// which of those are the return's taxable income. alp serves
 /// `dividends list` under the same `dividend-list/v1` tag as rhd, but its
 /// rows are Alpaca's DIV* and INT* activities as the API returns them,
 /// classified by `activity_type` ([`read_alp_income`]); an unrecognized
@@ -452,7 +452,7 @@ pub fn return_of_capital_read(
     (providers, rows, unread)
 }
 
-/// The household's return of capital in the years either side of `year`,
+/// The taxpayers' return of capital in the years either side of `year`,
 /// which bounds the positions captures a payment of `year` is checked
 /// across (`estimate::return_of_capital::window`), and an `Unread`
 /// (`neighbour_income`) for each of those years' captures that could not

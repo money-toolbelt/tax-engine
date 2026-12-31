@@ -122,7 +122,7 @@ impl SplitAnalysis {
         let comparison = SplitComparison::of(&mfj, &mfs_a, &mfs_b);
         let tops = [&mfj, &mfs_a, &mfs_b].map(|e| LadderTop::of(params, e));
 
-        // The `filing_split` is the household's single source of truth; the
+        // The `filing_split` is the couple's single source of truth; the
         // top-level figures are optional. Only when they were actually supplied
         // do we compute them as their own joint return and flag any figure on
         // which they disagree — so a split-only scenario raises nothing.
@@ -269,7 +269,7 @@ mod tests {
     fn each_return_tops_out_in_its_own_ladder() {
         // Synthetic: one high earner, one low earner. The separate returns
         // use the MFS table, so the high earner tops out higher alone than the
-        // household does jointly.
+        // couple does jointly.
         let s = scenario(
             r#"{
               "schema": "estimate-scenario/v1",

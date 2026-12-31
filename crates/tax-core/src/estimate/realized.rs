@@ -534,7 +534,7 @@ pub struct WashOnlyTrade {
 }
 
 impl WashOnlyTrade {
-    /// Its purchases replace the household's loss: a return taxpayer's own
+    /// Its purchases replace the taxpayers' loss: a return taxpayer's own
     /// retirement account.
     pub fn applies(&self) -> bool {
         self.retirement && self.owner == WashOwner::Household
@@ -565,7 +565,7 @@ pub struct ProviderTrades {
     pub transfer_fees: Vec<TransferFee>,
     /// Rows from the provider's tax-advantaged accounts (a traditional or
     /// Roth IRA), per account kind: their trades realize nothing on the
-    /// household's return, so they are left out and counted.
+    /// return, so they are left out and counted.
     pub sheltered_rows: BTreeMap<String, usize>,
     /// Rows from accounts whose registration is not the household's own
     /// (custodial, trust), per account kind: left out and named.
@@ -581,8 +581,8 @@ pub struct ProviderTrades {
     /// is unknown, so they are left out of realized gains and named.
     pub unstamped_rows: BTreeMap<String, usize>,
     /// The trades of the rows left out because their account is a
-    /// retirement account or unstamped: no realized gain of the
-    /// household's, but a purchase there still washes a taxable account's
+    /// retirement account or unstamped: no realized gain on the
+    /// return, but a purchase there still washes a taxable account's
     /// loss (Rev. Rul. 2008-5). The loss-harvest look-back reads them, and
     /// the wash pass takes a retirement account's purchases as
     /// replacements; it never pairs them.

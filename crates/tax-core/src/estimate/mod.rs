@@ -258,7 +258,7 @@ pub fn reprice_from_trades(
 }
 
 /// Price just the machine-owned figures that changed. Keep manually reconciled
-/// and unlinked amounts. A split-only household needs per-owner routing first.
+/// and unlinked amounts. A split-only return needs per-owner routing first.
 /// Unchecked: [`reprice_from_trades`] runs the checks first.
 pub(crate) fn reprice_stamped_gains(
     params: &params::Params,
@@ -543,7 +543,7 @@ mod analyses_tests {
 
     /// The `state` caveat has ONE home (this bundle): with an `ma` block it
     /// acknowledges the computed layer; without one it keeps the pointer at
-    /// the block a part-year household can add.
+    /// the block a part-year resident can add.
     #[test]
     fn the_state_warning_matches_whether_the_ma_layer_ran() {
         let params = params::Params::load(2026).unwrap();

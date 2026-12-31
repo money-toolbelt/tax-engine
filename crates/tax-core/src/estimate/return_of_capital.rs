@@ -72,7 +72,7 @@ impl Payment {
     }
 }
 
-/// The household's return of capital in `rows` (a tax year's, for the
+/// The taxpayers' return of capital in `rows` (a tax year's, for the
 /// checks), by provider and symbol, and the return of capital no symbol
 /// names (per provider). A retirement account's
 /// is in neither (its basis decides no tax), and a row the account policy
@@ -124,7 +124,7 @@ pub fn payments(rows: &[IncomeRow]) -> (Vec<Payment>, Vec<(String, Amount)>) {
     (payments, no_symbol)
 }
 
-/// The household's return of capital in the years either side of the one
+/// The taxpayers' return of capital in the years either side of the one
 /// checked, from their income captures: what bounds the captures a payment
 /// may be compared across ([`window`]).
 #[derive(Debug, Clone, Default)]

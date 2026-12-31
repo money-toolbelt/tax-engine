@@ -470,7 +470,7 @@ pub struct Withheld1099 {
     /// Every state the rows name (MA included) and the rows that name none,
     /// by form, the household's rows only.
     pub by_state: Vec<investment_income::StateWithheld>,
-    /// State tax withheld on a row whose account is not the household's,
+    /// State tax withheld on a row whose account is not the taxpayers',
     /// or whose account status the feed did not stamp: in no figure.
     pub set_aside: Amount,
 }
@@ -527,7 +527,7 @@ impl Withheld1099 {
         }
         if !self.set_aside.is_zero() {
             notes.push(format!(
-                "{} of state tax withheld in accounts that are not the household's, or that \
+                "{} of state tax withheld in accounts that are not the taxpayers', or that \
                  the feed served without their tax status, is in no figure",
                 self.set_aside.money()
             ));
@@ -612,7 +612,7 @@ pub fn ira_distribution_note(
         WindowSource::Move { fact, .. } => format!("from the move fact `{fact}`"),
         WindowSource::ResidentDays => format!(
             "the first {} days of the year — `ma.resident_days` counted from January 1, which \
-             assumes the household left MA",
+             assumes the taxpayers left MA",
             window.days
         ),
     };
@@ -661,7 +661,7 @@ pub enum WindowSource {
         to: String,
     },
     /// No move fact: `ma.resident_days` counted from January 1, which
-    /// assumes the household left MA rather than arrived.
+    /// assumes the taxpayers left MA rather than arrived.
     ResidentDays,
 }
 
@@ -1225,7 +1225,7 @@ mod tests {
             "c. 62B",
             "$3.00 named NY",
             "$2.00 naming no state",
-            "$7.00 of state tax withheld in accounts that are not the household's",
+            "$7.00 of state tax withheld in accounts that are not the taxpayers'",
         ] {
             assert!(notes.contains(says), "{says}: {notes}");
         }

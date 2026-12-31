@@ -290,6 +290,13 @@ checks none of these, so it can quote a recalculation where tax-core
 warns `trade_replay_unavailable` or keeps the figure. No household here
 has such a capture.
 
+Some of the predecessor's messages say "household" where they mean the tax
+return or the people on it, and tax-engine words them for the return. The
+parity test applies these changes to the predecessor's text before it
+compares (`WORDING` in `crates/tax-core/tests/parity.rs`): "a part-year
+Massachusetts household can add" is "a part-year Massachusetts resident can
+add", and "household wages exceed" is "the return's wages exceed".
+
 To regenerate the expected outputs after a change in the predecessor:
 
 ```sh

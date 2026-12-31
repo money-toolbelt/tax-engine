@@ -508,7 +508,7 @@ impl Stub {
 /// pairing per symbol, pro-rata partial closes, unmatched closes excluded).
 /// An **aggregate** reader (`FieldRead::Aggregate`): its input is the whole
 /// capture set, because the figure is a household aggregate over all captured
-/// brokerages in ONE computation (the scenario field is per-household, not
+/// brokerages in ONE computation (the scenario field is per-return, not
 /// per-provider, so a per-capture fill would let the first provider's figure
 /// lock the others out) — and it derives from the captures themselves, not a
 /// second provider spawn, so the figure and the stored rows can never

@@ -3,7 +3,7 @@
 //! comparable-fund map. This is the raw material of the after-tax layer
 //! ([`super::after_tax`]): a fund's pre-tax yield says nothing until its
 //! distribution dollars are split by CHARACTER (ordinary / qualified / exempt
-//! / return-of-capital) and multiplied through the household's next-dollar
+//! / return-of-capital) and multiplied through the return's next-dollar
 //! marginal rates.
 //!
 //! Every figure here is **public fund data** read from the issuer's own
