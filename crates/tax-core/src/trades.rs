@@ -643,7 +643,9 @@ pub fn write(store: &Store, rel: &str, capture: &Value) -> Result<String, CliErr
 /// the self-describing envelope. The rows are the provider's
 /// verbatim (never reshaped, Money never parsed); since the month-sharded
 /// capture, the `items` list is the **union of the year's month windows**
-/// (newest-first, deduplicated by id) rather than one wire response, and the
+/// (newest-first, deduplicated by id; a [`TradeCommand::whole_history`]
+/// feed is read once per pull and never folded) rather than one wire
+/// response, and the
 /// envelope records the `windows` the union was assembled from — each as
 /// `[since, until, fetched]`, where `fetched` is the date that window's rows
 /// were actually read from the provider (a reused month keeps its original
@@ -1419,24 +1421,23 @@ fn capture_year(
 }
 
 /// Whether a whole-history feed's rows were read more than once and
-/// folded: with two or more recorded windows, every distinct row appears
-/// the same number of times, at least twice and at most once per window.
-/// Each read answers every year, and the rows carry no `id` a fold could
-/// drop repeats by; a read left out of the fold (a warned month) leaves
-/// fewer copies than windows, still the same count for every row. A single
-/// read records a window per month too, but holds each lot once: a pair
-/// of identical lots beside the others' single rows never meets the test.
-fn read_per_window(rows: &[Value], windows: usize) -> bool {
+/// folded: with two or more recorded windows, more than half of the lots
+/// appear more than once. Each read answers every year and the rows carry
+/// no `id` a fold could drop repeats by. Rows are compared on what names
+/// the lot (`lot_key`), never a valuation that moves between reads, and a
+/// lot posted between two reads still leaves most lots repeated. A single
+/// read records a window per month too, but holds each lot once; two
+/// identical lots in it are a few among many.
+fn read_per_window(rows: &[Value], windows: usize, lot_key: fn(&Value) -> String) -> bool {
     if windows < 2 || rows.is_empty() {
         return false;
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for row in rows {
-        *counts.entry(row.to_string()).or_default() += 1;
+        *counts.entry(lot_key(row)).or_default() += 1;
     }
-    let mut each = counts.values();
-    let first = *each.next().expect("rows is not empty");
-    (2..=windows).contains(&first) && each.all(|n| *n == first)
+    let repeated = counts.values().filter(|n| **n > 1).count();
+    repeated * 2 > counts.len()
 }
 
 /// Lift a stored `tax-trades/v1` capture into the engine's typed rows.
@@ -1597,7 +1598,7 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
         };
         if let Some(whole) = command.filter(|_| year.is_some()) {
             let windows = snapshot["windows"].as_array().map_or(0, Vec::len);
-            if read_per_window(rows, windows) {
+            if read_per_window(rows, windows, wfr_lots::lot_key) {
                 pt.repeated_feeds.push(whole.schema);
                 continue;
             }

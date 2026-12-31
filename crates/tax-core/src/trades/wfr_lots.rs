@@ -99,6 +99,25 @@ impl<'a> LotRow<'a> {
     }
 }
 
+/// What names a lot row, for telling a repeat from another lot: the
+/// identifying fields as they stand, never the valuations
+/// (`market_value`, `unrealized_gain`) that move between reads.
+pub(super) fn lot_key(row: &Value) -> String {
+    [
+        "account_id",
+        "symbol",
+        "acquired",
+        "closed",
+        "quantity",
+        "cost_basis",
+        "proceeds",
+    ]
+    .iter()
+    .map(|k| row.get(*k).map_or_else(String::new, Value::to_string))
+    .collect::<Vec<_>>()
+    .join("|")
+}
+
 /// A closed lot: its purchase, then its sale, naming the one lot.
 pub(super) fn lift_closed_lot(row: &Value) -> Lifted {
     let Some(lot) = LotRow::read(row) else {
@@ -656,6 +675,18 @@ mod tests {
         let partial = super::super::provider_trades(&capture(2)).unwrap();
         assert_eq!(partial.repeated_feeds, [CLOSED_SCHEMA]);
         assert!(partial.trades.is_empty());
+
+        // Three reads whose valuations moved between them repeat every lot
+        // too: the key ignores `market_value`.
+        let mut moved = capture(3);
+        let items = moved["sources"][CLOSED_SCHEMA]["items"]
+            .as_array_mut()
+            .unwrap();
+        for (n, row) in items.iter_mut().enumerate() {
+            row["market_value"] = json!(format!("{}.00", 90 + n));
+        }
+        let moved = super::super::provider_trades(&moved).unwrap();
+        assert_eq!(moved.repeated_feeds, [CLOSED_SCHEMA]);
 
         let folded = super::super::provider_trades(&capture(3)).unwrap();
         assert_eq!(folded.repeated_feeds, [CLOSED_SCHEMA]);

@@ -843,7 +843,8 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
                 "a feed that lists every year's lots holds each row once per month window: \
                  the collector read it once a month, so every lot repeats, and its trades are \
                  ABSENT from the realized figure rather than counted several times: {feeds}. \
-                 Re-pull with a collector that reads such a feed once"
+                 Re-pull with a collector that reads each `whole_history` feed once per pull \
+                 (tax-engine README, data contract)"
             ),
         );
     }

@@ -567,7 +567,11 @@ pub struct ProviderTrades {
     /// Captured source payloads stored under a schema the reader has no lift
     /// for (a future provider's shape, an old binary reading a newer capture).
     /// Their trades are entirely absent from the figure — a whole-payload gap,
-    /// counted here and NAMED in a warning, never a silent `continue`.
+    /// counted here and NAMED in a warning, never a silent `continue`. Not
+    /// every payload the reader leaves out: whole-history feeds left out for
+    /// want of a year or for repeating are counted in `unscoped_feeds` and
+    /// `repeated_feeds`, so a gate on an unreadable capture reads
+    /// [`ProviderTrades::unreadable_total`].
     pub unreadable_sources: usize,
     /// Transfer fees the provider charged (an outgoing ACATS fee): a cost of
     /// moving the account, not of any lot, so neither basis nor a deduction
