@@ -368,7 +368,11 @@ collector. A reader built before them has no `wfr` trades source and counts
 those payloads unreadable. The two feeds answer every year at once
 (`TradeCommand::whole_history`), so the collector reads each once per pull,
 with no month windows and no fold by row `id` (the rows carry none), and
-writes the capture's `year`, which the reader scopes the rows by. Each
+writes the capture's `year`, which the reader scopes the rows by. A
+collector that reads them once per month window and folds the answers
+repeats every lot (the rows carry no `id`); the reader detects it (each
+row once per recorded window), leaves the feed out and warns
+`realized_repeated_feed`, so the lots are never counted several times. Each
 year's capture keeps the trades dated in that year, so a lot bought in an
 earlier year is read from that year's capture: a first pull of a later
 year needs the earlier years' `wfr` captures too, and

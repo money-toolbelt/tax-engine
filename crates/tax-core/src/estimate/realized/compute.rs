@@ -192,6 +192,12 @@ pub fn compute_with(
         skips.non_trade += source.non_trade_rows;
         skips.malformed += source.malformed_rows;
         skips.unreadable += source.unreadable_sources;
+        skips.repeated.extend(
+            source
+                .repeated_feeds
+                .iter()
+                .map(|schema| (source.provider.clone(), book_name(source), *schema)),
+        );
         skips.unscoped.extend(
             source
                 .unscoped_feeds
@@ -1526,6 +1532,8 @@ pub(super) struct SkipCounts {
     /// Whole-history feeds of a capture naming no year: provider, label,
     /// schema.
     pub(super) unscoped: Vec<(String, String, &'static str)>,
+    /// Whole-history feeds read once per window: provider, label, schema.
+    pub(super) repeated: Vec<(String, String, &'static str)>,
     /// Order rows that carried no state at all.
     pub(super) unknown_state: usize,
     /// Per provider, its multi-leg option orders apportioned by rule

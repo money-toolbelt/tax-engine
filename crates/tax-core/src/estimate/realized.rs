@@ -674,13 +674,19 @@ pub struct ProviderTrades {
     /// `unreadable_sources`; every gate on an unreadable capture reads both
     /// through [`ProviderTrades::unreadable_total`].
     pub unscoped_feeds: Vec<&'static str>,
+    /// The whole-history feeds left out because every row appears once per
+    /// recorded window: the collector read a feed that answers every year
+    /// once per month and folded the answers, so each lot repeats
+    /// (`crate::trades`, `whole_history`). Counted with the unreadable ones
+    /// in [`ProviderTrades::unreadable_total`].
+    pub repeated_feeds: Vec<&'static str>,
 }
 
 impl ProviderTrades {
     /// The payloads the reader could not use: those stored under a schema
-    /// this build cannot read, and the whole-history feeds a capture with
-    /// no year leaves out.
+    /// this build cannot read, and the whole-history feeds left out, of a
+    /// capture with no year or read once per window.
     pub fn unreadable_total(&self) -> usize {
-        self.unreadable_sources + self.unscoped_feeds.len()
+        self.unreadable_sources + self.unscoped_feeds.len() + self.repeated_feeds.len()
     }
 }

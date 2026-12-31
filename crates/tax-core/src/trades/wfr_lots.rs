@@ -611,4 +611,55 @@ mod tests {
             missing.message
         );
     }
+
+    /// A collector that reads the exports once per month and folds the
+    /// answers repeats every lot: the feed is left out and named, never
+    /// counted several times. A single read records a window per month too
+    /// and reads as usual.
+    #[test]
+    fn a_feed_read_once_per_window_is_left_out() {
+        use super::super::WindowSpan;
+        let months = ["01", "02", "03"];
+        let windows: Vec<WindowSpan> = months
+            .iter()
+            .map(|m| WindowSpan {
+                since: format!("2026-{m}-01"),
+                until: format!("2026-{m}-28"),
+                fetched: "2026-03-30".into(),
+                warnings: Vec::new(),
+            })
+            .collect();
+        let mut sold = closed();
+        sold["closed"] = json!("2026-03-20");
+        let capture = |copies: usize| {
+            super::super::assemble(
+                "wfr",
+                2026,
+                "2026-03-30",
+                &[
+                    (
+                        CLOSED_SCHEMA,
+                        json!({ "schema": CLOSED_SCHEMA,
+                        "items": vec![sold.clone(); copies] }),
+                    ),
+                    (OPEN_SCHEMA, json!({ "schema": OPEN_SCHEMA, "items": [] })),
+                ],
+                &windows,
+            )
+        };
+        let once = super::super::provider_trades(&capture(1)).unwrap();
+        assert!(once.repeated_feeds.is_empty());
+        assert_eq!(once.trades.len(), 2);
+
+        let folded = super::super::provider_trades(&capture(3)).unwrap();
+        assert_eq!(folded.repeated_feeds, [CLOSED_SCHEMA]);
+        assert!(folded.trades.is_empty());
+        assert_eq!(folded.unreadable_total(), 1);
+        let ytd = realized::compute(&[folded], "2026-03-30");
+        assert!(ytd
+            .warnings
+            .iter()
+            .any(|w| w.code == "realized_repeated_feed"));
+        assert_eq!(ytd.short_term, Amount::ZERO);
+    }
 }

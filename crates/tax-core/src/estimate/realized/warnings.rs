@@ -472,6 +472,7 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
         malformed,
         unreadable,
         ref unscoped,
+        ref repeated,
         unknown_state,
         ref leg_estimates,
         ref unidentified,
@@ -827,6 +828,22 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
                 "a capture names no tax year, so feeds that list every year's lots cannot be \
                  scoped to one and their trades are ABSENT from the realized figure: {feeds}. \
                  Re-pulling writes the year"
+            ),
+        );
+    }
+    if !repeated.is_empty() {
+        let feeds = repeated
+            .iter()
+            .map(|(_, label, schema)| format!("{label}'s {schema}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        push(
+            "realized_repeated_feed",
+            format!(
+                "a feed that lists every year's lots holds each row once per month window: \
+                 the collector read it once a month, so every lot repeats, and its trades are \
+                 ABSENT from the realized figure rather than counted several times: {feeds}. \
+                 Re-pull with a collector that reads such a feed once"
             ),
         );
     }

@@ -1418,6 +1418,23 @@ fn capture_year(
     }
 }
 
+/// Whether a whole-history feed's rows were read once per recorded window
+/// and folded: with more than one window, every distinct row appears a
+/// multiple of `windows` times. Each read answers every year, and the
+/// rows carry no `id` a fold could drop repeats by. A single read records
+/// a window per month too, but holds each lot once (two identical lots at
+/// most a few times), so it never meets the test.
+fn read_per_window(rows: &[Value], windows: usize) -> bool {
+    if windows < 2 || rows.is_empty() || !rows.len().is_multiple_of(windows) {
+        return false;
+    }
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for row in rows {
+        *counts.entry(row.to_string()).or_default() += 1;
+    }
+    counts.values().all(|n| n.is_multiple_of(windows))
+}
+
 /// Lift a stored `tax-trades/v1` capture into the engine's typed rows.
 /// `None` only when the JSON is not a correctly-tagged capture at all (an
 /// impostor file). A *tagged* capture always lifts to a `ProviderTrades`: the
@@ -1574,6 +1591,13 @@ pub fn provider_trades(snapshot: &Value) -> Option<ProviderTrades> {
                 continue;
             }
         };
+        if let Some(whole) = command.filter(|_| year.is_some()) {
+            let windows = snapshot["windows"].as_array().map_or(0, Vec::len);
+            if read_per_window(rows, windows) {
+                pt.repeated_feeds.push(whole.schema);
+                continue;
+            }
+        }
         // `None`: a row of another year's purchase or sale, left to that
         // year's capture.
         let lift_scoped = |row: &Value| match year {

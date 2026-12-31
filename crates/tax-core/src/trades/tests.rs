@@ -1913,3 +1913,16 @@ fn a_whole_history_feed_is_scoped_to_its_captures_year() {
     assert_eq!(capture_year(whole, &with_year), Ok(Some(2026)));
     assert_eq!(capture_year(whole, &yearless), Err(wfr.commands[0].schema));
 }
+
+/// wfr's two tax-lot feeds are whole-history: the collector reads each once
+/// per pull (README, data contract), and the reader leaves a feed read once
+/// per window out (`realized_repeated_feed`).
+#[test]
+fn wealthfronts_lot_feeds_answer_every_year_at_once() {
+    let wfr = source_for("wfr").unwrap();
+    assert_eq!(wfr.commands.len(), 2);
+    for c in wfr.commands {
+        assert!(c.whole_history, "{}", c.schema);
+        assert!(c.day_keys.is_empty(), "{}", c.schema);
+    }
+}
