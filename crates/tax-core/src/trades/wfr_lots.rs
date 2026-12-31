@@ -651,6 +651,12 @@ mod tests {
         assert!(once.repeated_feeds.is_empty());
         assert_eq!(once.trades.len(), 2);
 
+        // Two reads of three folded (one month's read left out) repeat
+        // every lot too.
+        let partial = super::super::provider_trades(&capture(2)).unwrap();
+        assert_eq!(partial.repeated_feeds, [CLOSED_SCHEMA]);
+        assert!(partial.trades.is_empty());
+
         let folded = super::super::provider_trades(&capture(3)).unwrap();
         assert_eq!(folded.repeated_feeds, [CLOSED_SCHEMA]);
         assert!(folded.trades.is_empty());
@@ -661,5 +667,40 @@ mod tests {
             .iter()
             .any(|w| w.code == "realized_repeated_feed"));
         assert_eq!(ytd.short_term, Amount::ZERO);
+    }
+
+    /// A single read holding a pair of identical lots beside a third lot
+    /// is read as it stands.
+    #[test]
+    fn a_pair_of_identical_lots_in_one_read_is_read() {
+        let windows: Vec<super::super::WindowSpan> = ["01", "02", "03"]
+            .iter()
+            .map(|m| super::super::WindowSpan {
+                since: format!("2026-{m}-01"),
+                until: format!("2026-{m}-28"),
+                fetched: "2026-03-30".into(),
+                warnings: Vec::new(),
+            })
+            .collect();
+        let mut a = closed();
+        a["closed"] = json!("2026-03-20");
+        let mut b = a.clone();
+        b["symbol"] = json!("bbbb");
+        let capture = super::super::assemble(
+            "wfr",
+            2026,
+            "2026-03-30",
+            &[
+                (
+                    CLOSED_SCHEMA,
+                    json!({ "schema": CLOSED_SCHEMA, "items": [a.clone(), a, b] }),
+                ),
+                (OPEN_SCHEMA, json!({ "schema": OPEN_SCHEMA, "items": [] })),
+            ],
+            &windows,
+        );
+        let pt = super::super::provider_trades(&capture).unwrap();
+        assert!(pt.repeated_feeds.is_empty());
+        assert_eq!(pt.trades.len(), 6);
     }
 }

@@ -371,8 +371,12 @@ with no month windows and no fold by row `id` (the rows carry none), and
 writes the capture's `year`, which the reader scopes the rows by. A
 collector that reads them once per month window and folds the answers
 repeats every lot (the rows carry no `id`); the reader detects it (each
-row once per recorded window), leaves the feed out and warns
-`realized_repeated_feed`, so the lots are never counted several times. Each
+row the same number of times, from twice to once per recorded window),
+leaves the feed out and warns `realized_repeated_feed`, so the lots are
+never counted several times. A capture with no `year` cannot be scoped:
+its tax-lot feeds are left out and warned `realized_unscoped_capture`,
+which names the `tax pull --year <year> --only trades --provider wfr
+--force` that writes the year. Each
 year's capture keeps the trades dated in that year, so a lot bought in an
 earlier year is read from that year's capture: a first pull of a later
 year needs the earlier years' `wfr` captures too, and

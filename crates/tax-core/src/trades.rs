@@ -1418,21 +1418,25 @@ fn capture_year(
     }
 }
 
-/// Whether a whole-history feed's rows were read once per recorded window
-/// and folded: with more than one window, every distinct row appears a
-/// multiple of `windows` times. Each read answers every year, and the
-/// rows carry no `id` a fold could drop repeats by. A single read records
-/// a window per month too, but holds each lot once (two identical lots at
-/// most a few times), so it never meets the test.
+/// Whether a whole-history feed's rows were read more than once and
+/// folded: with two or more recorded windows, every distinct row appears
+/// the same number of times, at least twice and at most once per window.
+/// Each read answers every year, and the rows carry no `id` a fold could
+/// drop repeats by; a read left out of the fold (a warned month) leaves
+/// fewer copies than windows, still the same count for every row. A single
+/// read records a window per month too, but holds each lot once: a pair
+/// of identical lots beside the others' single rows never meets the test.
 fn read_per_window(rows: &[Value], windows: usize) -> bool {
-    if windows < 2 || rows.is_empty() || !rows.len().is_multiple_of(windows) {
+    if windows < 2 || rows.is_empty() {
         return false;
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for row in rows {
         *counts.entry(row.to_string()).or_default() += 1;
     }
-    counts.values().all(|n| n.is_multiple_of(windows))
+    let mut each = counts.values();
+    let first = *each.next().expect("rows is not empty");
+    (2..=windows).contains(&first) && each.all(|n| *n == first)
 }
 
 /// Lift a stored `tax-trades/v1` capture into the engine's typed rows.
