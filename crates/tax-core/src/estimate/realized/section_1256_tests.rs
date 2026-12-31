@@ -204,7 +204,7 @@ fn a_december_section_1256_loss_is_not_washed_by_a_january_buy() {
             earlier: vec![],
             gap: HistoryGap {
                 year: 2025,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: vec![option_trade(
                 "2027-01-05",
@@ -288,7 +288,7 @@ fn a_carried_section_1256_lot_is_split_and_named() {
             )],
             gap: HistoryGap {
                 year: 2024,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: vec![],
             next_year: NextYear::Missing,

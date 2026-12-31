@@ -337,14 +337,16 @@ fn year_of(
     trades: Vec<Trade>,
     later: Vec<Trade>,
 ) -> ProviderTrades {
-    use crate::estimate::realized::{HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason};
+    use crate::estimate::realized::{
+        GapCause, HistoryGap, Holdings, LotHistory, NextYear, UnverifiedReason,
+    };
     ProviderTrades {
         history: Some(LotHistory {
             year,
             earlier,
             gap: HistoryGap {
                 year: year - 2,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             next_year: if later.is_empty() {
                 NextYear::Missing

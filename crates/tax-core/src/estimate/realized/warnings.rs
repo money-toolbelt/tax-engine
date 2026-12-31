@@ -655,11 +655,7 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
                 h.unmatched_closes,
                 gap.year,
                 provider,
-                if gap.unreadable {
-                    "unreadable"
-                } else {
-                    "missing"
-                },
+                gap.cause.label(),
                 gap.year,
                 provider,
             ))

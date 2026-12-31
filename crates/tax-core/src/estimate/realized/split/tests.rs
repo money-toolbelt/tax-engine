@@ -99,7 +99,7 @@ fn an_unparsed_holding_follows_a_symbol_change() {
         earlier: Vec::new(),
         gap: HistoryGap {
             year: 2025,
-            unreadable: false,
+            cause: GapCause::Missing,
         },
         later: Vec::new(),
         next_year: NextYear::Missing,
@@ -134,7 +134,7 @@ fn unparsed_contracts_are_re_keyed_together() {
             earlier: vec![],
             gap: HistoryGap {
                 year: 2024,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later: vec![],
             next_year: NextYear::Missing,

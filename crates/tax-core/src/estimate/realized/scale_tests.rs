@@ -515,7 +515,7 @@ fn household(seed: u64, divisor: usize) -> Vec<ProviderTrades> {
                 earlier: (gap + 1..YEAR).flat_map(|y| capture(&books, y)).collect(),
                 gap: HistoryGap {
                     year: gap,
-                    unreadable: false,
+                    cause: GapCause::Missing,
                 },
                 later: Vec::new(),
                 next_year: NextYear::Missing,
@@ -610,47 +610,50 @@ fn the_heavy_book_is_the_size_and_shape_it_stands_for() {
 /// digests pin the engine's result, so a change made for speed provably
 /// moves no figure. A change that means to move the engine's output
 /// records the new digests the failure prints, and says why in its PR. They
-/// were last recorded when the result gained the one-purchase sales
-/// (`wash_sales.same_purchase`): these books name no lot, and the only line
-/// their result gained is that empty list (hashed without it, the digests
-/// are the earlier ones, from the even ramp of yearly row counts,
+/// were last recorded when a history gap's flag became a cause
+/// (`HistoryGap::cause`): the only line that changed is each gap's
+/// `cause: Missing` (hashed with `unreadable: false` in its place, the
+/// digests are the earlier ones). Before that, the result gained the
+/// one-purchase sales (`wash_sales.same_purchase`): these books name no
+/// lot, and the only line their result gained is that empty list (hashed
+/// without it, the digests are the earlier ones, from the even ramp of yearly row counts,
 /// [`YEAR_ROWS`], every book here is scaled from).
 const GOLDEN: [(u64, usize, WashIdentity, &str); 6] = [
     (
         HEAVY_SEED,
         1,
         WashIdentity::Exact,
-        "4eb8a00bc8f2e231fb80620e6340cc2dc34757959c7051c5774215babdd39472",
+        "57f2488feb18cdfe3c1992c59e04382dd42234a76f00504e2d4bb339255c7cab",
     ),
     (
         HEAVY_SEED,
         1,
         WashIdentity::Broad,
-        "179b064c207d5a2517e43e717732f043bf0c59ed1b2048b4764efaa08da6c681",
+        "6085b9525291ab47dd840444c49e1e2176f0404ed76ba749fd62f6f4b4f2754e",
     ),
     (
         0x0001,
         10,
         WashIdentity::Exact,
-        "d74a2efcbadc0463f117ced400a957883912fe1eb9bf48c187dc70d50d2dce25",
+        "486686f2bac2fddf519bddcb6f0608f3bfe4d60ecddbe2db14c7a73eaf4e07de",
     ),
     (
         0x0001,
         10,
         WashIdentity::Broad,
-        "5e60ee81e038635636bb6c701eec003514780b1d5c0a2bed5f92733fa5e4d377",
+        "d1d1ce1698a0b4aee0b94fd9c5092658b190bd862e32beb266539b35eb286a7b",
     ),
     (
         0x0002,
         10,
         WashIdentity::Exact,
-        "b2fc9b58d3cf082414c6d26f2ec95d2c7858fa0d30ccfcd8d86e51302e152677",
+        "3b21070dd7b40c4121c8b7e213ff418d3b58162ea94e04a4854281ae447ac3f3",
     ),
     (
         0x0003,
         10,
         WashIdentity::Broad,
-        "9a3d87d67541ff9c53321a2a1e76cb9606d3b9d13c753d4569ab0219f6ded74e",
+        "f907638889a3a45e686d8daba949369f7bd32b3341a18751015b1dbbd0b8a1f2",
     ),
 ];
 

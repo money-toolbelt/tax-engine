@@ -85,9 +85,24 @@ fn reworded(want: String) -> String {
         .fold(want, |text, (old, new)| text.replace(old, new))
 }
 
+/// The fields tax-engine adds to each entry of an array the predecessor
+/// printed, as `(array, key)`: the array a `/`-separated path from the top
+/// level.
+const ADDED_IN_EACH: [(&str, &str); 1] = [("realized/history", "missing_stale")];
+
 /// `estimate` with the added fields taken out, for the comparison with the
 /// predecessor's output.
 fn without_additions(mut estimate: Value) -> Value {
+    for (array, key) in ADDED_IN_EACH {
+        if let Some(entries) = estimate
+            .pointer_mut(&format!("/{array}"))
+            .and_then(Value::as_array_mut)
+        {
+            for entry in entries.iter_mut().filter_map(Value::as_object_mut) {
+                entry.shift_remove(key);
+            }
+        }
+    }
     for (block, key) in ADDED {
         let b = if block.is_empty() {
             estimate.as_object_mut()

@@ -28,7 +28,7 @@ fn year_of(
             earlier,
             gap: HistoryGap {
                 year: gap,
-                unreadable: false,
+                cause: GapCause::Missing,
             },
             later,
             next_year,
@@ -288,7 +288,7 @@ fn a_missing_prior_year_capture_is_named() {
         vec![],
         2025,
     );
-    hist(&mut torn).gap.unreadable = true;
+    hist(&mut torn).gap.cause = GapCause::Unreadable;
     let r = compute(&[torn], "2026-12-31");
     let msg = warning(&r, "realized_missing_history").unwrap();
     assert!(msg.contains("trades/2025/schw.json is unreadable"), "{msg}");

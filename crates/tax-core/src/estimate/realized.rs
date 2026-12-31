@@ -195,9 +195,35 @@ pub enum Span {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HistoryGap {
     pub year: u16,
-    /// The capture exists but cannot be read (torn, or a schema this build
-    /// has no reader for), rather than being absent.
-    pub unreadable: bool,
+    /// Why the year's capture supplies no lots.
+    pub cause: GapCause,
+}
+
+/// Why a [`HistoryGap`]'s year supplies no lots: one cause per gap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GapCause {
+    /// No capture of the year.
+    Missing,
+    /// The capture exists but cannot be read (torn, a schema this build has
+    /// no reader for, or a feed left out: `ProviderTrades::unreadable_total`).
+    Unreadable,
+    /// The capture reads, but a feed in it lists every year at once and it
+    /// was taken on or before the year's last day (`crate::trades`,
+    /// `whole_history`): it may lack that year's later sales, so its open
+    /// lots cannot be carried in. Re-pulling that year after its end
+    /// replaces it.
+    TakenEarly,
+}
+
+impl GapCause {
+    /// How the warning and the replay refusal name the capture.
+    pub fn label(self) -> &'static str {
+        match self {
+            GapCause::Missing => "missing",
+            GapCause::Unreadable => "unreadable",
+            GapCause::TakenEarly => "taken on or before its year's last day",
+        }
+    }
 }
 
 /// A trade's declared effect on the position, from the provider's

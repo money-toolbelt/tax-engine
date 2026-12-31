@@ -206,7 +206,7 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
                 "label": r.label(&h.provider),
                 "from_year": h.from_year,
                 "missing_year": h.gap.map(|g| g.year),
-                "missing_unreadable": h.gap.map(|g| g.unreadable),
+                "missing_unreadable": h.gap.map(|g| g.cause == crate::estimate::realized::GapCause::Unreadable),
                 "prior_lots_closed": h.prior_lots_closed,
                 "unmatched_closes": h.unmatched_closes,
                 "next_year_openings": h.later_openings,
@@ -229,6 +229,16 @@ pub fn estimate(store: &Store, year: u16, as_of: &str) -> Result<Value, CliError
         // of the figure and the wash pass alike (outside the block's macro,
         // which is at serde_json's recursion limit).
         payload["realized"]["education_rows"] = json!(r.education_rows);
+        // Beside each history entry's `missing_unreadable`: the gap year's
+        // capture was taken on or before its year's last day
+        // (`GapCause::TakenEarly`).
+        if let Some(entries) = payload["realized"]["history"].as_array_mut() {
+            for (entry, h) in entries.iter_mut().zip(&r.history) {
+                entry["missing_stale"] = json!(h
+                    .gap
+                    .map(|g| g.cause == crate::estimate::realized::GapCause::TakenEarly));
+            }
+        }
         payload["realized"]["splits"] = json!(splits_json(r));
         if let Ok(Some(repriced)) = &replay {
             payload["realized"]["recalculation"] = json!({

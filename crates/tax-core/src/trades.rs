@@ -38,8 +38,8 @@ use serde_json::{json, Map};
 use crate::capture_store::{self, CaptureFile};
 use crate::estimate::account_tax::{AccountTax, WashOwner};
 use crate::estimate::realized::{
-    FeedGap, HistoryGap, Holdings, LotHistory, NextYear, ProviderTrades, Trade, UnverifiedReason,
-    WashOnlyTrade,
+    FeedGap, GapCause, HistoryGap, Holdings, LotHistory, NextYear, ProviderTrades, Trade,
+    UnverifiedReason, WashOnlyTrade,
 };
 
 use crate::store::Store;
@@ -618,6 +618,25 @@ pub const TRADE_SOURCES: &[TradeSource] = &[
     },
 ];
 
+/// Whether an earlier year's capture of a provider with a whole-history
+/// feed ([`TradeCommand::whole_history`]) was taken on or before that
+/// year's last day: the feed may then lack the year's later sales, and its
+/// open lots would be carried in though they were sold. `as_of` is a day,
+/// so a capture taken on the last day may miss that day's sales. Such a
+/// capture ends the history walk as a gap (`GapCause::TakenEarly`), whose
+/// warning names the re-pull. A capture that names no date is judged taken
+/// early.
+fn taken_early(prior: &ProviderTrades, year: u16) -> bool {
+    let whole =
+        source_for(&prior.provider).is_some_and(|s| s.commands.iter().any(|c| c.whole_history));
+    let year_end = format!("{year}-12-31");
+    whole
+        && prior
+            .as_of
+            .as_deref()
+            .is_none_or(|d| d <= year_end.as_str())
+}
+
 /// The registry entry for a `source_cli`, or `None` when it publishes no
 /// transaction feed.
 pub fn source_for(cli: &str) -> Option<&'static TradeSource> {
@@ -990,7 +1009,7 @@ fn attach_history_from(
         walking.retain(|&i| {
             let found = prior.iter().position(|p| p.provider == current[i].provider);
             match found.map(|at| prior.swap_remove(at)) {
-                Some(p) if p.unreadable_total() == 0 => {
+                Some(p) if p.unreadable_total() == 0 && !taken_early(&p, y) => {
                     current[i].absent_feed = current[i].absent_feed.or(p.absent_feed);
                     if read_short(&p) {
                         current[i].short_history.push(y);
@@ -1008,10 +1027,12 @@ fn attach_history_from(
                     true
                 }
                 found => {
-                    gaps[i] = Some(HistoryGap {
-                        year: y,
-                        unreadable: found.is_some(),
-                    });
+                    let cause = match &found {
+                        None => GapCause::Missing,
+                        Some(p) if p.unreadable_total() == 0 => GapCause::TakenEarly,
+                        Some(_) => GapCause::Unreadable,
+                    };
+                    gaps[i] = Some(HistoryGap { year: y, cause });
                     false
                 }
             }
@@ -1076,7 +1097,7 @@ fn attach_history_from(
             .collect();
         let gap = gaps[i].unwrap_or(HistoryGap {
             year: 0,
-            unreadable: false,
+            cause: GapCause::Missing,
         });
         // The default account, as every trades capture read here marks it;
         // `split_accounts` adds the positions evidence and assigns the books.
@@ -1303,11 +1324,24 @@ pub(crate) fn check_replay(
         if let Some(feed) = book.absent_feed {
             return Err(CliError::Other(format!("missing {feed} in stored trades or lot history for {}. Restore the complete capture before replaying",book.provider)));
         }
+        if let Some(gap) = book
+            .history
+            .as_ref()
+            .map(|h| h.gap)
+            .filter(|g| g.cause == GapCause::TakenEarly)
+        {
+            let provider = crate::accounts::split(&book.provider).0;
+            return Err(CliError::Other(format!(
+                "the {} capture for {} was taken on or before that year's last day, so its \
+                 open lots may have been sold since. Re-pull it with `tax pull --year {} --only trades \
+                 --provider {provider} --force` before replaying",
+                gap.year, book.provider, gap.year
+            )));
+        }
         if book.unreadable_total() > 0
-            || book
-                .history
-                .as_ref()
-                .is_some_and(|h| h.gap.unreadable || matches!(h.next_year, NextYear::Unreadable))
+            || book.history.as_ref().is_some_and(|h| {
+                h.gap.cause == GapCause::Unreadable || matches!(h.next_year, NextYear::Unreadable)
+            })
         {
             return Err(CliError::Other(format!(
                 "unreadable trade source or lot history for {}",
