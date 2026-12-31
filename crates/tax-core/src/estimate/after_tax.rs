@@ -3,7 +3,7 @@
 //!
 //! The arithmetic is one multiplication, deliberately: a fund's distribution
 //! dollar splits by tax CHARACTER (the committed [`fund_catalog`]) and each
-//! character share is priced at the household's **next-dollar marginal rate
+//! character share is priced at the return's **next-dollar marginal rate
 //! for that character** — the finite-differenced rates from the ACTUAL engine
 //! run, so NIIT, phaseouts, and capital-loss netting all participate. This
 //! module never re-derives a rate; it only multiplies:
@@ -78,7 +78,7 @@ impl DistributionRates {
     }
 }
 
-/// The household's residence state for the keep-rates: which state's rules
+/// The taxpayers' residence state for the keep-rates: which state's rules
 /// split the distribution, and its marginal rate on interest and dividends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StateTax {
@@ -237,7 +237,7 @@ pub fn keep_rate(mix: &CharacterMix, rates: &DistributionRates) -> Rate {
 /// prose.
 pub fn rates_unavailable_note(reason: &str) -> String {
     format!(
-        "after-tax yields are not computed — they need the household's next-dollar \
+        "after-tax yields are not computed — they need the return's next-dollar \
          marginal rates from the year's estimate ({reason}); the pre-tax figures \
          are unaffected"
     )
@@ -402,7 +402,7 @@ pub fn analyze(
     AfterTaxAnalysis {
         state: state.map(|s| (s.residence.code().to_string(), s.priced().is_some())),
         method: "after-tax figures multiply each fund's distribution tax-character mix \
-                 (the committed public catalog) by the household's next-dollar marginal \
+                 (the committed public catalog) by the return's next-dollar marginal \
                  rates from the live estimate — qualified and capital-gain-distribution \
                  shares at the qualified-dividend rate, ordinary/non-qualified shares at the taxable-interest rate, exempt \
                  shares at the engine's tax-exempt rate, and return-of-capital shares kept \
@@ -666,7 +666,7 @@ pub fn asset_location(
         summary,
         method: "annual tax drag = market value × the fund's indicative yield × (1 − its \
                  keep-rate), the keep-rate being the distribution tax-character mix priced \
-                 at the household's next-dollar marginal rates, plus the residence state's \
+                 at the return's next-dollar marginal rates, plus the residence state's \
                  tax on the state-taxable share when its rate is known (the notes say \
                  which); return of capital counts as kept (its tax is deferred to \
                  the sale through basis). Holdings are read as taxable-account positions",

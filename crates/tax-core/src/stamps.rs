@@ -11,7 +11,7 @@ use crate::estimate::account_tax::{
     self, AccountTax, Registration, RetirementRegistration, WashOwner,
 };
 
-/// m1f's registrations whose income is the household's own 1040 income.
+/// m1f's registrations whose income goes on the return's own 1040.
 const M1F_HOUSEHOLD_REGISTRATIONS: &[&str] = &["INDIVIDUAL", "JOINT"];
 
 /// The family's registration for a § 529 qualified tuition program account
@@ -22,7 +22,7 @@ pub const EDUCATION_529: &str = "EDUCATION_529";
 
 /// A row stamped with `is_retirement` and `registration` (m1-cli's fields,
 /// which etrade-cli and fidelity-cli copied), classified by the provider's
-/// own list of the registrations whose income is the household's. A 529 is
+/// own list of the registrations whose income goes on the return. A 529 is
 /// education savings at any provider ([`EDUCATION_529`]).
 fn stamped(row: &Value, household: &[&str]) -> AccountTax {
     let registration = match row.get("registration").and_then(Value::as_str) {
@@ -43,8 +43,8 @@ pub fn m1f(row: &Value) -> AccountTax {
     stamped(row, M1F_HOUSEHOLD_REGISTRATIONS)
 }
 
-/// E*TRADE's `accountType` values whose income is the household's own 1040
-/// income: an individual account and the joint forms (joint tenancy, with
+/// E*TRADE's `accountType` values whose income goes on the return's own
+/// 1040: an individual account and the joint forms (joint tenancy, with
 /// right of survivorship, tenancy in common, community property). Every
 /// other registration of its roughly ninety (custodial, trust, estate, the
 /// business entities, an education account) is named, never assumed.
@@ -74,8 +74,8 @@ pub fn sfi(row: &Value) -> AccountTax {
     stamped(row, SFI_HOUSEHOLD_REGISTRATIONS)
 }
 
-/// fidelity-cli's registrations (m1-cli's spelling) whose income is the
-/// household's own. An HSA, an employer plan and every IRA carry
+/// fidelity-cli's registrations (m1-cli's spelling) whose income goes
+/// on the return. An HSA, an employer plan and every IRA carry
 /// `is_retirement: true`; a 529, custodial or trust account is named.
 const FID_HOUSEHOLD_REGISTRATIONS: &[&str] = &["INDIVIDUAL", "JOINT"];
 
@@ -383,8 +383,8 @@ pub const FPP: AccountStamp = AccountStamp {
     owner: fpp_owner,
 };
 
-/// rhd's account designations whose income is the household's own 1040
-/// income (robinhood-cli docs/api.md §3.2: `individual` and the joint
+/// rhd's account designations whose income goes on the return's own
+/// 1040 (robinhood-cli docs/api.md §3.2: `individual` and the joint
 /// registrations; `cash`/`margin` is the coarser designation rhd falls back
 /// to when the richer one is absent, and only a self-directed account has
 /// it).

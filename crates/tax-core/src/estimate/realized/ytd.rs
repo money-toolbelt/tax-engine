@@ -94,7 +94,7 @@ pub struct RealizedYtd {
     /// kind, across providers.
     pub sheltered_rows: BTreeMap<String, usize>,
     /// Rows left out because their account is registered to someone other
-    /// than the household, per account kind, across providers.
+    /// than the people on the return, per account kind, across providers.
     pub other_registration_rows: BTreeMap<String, usize>,
     /// Rows left out because their account is a 529 education account, per
     /// account kind, across providers.

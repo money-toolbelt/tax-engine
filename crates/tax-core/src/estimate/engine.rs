@@ -204,7 +204,7 @@ pub struct Passive {
     /// loss, every dollar of which deducts against all income. Zero without a
     /// release (no disposition, or a related-party sale).
     pub released: Amount,
-    /// The Form 8582 allocation across activities when the household has
+    /// The Form 8582 allocation across activities when the return has
     /// MORE than one (two or more `schedule_e` worksheets, or a worksheet
     /// beside a flat `schedule_e_net` / carried-in balance); empty for one
     /// activity, whose figures are the ones above. Rows sum to `allowed`
@@ -223,7 +223,7 @@ pub struct PassiveActivity {
     /// This year's net income or loss (Worksheet 1 columns (a)/(b)).
     pub net: Amount,
     /// The prior-year unallowed loss carried in for it (column (c)). The
-    /// scenario holds the carried-in balance as ONE household figure, so it
+    /// scenario holds the carried-in balance as ONE figure for the return, so it
     /// sits on the `unattributed` row.
     pub prior: Amount,
     /// What reaches AGI from it this year (negative: an allowed loss).
@@ -232,23 +232,23 @@ pub struct PassiveActivity {
     pub unallowed: Amount,
 }
 
-/// Allocate the household § 469 result across its activities as Form 8582
+/// Allocate the return's § 469 result across its activities as Form 8582
 /// does when every activity is rental real estate with active
 /// participation (all in Part I, sharing one special allowance):
 ///
 /// - an activity's overall result is its net less its prior unallowed loss;
 /// - an overall gain is income in full (it absorbs other activities' losses
 ///   through the aggregate, never its own suspension);
-/// - the year's unallowed loss — the household `suspended_carryforward` —
+/// - the year's unallowed loss — the return's `suspended_carryforward` —
 ///   is spread over the activities with an overall LOSS in proportion to
 ///   their losses (Worksheet 5, column (b) ratio); each one's allowed loss
 ///   is its loss less that share (Worksheet 6);
-/// - a non-passive (real-estate professional) household: every activity's
+/// - a non-passive (real-estate professional) return: every activity's
 ///   net is allowed in full and the carried-in balance stays where it sat;
 ///   a § 469(g) disposition: everything is released.
 ///
 /// Cents are allocated exactly: each share is rounded and the last loss
-/// activity takes the remainder, so the rows sum to the household figures.
+/// activity takes the remainder, so the rows sum to the return's figures.
 pub fn allocate_activities(rows: &[ActivityRow], passive: &Passive) -> Vec<PassiveActivity> {
     let mut out: Vec<PassiveActivity> = rows
         .iter()
@@ -304,7 +304,7 @@ pub enum ActivityKind {
     /// One property: its `schedule_e[]` worksheet(s).
     Worksheet,
     /// The flat `schedule_e_net` and the carried-in suspended balance — the
-    /// household figures no worksheet owns.
+    /// return's figures no worksheet owns.
     Unattributed,
 }
 
@@ -328,7 +328,7 @@ enum ActivityIdentity {
     Position(usize),
 }
 
-/// The household's passive activities, in scenario order: one per
+/// The return's passive activities, in scenario order: one per
 /// property, then the [`ActivityKind::Unattributed`] row for the flat
 /// `schedule_e_net` and the carried-in balance when either is nonzero.
 ///
@@ -1178,7 +1178,7 @@ impl Estimate {
 /// Run the engine for the scenario's own filing status, over its *effective*
 /// figures — which, for a `filing_split` scenario that left its top-level figures
 /// empty, are the two spouses combined (see [`Scenario::effective_figures`]), so
-/// a split-only file reports the real household rather than $0.
+/// a split-only file reports the couple's real figures rather than $0.
 pub fn compute(params: &Params, scenario: &Scenario, as_of: &str) -> Estimate {
     let figures = scenario.effective_figures();
     compute_as(params, &figures, scenario.filing_status, as_of)
@@ -1240,7 +1240,7 @@ impl SplitComparison {
     }
 }
 
-/// A joint-return figure on which two representations of the same household can
+/// A joint-return figure on which two representations of the same return can
 /// disagree. A closed set with `as_str()` — the same idiom as [`Cheaper`], so a
 /// consumer (the DTO, a `--json` client, the GUI) can branch on it rather than
 /// string-match a sentence.
@@ -1276,7 +1276,7 @@ impl DivergentFigure {
 
 /// The joint-return figures on which a `filing_split`'s combined MFJ disagrees
 /// with the scenario's own top-level figures — i.e. the two ways the one
-/// scenario represents the household would report different joint numbers. Empty
+/// scenario represents the return would report different joint numbers. Empty
 /// means they agree (offsetting input differences that net to the same return
 /// deliberately do not appear). A free function, not a method: it compares two
 /// same-status `Estimate`s and touches no [`SplitComparison`] data. Engine-owned
@@ -1312,7 +1312,7 @@ pub fn compute_as(
     // Hand-entered `unlinked_*` income (a spouse's legally-unreachable
     // accounts) folds into the base figures FIRST — before the rental sale and
     // everything downstream — so machine-fed and hand-fed income compose into
-    // one household figure set. Pure sums; no judgement, no warning needed.
+    // one figure set for the return. Pure sums; no judgement, no warning needed.
     let figures = &with_additional(figures);
     // Form 2441 Part III: dependent care benefits over what is excludable
     // are wages (1040 line 1e) — income, so before anything sums income.
@@ -1974,7 +1974,7 @@ fn schedule_c_warnings(c: &ScheduleC, status: FilingStatus, warn: &mut Warnings)
 /// reach — see the scenario field docs) into their machine-fed base fields:
 /// wages, federal withholding, Additional Medicare withholding, short/long-term gains, both dividend figures,
 /// and interest. Pure addition, done once at the top of [`compute_as`] so no
-/// downstream consumer can see a half-summed household.
+/// downstream consumer can see a half-summed return.
 fn with_additional(figures: &HouseholdFigures) -> HouseholdFigures {
     let mut f = figures.clone();
     f.wages += f.unlinked_wages;
@@ -1986,7 +1986,7 @@ fn with_additional(figures: &HouseholdFigures) -> HouseholdFigures {
     f.qualified_dividends += f.unlinked_qualified_dividends;
     f.interest += f.unlinked_interest;
     // Zero the addends: past this seam the struct has ONE reading — the base
-    // fields ARE the household, and nothing can double-count a figure that has
+    // fields ARE the return, and nothing can double-count a figure that has
     // already been folded in.
     f.unlinked_wages = Amount::ZERO;
     f.unlinked_federal_withholding_ytd = Amount::ZERO;
@@ -2679,7 +2679,7 @@ fn passive_loss(
     passive
 }
 
-/// The household-level § 469 computation behind [`passive_loss`] — the
+/// The return-level § 469 computation behind [`passive_loss`] — the
 /// aggregate Form 8582 Part I/II result every activity shares.
 #[allow(clippy::too_many_arguments)]
 fn passive_aggregate(
@@ -3198,7 +3198,7 @@ fn actc(
 
 /// Schedule 8812 lines 21-25, from box-1 wages: 401(k) deferrals are FICA
 /// wages but not box-1 wages, so this is a floor on the taxes actually
-/// withheld; the wage base is applied to the household's combined wages,
+/// withheld; the wage base is applied to the return's combined wages,
 /// another floor for two earners.
 fn actc_social_security(
     params: &Params,
@@ -3636,7 +3636,7 @@ fn scope_warnings(
     warn.push(
         "state",
         "state income tax is not part of this federal estimate — a part-year \
-         Massachusetts household can add the scenario's `ma` block for the MA \
+         Massachusetts resident can add the scenario's `ma` block for the MA \
          layer (computed and rendered separately); other states are not modeled",
     );
     warn.push(
@@ -3681,10 +3681,10 @@ fn scope_warnings(
             "qbi_pal_1411",
             format!(
                 "Schedule E is modeled as {} active-participation rental activities sharing \
-                 one § 469(i) special allowance (Form 8582 Part I), the household's unallowed \
+                 one § 469(i) special allowance (Form 8582 Part I), the return's unallowed \
                  loss allocated across them by Worksheet 5's ratio (see \
                  `passive_activities`); the § 199A QBI deduction, per-activity prior-year \
-                 unallowed losses (the carried-in balance is one household figure), and \
+                 unallowed losses (the carried-in balance is one figure for the return), and \
                  whether rental income is § 1411 net investment income at all are not modeled",
                 passive.activities.len()
             ),
@@ -3711,7 +3711,7 @@ fn scope_warnings(
         warn.push(
             "passive_activities",
             format!(
-                "Form 8582 by activity — {rows}. The rows sum to the household result: {} \
+                "Form 8582 by activity — {rows}. The rows sum to the return's result: {} \
                  allowed, {} suspended",
                 passive.allowed.money(),
                 passive.suspended_carryforward.money()
@@ -3816,7 +3816,7 @@ fn scope_warnings(
         warn.push(
             "additional_medicare_withholding",
             format!(
-                "household wages exceed {}, the point at which an employer must withhold the \
+                "the return's wages exceed {}, the point at which an employer must withhold the \
                  0.9% Additional Medicare Tax from an INDIVIDUAL's pay, but \
                  no Additional Medicare withholding is on file. If one earner is over that \
                  line the withholding exists, is credited on Form 8959, and shows in W-2 box 6 \

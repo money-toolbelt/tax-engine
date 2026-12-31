@@ -594,8 +594,8 @@ struct IncomeCaptures {
 }
 
 /// The realized block's `return_of_capital` and its
-/// `realized_return_of_capital` warning: the year's household return of
-/// capital (`estimate::return_of_capital`), the year's sales of shares held
+/// `realized_return_of_capital` warning: the taxpayers' return of capital for
+/// the year (`estimate::return_of_capital`), the year's sales of shares held
 /// when one was paid (whose trade-price basis it does not lower), and the
 /// broker's basis checked in the positions captures that bracket each
 /// payment. An income capture that does not read is named in `unread` and

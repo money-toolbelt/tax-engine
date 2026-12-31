@@ -138,7 +138,7 @@ pub fn deductible_fraction(treatment: InterestTreatment, e: &Estimate) -> Rate {
 
 /// Rank the debts with a parseable APR by after-tax paydown return, highest first,
 /// each verdict-ed against the `benchmark` investment return. `marginal` is the
-/// household's marginal ordinary rate (the deduction's value). Debts without an
+/// return's marginal ordinary rate (the deduction's value). Debts without an
 /// APR are dropped here — the caller lists them as skipped.
 pub fn rank(
     debts: &[DebtPosition],

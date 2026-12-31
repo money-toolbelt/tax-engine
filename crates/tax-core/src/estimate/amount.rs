@@ -143,7 +143,7 @@ impl Amount {
             return Err(format!("`{value}` is not a finite amount"));
         }
         // Beyond ~$10^12 the ×100 product loses integer precision in f64 (and
-        // no household figure lives there); refuse rather than round wrong.
+        // no tax figure lives there); refuse rather than round wrong.
         if value.abs() > 1e12 {
             return Err(format!("`{value}` is too large to represent"));
         }

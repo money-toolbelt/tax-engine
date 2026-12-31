@@ -10,7 +10,7 @@
 //! summed completely or not at all.** A row that cannot be classified
 //! (a provider's combined dividend-or-interest feed with an unrecognized
 //! description) refuses the whole summation with the row named — landing a
-//! household income figure around an unclassified row would silently misstate
+//! return's income figure around an unclassified row would silently misstate
 //! whichever class the row belonged to.
 //!
 //! Judgments this module owns:
@@ -150,7 +150,7 @@ pub enum IncomeKind {
     Unclassified(String),
 }
 
-/// The summed household investment income, plus the caveats every surface
+/// The return's summed investment income, plus the caveats every surface
 /// quotes verbatim.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvestmentIncome {
@@ -716,7 +716,7 @@ pub struct StreamProjection {
     pub cross_check: Option<CrossCheck>,
 }
 
-/// The household's full-year interest — the `interest` fill's figure.
+/// The return's full-year interest — the `interest` fill's figure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InterestProjection {
     pub ytd: Amount,

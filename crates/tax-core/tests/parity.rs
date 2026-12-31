@@ -65,6 +65,25 @@ const ADDED: [(&str, &str); 10] = [
     ("adjustments", "self_employment_tax"),
 ];
 
+/// Wording tax-engine changed in the predecessor's messages, as
+/// `(predecessor, tax-engine)`: the README lists these too. The predecessor's
+/// text in the expected output is replaced before the comparison, so the
+/// expected files stay what the predecessor printed.
+const WORDING: [(&str, &str); 2] = [
+    (
+        "a part-year Massachusetts household can add",
+        "a part-year Massachusetts resident can add",
+    ),
+    ("household wages exceed", "the return's wages exceed"),
+];
+
+/// The predecessor's output with [`WORDING`] applied.
+fn reworded(want: String) -> String {
+    WORDING
+        .iter()
+        .fold(want, |text, (old, new)| text.replace(old, new))
+}
+
 /// `estimate` with the added fields taken out, for the comparison with the
 /// predecessor's output.
 fn without_additions(mut estimate: Value) -> Value {
@@ -153,7 +172,7 @@ fn run_all() -> Vec<String> {
                 serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
             let (got, want) = (
                 serde_json::to_string_pretty(&got).unwrap(),
-                serde_json::to_string_pretty(&want).unwrap(),
+                reworded(serde_json::to_string_pretty(&want).unwrap()),
             );
             if got != want {
                 let line = got

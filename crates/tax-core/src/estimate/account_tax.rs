@@ -57,7 +57,7 @@ pub enum AccountTax {
     /// withdrawal is a Form 1099-Q event instead. Not a retirement account,
     /// and not retirement money in the household's picture.
     Education529,
-    /// A taxable account whose income is not the household's own 1040
+    /// A taxable account whose income does not go on the return's own 1040
     /// income. Carries the registration for the message.
     NotHousehold(String),
     /// A row from a stamping provider whose stamp is incomplete (no
@@ -69,7 +69,7 @@ pub enum AccountTax {
 /// What a consumer does with a row of a given [`AccountTax`] status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Treatment {
-    /// Counts in the household's taxable figures, read from a stamp.
+    /// Counts in the return's taxable figures, read from a stamp.
     Taxable,
     /// Counts as taxable on an assumption, not a reading (no stamp to
     /// read); consumers name the provider in a note.
@@ -90,7 +90,7 @@ pub enum Treatment {
 /// standalone clause, so each consumer frames it ("… is refused: {reason}").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RefuseReason {
-    /// A taxable account whose income is not the household's own 1040
+    /// A taxable account whose income does not go on the return's own 1040
     /// income; carries the registration.
     NotHousehold(String),
     /// A stamping provider's row with an incomplete stamp.
@@ -102,8 +102,8 @@ impl std::fmt::Display for RefuseReason {
         match self {
             RefuseReason::NotHousehold(reg) => write!(
                 f,
-                "the account is registered `{reg}`, which is not the household's own 1040 \
-                 income without a decision"
+                "the account is registered `{reg}`, whose income does not go on the return's \
+                 own 1040 without a decision"
             ),
             RefuseReason::Unstamped => f.write_str(
                 "the row's account-tax stamp is incomplete (no retirement-account flag, or \

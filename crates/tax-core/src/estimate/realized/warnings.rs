@@ -923,7 +923,7 @@ pub(super) fn push_warnings(out: &mut RealizedYtd, skips: &SkipCounts, caveats: 
 /// The rows left out because of their account: the purchases kept off the
 /// taxable books that the wash pass did not apply (`unstated_buys`), the
 /// unstamped rows, and the rows registered to someone other than the
-/// household. A return taxpayer's own retirement account's purchases are
+/// people on the return. A return taxpayer's own retirement account's purchases are
 /// applied, and the wash warning names those accounts' rows.
 pub(super) fn push_account_warnings(
     out: &mut RealizedYtd,
@@ -947,8 +947,8 @@ pub(super) fn push_account_warnings(
                 Unapplied::Unstamped => format!(
                     " In accounts whose tax status the feed does not state: {buys}. Such a \
                      purchase washes the loss if the account is a return taxpayer's own \
-                     retirement account (lost for good, Rev. Rul. 2008-5) or the household's \
-                     taxable one, and the feed does not say which. Update the provider CLI so \
+                     retirement account (lost for good, Rev. Rul. 2008-5) or one of the \
+                     taxpayers' taxable ones, and the feed does not say which. Update the provider CLI so \
                      each row carries `registration` and `is_retirement`, then re-run `tax pull`."
                 ),
                 Unapplied::NotHousehold => format!(
@@ -1004,7 +1004,7 @@ pub(super) fn push_account_warnings(
         out.warnings.push(Warning {
             code: "realized_other_registration_accounts".into(),
             message: format!(
-                "rows from accounts not registered to the household are left out of realized \
+                "rows from accounts not registered to the people on the return are left out of realized \
                  gains ({other}): whose return they land on is a decision, not a reading"
             ),
         });

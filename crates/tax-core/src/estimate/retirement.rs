@@ -73,7 +73,7 @@ impl HsaDeduction {
 
 /// Form 8889's deduction for the figures' HSA contributions. v0
 /// simplifications, named in docs/estimation.md: a full year of HDHP coverage
-/// (no last-month rule or partial-year proration), and one household limit
+/// (no last-month rule or partial-year proration), and one limit for the return
 /// (two spouses with separate self-only plans each have their own).
 pub(super) fn hsa_deduction(
     figures: &HouseholdFigures,
